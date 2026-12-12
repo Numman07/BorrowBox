@@ -82,8 +82,9 @@ export default tseslint.config(
     },
   },
   {
-    // Jest config is plain JS with no tsconfig — no type-aware rules.
-    files: ['apps/api/jest.config.js'],
+    // Jest configs and the CI setup script are plain JS with no
+    // tsconfig — no type-aware rules.
+    files: ['apps/api/jest.config.js', 'apps/api/jest.db.config.js', 'apps/api/scripts/*.mjs'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: globals.node,

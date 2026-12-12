@@ -8,6 +8,10 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/src', '<rootDir>/test'],
   testMatch: ['**/*.spec.ts', '**/*.e2e-spec.ts'],
+  // Database integration tests live in test/db/ and have their own
+  // config (jest.db.config.js): they need an isolated database,
+  // migration setup and serial execution.
+  testPathIgnorePatterns: ['<rootDir>/test/db/', '<rootDir>/node_modules/'],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
   },

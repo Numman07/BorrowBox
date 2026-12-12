@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
+import { createServer, type Server as NetServer, type Socket } from 'node:net';
 import request from 'supertest';
 import { HealthModule } from '../src/health/health.module';
 import { validateEnv } from '../src/config/env.validation';
@@ -79,17 +80,38 @@ describe('Health readiness (database unavailable)', () => {
  * and the method-level ceiling, so it returns 503 within seconds
  * instead of hanging the request.
  *
- * 10.255.255.1 is a non-routable address, so TCP connects stall until
- * the timeouts fire. Nothing on the real database is touched.
+ * Deterministic and local: the test opens a TCP server on localhost
+ * that accepts connections but never answers them (a "black hole"),
+ * and points DATABASE_URL at it. No external IP is involved, so the
+ * test behaves the same on any network.
  */
 describe('Health readiness (database query times out)', () => {
   let app: INestApplication;
+  let blackHole: NetServer;
+  let blackHolePort: number;
+  let blackHoleSockets: Socket[];
 
   beforeAll(async () => {
+    blackHoleSockets = [];
+    blackHole = createServer((socket) => {
+      // Accept the connection and never reply to anything.
+      blackHoleSockets.push(socket);
+      socket.on('error', () => {
+        /* ignore — the socket is intentionally left hanging */
+      });
+    });
+    await new Promise<void>((resolve) => {
+      blackHole.listen(0, '127.0.0.1', () => {
+        const address = blackHole.address();
+        blackHolePort = typeof address === 'object' && address !== null ? address.port : 0;
+        resolve();
+      });
+    });
+
     const stubConfig = {
       get: (key: string): string | undefined =>
         key === 'DATABASE_URL'
-          ? 'postgresql://borrowbox:borrowbox@10.255.255.1:5432/borrowbox'
+          ? `postgresql://borrowbox:borrowbox@127.0.0.1:${blackHolePort}/borrowbox`
           : undefined,
     };
 
@@ -114,8 +136,24 @@ describe('Health readiness (database query times out)', () => {
   });
 
   afterAll(async () => {
-    if (app) {
-      await app.close();
+    // Always tear the black-hole server down, even if app.close()
+    // throws: a listening server keeps the Jest worker alive forever.
+    try {
+      if (app) {
+        await app.close();
+      }
+    } finally {
+      for (const socket of blackHoleSockets) {
+        socket.destroy();
+      }
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Test server failed to close')), 2000);
+        blackHole.close((error) => {
+          clearTimeout(timeout);
+          if (error) reject(error);
+          else resolve();
+        });
+      });
     }
   });
 
