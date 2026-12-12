@@ -250,9 +250,9 @@ describe('validateEnv — WEB_ORIGIN restrictions', () => {
     expect(env.WEB_ORIGIN).toBe('https://borrowbox.example:8443');
   });
 
-  it('accepts a bare origin with a trailing slash', () => {
+  it('accepts a bare origin with a trailing slash and normalizes it away', () => {
     const env = validateEnv({ ...validBase, WEB_ORIGIN: 'http://localhost:5173/' });
-    expect(env.WEB_ORIGIN).toBe('http://localhost:5173/');
+    expect(env.WEB_ORIGIN).toBe('http://localhost:5173');
   });
 });
 

@@ -138,6 +138,9 @@ export function validateEnv(config: Record<string, unknown>): Env {
   const webOrigin = get('WEB_ORIGIN') ?? 'http://localhost:5173';
   const webOriginError = validateWebOrigin(webOrigin);
   if (webOriginError !== null) errors.push(webOriginError);
+  // Normalize so a trailing slash (or default port, etc.) can never
+  // make the CORS origin mismatch what the browser sends.
+  const normalizedWebOrigin = webOriginError === null ? new URL(webOrigin).origin : webOrigin;
 
   const databaseUrl = get('DATABASE_URL');
   if (!databaseUrl) {
@@ -178,7 +181,7 @@ export function validateEnv(config: Record<string, unknown>): Env {
   return {
     NODE_ENV: nodeEnv,
     PORT: port as number,
-    WEB_ORIGIN: webOrigin,
+    WEB_ORIGIN: normalizedWebOrigin,
     DATABASE_URL: databaseUrl as string,
     SESSION_SECRET: sessionSecret as string,
     UPLOAD_DIR: get('UPLOAD_DIR') ?? './uploads',

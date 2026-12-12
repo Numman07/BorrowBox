@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { join } from 'node:path';
 import { validateEnv } from './config/env.validation';
+import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 
 @Module({
@@ -16,6 +17,7 @@ import { HealthModule } from './health/health.module';
       // (src/ and dist/ are both 3 levels below the root.)
       envFilePath: join(__dirname, '..', '..', '..', '.env'),
     }),
+    DatabaseModule,
     HealthModule,
   ],
 })

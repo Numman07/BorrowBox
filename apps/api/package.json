@@ -4,7 +4,7 @@
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
-    "pg": "^8.16.0",
+    "@prisma/client": "6.19.3",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -16,27 +16,35 @@
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
     "@nestjs/testing": "^11.1.0",
+    "@types/bcryptjs": "3.0.0",
     "@types/express": "^5.0.6",
     "@types/jest": "^29.5.14",
     "@types/node": "^24.0.0",
-    "@types/pg": "^8.15.0",
     "@types/supertest": "^6.0.3",
+    "bcryptjs": "3.0.2",
     "jest": "^29.7.0",
+    "prisma": "6.19.3",
     "supertest": "^7.1.4",
     "ts-jest": "^29.4.0",
     "ts-node": "^10.9.2",
+    "tsx": "4.21.0",
     "typescript": "5.9.3"
   },
   "name": "@borrowbox/api",
   "private": true,
+  "prisma": {
+    "seed": "node --import tsx prisma/seed.ts"
+  },
   "scripts": {
     "build": "nest build",
+    "db:seed": "prisma db seed",
     "lint": "eslint .",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
     "test": "jest --config jest.config.js",
     "test:cov": "jest --config jest.config.js --coverage",
+    "test:db": "jest --config jest.db.config.js --runInBand",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "version": "0.1.0"

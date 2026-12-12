@@ -33,6 +33,9 @@ services:
       - '127.0.0.1:5432:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Runs once on first start: creates borrowbox_test and
+      # borrowbox_shadow next to the application database.
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_BOOTSTRAP_USER} -d ${POSTGRES_DB:-borrowbox}']
       interval: 5s
