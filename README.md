@@ -5,11 +5,16 @@ community instead of buying them. People list items they own, others request
 them for a defined period, owners approve, and both sides record handover
 and return.
 
-> **Status: Phase 1 — Foundation COMPLETE.** The monorepo, PostgreSQL 16,
-> API health endpoints, web landing shell, automated tests, lint/typecheck/
-> build gates and CI are done and verified. No business features exist yet:
-> no auth, listings, bookings, messaging or admin. Those arrive in
-> Phases 2–10 per the blueprint.
+> **Status: Phase 2 — Database Design & Implementation COMPLETE, with
+> corrections applied (12 Dec 2026).** The monorepo, PostgreSQL 16,
+> Prisma 6.19.3, all 18 blueprint entities, database-level integrity
+> (CHECK constraints + a booking overlap exclusion constraint + a
+> booking-owner trigger), version-controlled migrations, idempotent
+> seed data and **60 unit/e2e + 38 database integration tests** —
+> including a real two-transaction concurrency test — are done and
+> verified. No business features exist yet: no auth, listings,
+> bookings, messaging or admin APIs. Those arrive in Phases 3–10
+> per the blueprint.
 
 ## Stack
 
@@ -17,7 +22,7 @@ and return.
 | -------- | ------------------------------------------------------------------------- | ---------------------------- |
 | Frontend | React + TypeScript + Vite + Tailwind CSS                                  | React 19, Vite 7, Tailwind 4 |
 | Backend  | NestJS + TypeScript (modular monolith)                                    | NestJS 11                    |
-| Database | PostgreSQL (+ Prisma from Phase 2)                                        | PostgreSQL 16                |
+| Database | PostgreSQL 16 + Prisma 6.19.3 (schema, migrations, seed)                  | PostgreSQL 16, Prisma 6.19.3 |
 | Quality  | ESLint 10 (flat config), Prettier, TypeScript strict, Jest 29 + Supertest | TS 5.9 (see note)            |
 | CI       | GitHub Actions                                                            | —                            |
 
@@ -28,7 +33,7 @@ to TypeScript 7 until the framework tooling supports it.
 
 ## Prerequisites
 
-- Node.js 20+ and npm 10+ (developed with Node 24.22.1, npm 10.9.4)
+- Node.js ^20.19.0 || ^22.13.0 || >=24 and npm 10+ (developed with Node 24.22.1, npm 10.9.4)
 - PostgreSQL 16 (see setup below)
 - No Docker, paid API, paid email or paid hosting is required.
 
@@ -38,11 +43,33 @@ to TypeScript 7 until the framework tooling supports it.
 borrowbox/
 ├── apps/
 │   ├── api/                  # NestJS API — src/main.ts, src/app.module.ts
-│   │   └── src/
-│   │       ├── config/       # env.validation.ts — fail-fast env checks
-│   │       └── health/       # /health/live and /health/ready
+│   │   ├── prisma/
+│   │   │   ├── schema.prisma       # 18 entities, 15 enums (blueprint §10)
+│   │   │   ├── migrations/         # version-controlled migrations
+│   │   │   ├── seed.ts             # idempotent dev seed (8 categories,
+│   │   │   │                       # 3 demo users, 12 listings, 11 bookings)
+│   │   │   └── seed-assets/        # 13 placeholder SVG images
+│   │   ├── scripts/
+│   │   │   └── ci-setup-test-db.mjs # creates the restricted CI test role/DBs
+│   │   ├── src/
+│   │   │   ├── config/       # env.validation.ts — fail-fast env checks
+│   │   │   ├── database/     # DatabaseModule + PrismaService (one client)
+│   │   │   └── health/       # /health/live and /health/ready (Prisma probe)
+│   │   └── test/
+│   │       ├── db/           # database integration tests (isolated test DB)
+│   │       │   └── test-database-url.ts # shared test-URL resolver + guards
+│   │       ├── db-global-setup.ts      # applies migrations to the test DB
+│   │       ├── test-database-url.spec.ts # resolver refusal tests (no DB)
+│   │       └── global-setup.spec.ts    # globalSetup refusal tests (mocked)
+├── docker/postgres/
+│   └── 01-create-test-databases.sql # compose init: test + shadow DBs
 │   └── web/                  # React + Vite app — src/App.tsx landing shell
-├── .github/workflows/ci.yml # install → lint → format check → typecheck → test → build
+├── docs/
+│   ├── database/             # ERD, schema, migrations, seed-data
+│   └── decisions/            # booking-overlap-strategy.md
+├── .github/workflows/ci.yml # install → generate → validate → lint →
+│                            # format → typecheck → setup test DBs →
+│                            # migrate → tests → build
 ├── .env.example              # copy to .env; never commit .env
 ├── docker-compose.yml        # portable PostgreSQL (Docker path)
 ├── eslint.config.mjs         # flat config, type-aware, root + per-app
@@ -76,12 +103,14 @@ cp .env.example .env
 # Path A — local apt install (used on this machine; Docker is not installed)
 sudo apt-get update
 sudo apt-get install -y postgresql
+pg_ctlcluster 16 main start   # start PostgreSQL BEFORE any psql setup commands
+pg_lsclusters                 # cluster 16/main must show "online" on 5432
 sudo -u postgres psql -c "CREATE USER borrowbox WITH LOGIN PASSWORD '<strong-random-password>' NOSUPERUSER NOCREATEDB NOCREATEROLE;"
 sudo -u postgres psql -c "CREATE DATABASE borrowbox OWNER borrowbox;"
+sudo -u postgres psql -c "CREATE DATABASE borrowbox_test OWNER borrowbox;"     # integration tests
+sudo -u postgres psql -c "CREATE DATABASE borrowbox_shadow OWNER borrowbox;"   # shadow DB for `migrate dev`
 sudo -u postgres psql -c "REVOKE CONNECT ON DATABASE postgres FROM borrowbox;"
 sudo -u postgres psql -c "REVOKE CONNECT ON DATABASE template1 FROM borrowbox;"
-pg_ctlcluster 16 main start   # the package's auto-start is denied in this VM
-pg_lsclusters                 # cluster 16/main must show "online" on 5432
 
 # Verify the application user's privileges (all three must be f):
 sudo -u postgres psql -tAc "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolcanlogin FROM pg_roles WHERE rolname='borrowbox';"
@@ -92,14 +121,18 @@ PGPASSWORD='<strong-random-password>' psql "postgresql://borrowbox@localhost:543
 #
 # VM restarts: PostgreSQL lives outside the home directory, so a VM
 # replacement removes the install and the data directory. Reinstall
-# with the commands above (the database has no business data in
-# Phase 1 — no tables exist yet), then start it with
+# with the commands above (the development data is synthetic, so
+# re-run `migrate deploy` and `db:seed` afterwards — nothing
+# irreplaceable is lost), then start it with
 # `pg_ctlcluster 16 main start`. After an ordinary reboot (no VM
 # replacement) the same start command is enough.
 #
 # Then set DATABASE_URL in .env to the application user (never the
 # postgres superuser):
 # DATABASE_URL=postgresql://borrowbox:<strong-random-password>@localhost:5432/borrowbox
+# Also set SHADOW_DATABASE_URL (same user, borrowbox_shadow database)
+# and TEST_DATABASE_URL (same user, borrowbox_test database) in .env.
+# See .env.example.
 #
 # Path B — Docker Compose (portable; needs Docker)
 # 1. Set the bootstrap (administrator) credentials in your shell:
@@ -107,15 +140,22 @@ export POSTGRES_BOOTSTRAP_USER=borrowbox_admin
 export POSTGRES_BOOTSTRAP_PASSWORD='<a-strong-random-password>'
 # 2. Start the container (port bound to 127.0.0.1 only):
 docker compose up -d postgres
+#    On first start with an empty volume, the init script
+#    docker/postgres/01-create-test-databases.sql creates the
+#    borrowbox_test and borrowbox_shadow databases as well as
+#    borrowbox. (It runs only once; an existing volume needs the
+#    manual CREATE DATABASE commands below instead.)
 # 3. Create the least-privilege application user inside the container:
 docker compose exec postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -d borrowbox -c "CREATE USER borrowbox WITH LOGIN PASSWORD '<app-password>' NOSUPERUSER NOCREATEDB NOCREATEROLE;"
 docker compose exec postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -d borrowbox -c "ALTER DATABASE borrowbox OWNER TO borrowbox;"
+docker compose exec postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -d borrowbox -c "ALTER DATABASE borrowbox_test OWNER TO borrowbox;"
+docker compose exec postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -d borrowbox -c "ALTER DATABASE borrowbox_shadow OWNER TO borrowbox;"
 # 4. Point the API at the application user in .env (DATABASE_URL above).
 # The container's data lives in the named volume `pgdata`, so the
 # database survives `docker compose down`.
 #
-# Your laptop (Postman, pgAdmin, Docker): Docker IS installed on your
-# laptop, so use Path B there even though this machine uses Path A.
+# Your laptop (Postman, pgAdmin, Docker): if Docker is installed on your
+# laptop, use Path B there even though this machine uses Path A.
 # - Postman: import `docs/postman/BorrowBox-Phase1.postman_collection.json`
 #   and run the two health requests (liveness, readiness). The
 #   `baseUrl` variable defaults to `http://localhost:3000`.
@@ -124,29 +164,89 @@ docker compose exec postgres psql -U "$POSTGRES_BOOTSTRAP_USER" -d borrowbox -c 
 #   application password from your `.env` (the one in `DATABASE_URL`).
 #   That works for both Path A and Path B — the Docker port is bound
 #   to 127.0.0.1, so pgAdmin connects to localhost either way.
-
-# 4. Start both apps
+#
+# 4. Common steps — run after EITHER path (generate the client,
+#    apply the migrations, seed the development data):
+npm run prisma:generate      # generate Prisma Client from the schema
+npm run prisma:migrate:deploy   # creates all 18 tables + constraints
+npm run prisma:migrate:status   # "Database schema is up to date!"
+npm run db:seed                 # 3 demo users, 8 categories, 12 listings
+#                              # (idempotent — safe to run again; also
+#                              # corrects previously seeded demo rows)
+#
+# 5. Start both apps
 npm run dev        # API on :3000, web on :5173
 ```
 
+## Database (Phase 2)
+
+Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
+
+- `docs/database/ERD.md` — entity-relationship diagram (Mermaid).
+- `docs/database/schema.md` — all 18 entities, 15 enums, CHECK
+  constraints, indexes, deletion behaviour, polymorphic-target
+  integrity.
+- `docs/database/migrations.md` — migration workflow, shadow
+  database, non-destructive recovery, the Prisma engine-download
+  workaround for proxied machines.
+- `docs/database/seed-data.md` — demo users, listings, bookings
+  in every state, seeded counts, idempotency.
+- `docs/decisions/booking-overlap-strategy.md` — why the overlap
+  protection is a GiST exclusion constraint over a generated
+  half-open `tstzrange` column, which statuses block dates
+  (including DISPUTED), and the concurrency evidence.
+
+In short: **18 entities** (User, UserProfile, Category, Listing,
+ListingImage, AvailabilityBlock, Booking, BookingEvent, Handover,
+ReturnRecord, Conversation, Message, Notification, Review, Report,
+Dispute, Attachment, AuditLog), all UUID primary keys, all
+timestamps `timestamptz` (UTC). Integrity is enforced by the
+database, not the application: unique case-insensitive email
+(citext), unique slugs, rating 1–5, one review per reviewer per
+booking, no self-reviews, start-before-end, owner ≠ borrower,
+**booking owner must match the listing owner (trigger
+`bookings_listing_owner_match`)**, one-to-one handover/return/
+conversation per booking, non-negative fees — and a PostgreSQL
+exclusion constraint that makes overlapping confirmed bookings for
+the same listing impossible, proven by a real two-transaction
+concurrency test (exactly one of two simultaneous approvals
+succeeds). Evidence attachments can target reports and disputes
+(`TargetType` includes `REPORT` and `DISPUTE`); user photo uploads
+remain restricted by the blueprint (JPEG/PNG/WebP, ≤5 MB, ≤8 per
+listing, EXIF stripped) and the seed's SVG placeholders are not
+user uploads.
+
+The API uses a single `PrismaClient` via `DatabaseModule` /
+`PrismaService` (`apps/api/src/database/`). Prisma's own warn/error
+logging is disabled (`log: []`) because its raw output embeds
+database connection details; failures are reported by the service's
+own static log messages and by the health endpoint. The health
+readiness probe runs `SELECT 1` through Prisma with a 3s ceiling;
+liveness stays independent of the database. Migrations run as a
+separate privileged step and never through the runtime client, so
+the runtime application account needs no superuser or CREATEDB
+privilege — it only owns the databases it connects to.
+
 ## Environment variables
 
-| Variable                      | Default                 | Notes                                                                                      |
-| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
-| `NODE_ENV`                    | `development`           | `development` \| `test` \| `production`                                                    |
-| `PORT`                        | `3000`                  | API port                                                                                   |
-| `WEB_ORIGIN`                  | `http://localhost:5173` | CORS allowlist (single bare http(s) origin — no credentials, path, query or fragment)      |
-| `DATABASE_URL`                | — (required)            | PostgreSQL connection string; must include a user, a host and a database name              |
-| `SESSION_SECRET`              | — (required)            | Min 32 chars in production; placeholders and whitespace-only values rejected in production |
-| `POSTGRES_BOOTSTRAP_USER`     | — (compose only)        | Docker Compose bootstrap superuser name; required, never committed                         |
-| `POSTGRES_BOOTSTRAP_PASSWORD` | — (compose only)        | Docker Compose bootstrap superuser password; required, never committed                     |
-| `POSTGRES_DB`                 | `borrowbox`             | Database name created by Docker Compose on first start                                     |
-| `UPLOAD_DIR`                  | `./uploads`             | Local upload storage                                                                       |
-| `MAX_UPLOAD_BYTES`            | `5242880`               | 5 MB per file                                                                              |
-| `MAX_IMAGES_PER_LISTING`      | `8`                     | Per listing                                                                                |
-| `BOOKING_MAX_DAYS`            | `30`                    | Max borrowing duration                                                                     |
-| `EMAIL_PROVIDER`              | `disabled`              | Email is disabled for local MVP                                                            |
-| `EMAIL_FROM`                  | —                       | Only used when a provider is configured                                                    |
+| Variable                      | Default                 | Notes                                                                                                                     |
+| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                    | `development`           | `development` \| `test` \| `production`                                                                                   |
+| `PORT`                        | `3000`                  | API port                                                                                                                  |
+| `WEB_ORIGIN`                  | `http://localhost:5173` | CORS allowlist (single bare http(s) origin — no credentials, path, query or fragment)                                     |
+| `DATABASE_URL`                | — (required)            | PostgreSQL connection string; must include a user, a host and a database name                                             |
+| `SHADOW_DATABASE_URL`         | — (required)            | Shadow database for `prisma migrate dev` (same app user, `borrowbox_shadow`); also needed by `prisma generate`/`validate` |
+| `TEST_DATABASE_URL`           | — (tests)               | Isolated database for `npm run test:db` (same app user, `borrowbox_test`); never the dev database                         |
+| `SESSION_SECRET`              | — (required)            | Min 32 chars in production; placeholders and whitespace-only values rejected in production                                |
+| `POSTGRES_BOOTSTRAP_USER`     | — (compose only)        | Docker Compose bootstrap superuser name; required, never committed                                                        |
+| `POSTGRES_BOOTSTRAP_PASSWORD` | — (compose only)        | Docker Compose bootstrap superuser password; required, never committed                                                    |
+| `POSTGRES_DB`                 | `borrowbox`             | Database name created by Docker Compose on first start                                                                    |
+| `UPLOAD_DIR`                  | `./uploads`             | Local upload storage                                                                                                      |
+| `MAX_UPLOAD_BYTES`            | `5242880`               | 5 MB per file                                                                                                             |
+| `MAX_IMAGES_PER_LISTING`      | `8`                     | Per listing                                                                                                               |
+| `BOOKING_MAX_DAYS`            | `30`                    | Max borrowing duration                                                                                                    |
+| `EMAIL_PROVIDER`              | `disabled`              | Email is disabled for local MVP                                                                                           |
+| `EMAIL_FROM`                  | —                       | Only used when a provider is configured                                                                                   |
 
 All variables are validated at API startup — the API refuses to start with
 a clear error list instead of running misconfigured. Validation error
@@ -156,15 +256,24 @@ log line or a startup crash report.
 
 ## Scripts
 
-| Command                                   | What it does                                   |
-| ----------------------------------------- | ---------------------------------------------- |
-| `npm run dev`                             | API + web together (concurrently)              |
-| `npm run dev:api` / `npm run dev:web`     | One app only                                   |
-| `npm run build`                           | Production builds for both apps                |
-| `npm run lint`                            | ESLint (root, API, web)                        |
-| `npm run typecheck`                       | `tsc --noEmit` for both apps                   |
-| `npm run format` / `npm run format:check` | Prettier write / check                         |
-| `npm test`                                | Jest + Supertest (API health + env validation) |
+| Command                                   | What it does                                                                                                                                                                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                             | API + web together (concurrently)                                                                                                                                                                                                                    |
+| `npm run dev:api` / `npm run dev:web`     | One app only                                                                                                                                                                                                                                         |
+| `npm run build`                           | Production builds for both apps                                                                                                                                                                                                                      |
+| `npm run lint`                            | ESLint (root, API, web)                                                                                                                                                                                                                              |
+| `npm run typecheck`                       | `tsc --noEmit` for both apps                                                                                                                                                                                                                         |
+| `npm run format` / `npm run format:check` | Prettier write / check                                                                                                                                                                                                                               |
+| `npm test`                                | Jest + Supertest (API health + env validation)                                                                                                                                                                                                       |
+| `npm run test:db`                         | Database integration tests (isolated `borrowbox_test` DB)                                                                                                                                                                                            |
+| `npm run test:all`                        | Both test suites                                                                                                                                                                                                                                     |
+| `npm run prisma:generate`                 | Generate the Prisma Client from the schema                                                                                                                                                                                                           |
+| `npm run prisma:validate`                 | Validate the Prisma schema                                                                                                                                                                                                                           |
+| `npm run prisma:migrate:dev`              | Create a new migration — use `-- --create-only --name <name>` when the migration will be hand-edited (the normal case here), then apply it with `migrate:deploy`; plain `migrate dev` applies immediately and must not be used for edited migrations |
+| `npm run prisma:migrate:deploy`           | Apply pending migrations (development / test)                                                                                                                                                                                                        |
+| `npm run prisma:migrate:status`           | Show migration status                                                                                                                                                                                                                                |
+| `npm run db:seed`                         | Idempotent development seed (demo users, listings)                                                                                                                                                                                                   |
+| `npm run prisma:studio`                   | Open Prisma Studio (database browser)                                                                                                                                                                                                                |
 
 ## API
 
@@ -186,18 +295,21 @@ that calls `/api/v1/health/live` (it honestly shows "API offline" when the
 API is not running). No buttons pretend to work: nothing here submits a form
 or claims a feature exists.
 
-## Quality gates (all verified in Phase 1)
+## Quality gates (all verified in Phase 2)
 
 ```bash
-npm ci              # clean install — 735 packages, exit 0
+npm ci              # clean install — 759 packages, exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web — clean
-npm test            # Jest + Supertest — 3 suites, 39 tests, all pass
+npm test            # Jest + Supertest — 5 suites, 60 tests, all pass
+npm run test:db     # database integration — 6 suites, 38 tests, all pass
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
+npm run prisma:validate # schema valid
+npm run prisma:migrate:status # "Database schema is up to date!"
 ```
 
-Smoke test (verified 12 Dec 2026, 21:24 Dhaka, with PostgreSQL running):
+Smoke test (verified 12 Dec 2026, 22:34 Dhaka, with PostgreSQL running, after the Phase 2 correction pass):
 
 ```bash
 node apps/api/dist/main.js   # boots, listens on :3000
@@ -226,76 +338,117 @@ curl localhost:3000/api/v1/health/ready  # HTTP 503, {"status":"error","checks":
 | `src/config/env.validation.spec.ts` (34 tests)  | Valid config accepted with defaults; missing/invalid `DATABASE_URL`, `SESSION_SECRET`, `PORT`, `NODE_ENV`, `WEB_ORIGIN`, `MAX_UPLOAD_BYTES` rejected; short secret rejected in production; placeholder and whitespace-only secrets rejected in production; incomplete `DATABASE_URL`s (missing user/host/database) rejected; `WEB_ORIGIN` with credentials, path, query or fragment rejected; error messages proven not to contain secret values |
 | `test/health.e2e-spec.ts` (2 tests)             | Real app boot: `GET /health/live` → 200; `GET /health/ready` → 200 with the real database                                                                                                                                                                                                                                                                                                                                                        |
 | `test/health-unavailable.e2e-spec.ts` (3 tests) | Real `HealthModule` with an unreachable database: `GET /health/ready` → 503; `GET /health/live` → 200; `GET /health/ready` → 503 within the bounded probe time when the database hangs instead of refusing                                                                                                                                                                                                                                       |
+| `test/test-database-url.spec.ts` (17 tests)     | Shared test-URL resolver: explicit `TEST_DATABASE_URL` (env or root `.env`), derivation from `DATABASE_URL`, CI case where `DATABASE_URL` already names `borrowbox_test`; refuses blank, malformed, development, shadow, other-database, substring-trap (`borrowbox_test_evil`), remote-host and wrong-protocol targets, and missing URLs; refusal messages proven not to contain the password                                                   |
+| `test/global-setup.spec.ts` (4 tests)           | `globalSetup` refuses development, shadow, remote-host and blank targets without ever invoking the migration command (mocked `execSync` never called)                                                                                                                                                                                                                                                                                            |
 
-CI (`.github/workflows/ci.yml`) runs the same suite against a
+CI (`.github/workflows/ci.yml`) runs the same checks against a
 `postgres:16-alpine` service container, then builds both apps.
+The service starts as the `postgres` bootstrap superuser; a setup
+step creates the restricted role `borrowbox_ci` (NOSUPERUSER,
+NOCREATEDB, NOCREATEROLE) and the `borrowbox_test` +
+`borrowbox_test_shadow` databases owned by it, and every test step
+runs as that restricted role — never as the superuser.
+
+### Database integration tests (`npm run test:db`)
+
+Runs against the isolated `borrowbox_test` database (never the
+development database). `globalSetup` applies the migrations first,
+so every run also proves the migration reproduces on a clean
+database. All suites run serially (`--runInBand`) because they
+share one database and truncate between tests.
+
+| Suite                                             | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 18 entity tables; `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                                                                                |
+| `test/db/database-integrity.spec.ts` (10 tests)   | Duplicate email rejected case-insensitively; duplicate slugs/names; rating 0/6 rejected, 1/5 accepted; one review per reviewer per booking; self-review rejected; end ≤ start rejected (booking + availability block); owner = borrower rejected; booking owner ≠ listing owner rejected (trigger, including a disguised self-booking); negative fee rejected; FK violation; one profile/handover/return/conversation per booking/user |
+| `test/db/database-overlap.spec.ts` (8 tests)      | Multiple PENDING coexist; second overlapping approval rejected by the exclusion constraint; adjacent ranges both approve; same dates on different listings OK; rejected/cancelled don't block; cancelling an approval frees dates; READY_FOR_PICKUP, RETURN_REQUESTED and DISPUTED block; COMPLETED doesn't block                                                                                                                      |
+| `test/db/database-concurrency.spec.ts` (1 test)   | Two independent transactions approving overlapping bookings concurrently — exactly one succeeds, the other fails with the exclusion constraint, DB left with 1 APPROVED + 1 PENDING                                                                                                                                                                                                                                                    |
+| `test/db/database-seed.spec.ts` (7 tests)         | Old 40-event history repaired to 38, unrelated history retained, edited event protected. Repeating a fresh seed keeps counts stable. seed refuses `NODE_ENV=production` and a missing `NODE_ENV`; seed refuses a non-local database URL; seeded data passes the three integrity checks (no mismatched owners, no out-of-order dates, no repeated transition) and every booking's last event matches its current status                 |
+| `test/db/database-history.spec.ts` (5 tests)      | Soft-deleted listing keeps its bookings; hard-delete of a listing/user with bookings rejected (Restrict); audit log survives actor deletion (actorId null); booking delete cascades only its events                                                                                                                                                                                                                                    |
 
 ## Dependency audit
 
-`npm audit` and `npm audit --omit=dev` cannot run on this machine: the
-egress proxy denies the audit endpoint with
-`403 Forbidden — POST https://registry.npmjs.org/-/npm/v1/security/audits/quick
-not permitted by policy (zz_managed_internal_spaces_package_registries)`,
-and there is no direct internet route to bypass it. The same check was
-therefore run against the OSV database (which mirrors the GitHub
-Advisory Database that `npm audit` itself uses), querying all 764
-name@version pairs in the lockfile.
+On 12 December 2026 the independent review ran both audits on the
+Phase 2 lockfile using npm 11.21.3. The full audit reported 3 high,
+21 moderate and 1 low package entries. The counts below use the same
+lockfile with development dependencies omitted.
 
-Result: **5 moderate findings remain, all in development-only
-dependencies** (test runner file discovery and the NestJS CLI). No
-production dependency is affected, so `npm audit --omit=dev` would
-report 0.
+- `npm audit --omit=dev` reported three high entries from one advisory
+  (GHSA-ggr8-5vv4-36mx). The entries were `deepmerge-ts`, `@prisma/config`
+  and `prisma`. The advisory for `effect` no longer appeared with the
+  existing scoped override to 3.22.1.
+- `npm ls --omit=dev prisma @prisma/config deepmerge-ts effect` showed
+  `@prisma/client@6.19.3` → `prisma@6.19.3` → `@prisma/config@6.19.3`
+  → `deepmerge-ts@7.1.5` even though the CLI is declared as a dev
+  dependency. This establishes dependency presence. Runtime reachability
+  through the API has not been established.
+- npm proposed Prisma 7.10.1 as a major upgrade. Review compatibility
+  and repeat both audits before deployment. The review kept Prisma 6
+  and did not force a major upgrade or override this package.
 
-| Package            | Advisory            | Issue                                                              | Fix available                                                                      |
-| ------------------ | ------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `glob@7.2.3`       | GHSA-c6wh-w8c3-cv3g | Absolute `ignore` pattern bypass when `root`/`cwd` contains braces | glob 14.0.6 — needs Jest 30 (breaking)                                             |
-| `glob@13.0.7`      | GHSA-c6wh-w8c3-cv3g | Same as above                                                      | glob 14.0.6 — needs @nestjs/cli to move off glob 13 (breaking)                     |
-| `glob@13.0.7`      | GHSA-qxr8-q827-836c | `ignore` patterns lack the brace-expansion limit (DoS)             | glob 14.0.6 — same as above                                                        |
-| `minimatch@10.2.6` | GHSA-c859-jr93-m5j4 | `escape()` output matches more/less than the literal input         | minimatch 11.0.8 — glob 13 requires minimatch 10, so this needs glob 14 (breaking) |
-| `minimatch@10.2.6` | GHSA-g3hv-75wg-m249 | DoS via globparts amplification                                    | minimatch 11.0.1 — same as above                                                   |
-
-One compatible fix was applied: `glob` for `@nestjs/cli` is pinned to
-**13.0.7** via a scoped `overrides` entry in the root `package.json`
-(`"@nestjs/cli": { "glob": "13.0.7" }`), which fixes GHSA-3g3m-2fjr-6pw4
-(AbortSignal cancellation bypass). The override is scoped to the CLI
-only, so Jest keeps its glob 7.2.3. The remaining five cannot be fixed
-without a breaking framework upgrade (Jest 29 → 30, or glob 13 → 14),
-so they are documented here instead of patched around.
-
-Impact: these packages run only on the developer's machine (finding
-test files, scaffolding CLI commands). Exploiting them needs
-attacker-controlled file paths with braces in a local development
-checkout, and they never run in production or handle user data. No
-action is needed for Phase 1; revisit when Jest 30 or glob 14 is
-adopted.
-
-## Known limitations (Phase 1)
+## Known limitations (Phase 2)
 
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
   systemd auto-start — after a VM restart, start it with
   `pg_ctlcluster 16 main start` (or `sudo service postgresql start`).
   A VM _replacement_ removes the install and the data directory
-  entirely; reinstall with the commands in Setup (the Phase 1 database
-  has no tables, so nothing of value is lost). `docker-compose.yml`
-  is preserved for portable development.
-- No Prisma schema, migrations or seed data yet — Phase 2.
+  entirely; reinstall with the commands in Setup, recreate the three
+  databases (`borrowbox`, `borrowbox_test`, `borrowbox_shadow`),
+  re-run `migrate deploy` and `db:seed`. The development data is
+  synthetic, so nothing irreplaceable is lost.
+  `docker-compose.yml` is preserved for portable development.
+- **Prisma engine downloads are blocked by this machine's egress
+  proxy** (`binaries.prisma.sh` connections are reset). `npm ci`
+  and `prisma generate` work here only because the engine binaries
+  were seeded into the fetch-engine cache at
+  `~/.cache/prisma` (which survives VM replacements). On normal
+  internet (user laptop, GitHub Actions) the postinstall downloads
+  them directly and nothing special is needed. Full workaround
+  commands: `docs/database/migrations.md`. If the Prisma version
+  changes, the cache must be re-seeded for the new engine commit.
 - No business features yet — auth, listings, bookings, messaging,
-  reviews, admin all arrive in later phases.
-- CI runs install → lint → format check → typecheck → test → build;
-  the test job uses a throwaway PostgreSQL service container with
-  test-only credentials.
-- `npm audit` cannot run on this machine (egress proxy blocks the
-  audit endpoint); the equivalent OSV check found 5 remaining
-  moderate dev-only findings — see Dependency audit above.
-- The health readiness probe is bounded (2s per-layer PostgreSQL
-  timeouts, 3s method ceiling), so a hung database returns 503
-  within ~3s instead of hanging the request.
+  reviews, admin APIs all arrive in later phases. The database
+  enforces the rules (including overlap protection), but no HTTP
+  endpoint writes to these tables yet.
+- CI runs install → generate → validate → lint → format check →
+  typecheck → setup test DBs (restricted `borrowbox_ci` role) →
+  migrate → tests (unit/e2e + database) → build; the test steps
+  run as the restricted `borrowbox_ci` role against a throwaway
+  PostgreSQL service container with test-only credentials. The
+  workflow has not yet run on GitHub Actions. The full command
+  order was reproduced locally with the exact CI role and database
+  names during the Phase 2 correction pass (12 Dec 2026): all gates
+  passed, 60 + 38 tests, no forced-exit or open-handle warnings
+  with `--detectOpenHandles`.
+- The production dependency audit still has one unresolved advisory
+  across three package entries. See Dependency audit above.
+- Prisma's migration diff spuriously generates
+  `ALTER TABLE "bookings" ALTER COLUMN "period" DROP DEFAULT;`
+  for the generated `period` column; PostgreSQL refuses to drop a
+  generated column's default, so that line must be removed by hand
+  from any migration that contains it (see
+  `docs/database/migrations.md`). It was removed from the Phase 2
+  correction migration after proving it fails on a disposable
+  database.
+- Polymorphic targets (`Notification`/`Report`/`Attachment`/
+  `AuditLog` → `targetType`/`targetId`) have no database foreign
+  key — integrity is application-layer by design, documented in
+  `docs/database/schema.md`.
+- The health readiness probe is bounded (2s PostgreSQL connection
+  timeout, 3s pool timeout, 3s method ceiling), so a hung database
+  returns 503 within ~3s instead of hanging the request. Shutdown
+  (`$disconnect`) is likewise bounded and never throws, so a dead
+  database cannot block app teardown.
+- The booking state machine is defined in the schema (enum) but
+  transition legality is not enforced by the database — that is
+  the Phase 5 booking service's job.
 
 ## Roadmap
 
-Per the blueprint §21: Phase 0 Discovery ✓, **Phase 1 Foundation ✓**,
-Phase 2 Database, Phase 3 Auth & Profiles, Phase 4 Listings, Phase 5
-Booking Engine, Phase 6 Handover & Return, Phase 7 Communication,
-Phase 8 Trust & Admin, Phase 9 UX Hardening, Phase 10 QA & Release.
-Phase 2 does not start until Phase 1 is approved.
+Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
+**Phase 2 Database ✓**, Phase 3 Auth & Profiles, Phase 4 Listings,
+Phase 5 Booking Engine, Phase 6 Handover & Return, Phase 7
+Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
+Phase 10 QA & Release. Phase 3 does not start until Phase 2 is
+approved.
