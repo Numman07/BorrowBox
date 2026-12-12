@@ -1,0 +1,43 @@
+# BorrowBox — local PostgreSQL via Docker Compose.
+# This is the portable path from the blueprint (§17.1).
+# On this machine Docker is not installed, so PostgreSQL was installed
+# directly with apt instead; this file is kept for other developers
+# and for CI environments that do have Docker.
+#
+# Credentials are split in two, and neither is hardcoded here:
+#
+# 1. Bootstrap (administrator) credentials — POSTGRES_BOOTSTRAP_USER and
+#    POSTGRES_BOOTSTRAP_PASSWORD. Used ONCE by the postgres image to
+#    create the initial superuser on first start. The application never
+#    uses them. Set them in your shell (or a local, gitignored .env
+#    file) before `docker compose up`; compose fails fast if they are
+#    unset instead of falling back to a checked-in password.
+# 2. Application credentials — a least-privilege user created AFTER the
+#    container is up (see README.md "Database setup"). The app connects
+#    with DATABASE_URL only, as that user. It is NOSUPERUSER,
+#    NOCREATEDB and NOCREATEROLE, and owns only the borrowbox database,
+#    which is exactly what future Prisma migrations need.
+#
+# The database port is bound to localhost only (127.0.0.1:5432:5432)
+# so the database is never exposed on the machine's network interfaces.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: borrowbox-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_BOOTSTRAP_USER:?Set POSTGRES_BOOTSTRAP_USER in your environment}
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in your environment}
+      POSTGRES_DB: ${POSTGRES_DB:-borrowbox}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_BOOTSTRAP_USER} -d ${POSTGRES_DB:-borrowbox}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

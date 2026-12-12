@@ -1,0 +1,48 @@
+{
+  "description": "BorrowBox — community borrowing platform. Modular monolith: NestJS API + React web app + PostgreSQL.",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^9.2.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^16.4.0",
+    "prettier": "^3.6.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.44.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24",
+    "npm": ">=10"
+  },
+  "name": "borrowbox",
+  "overrides": {
+    "@nestjs/cli": {
+      "glob": "13.0.7"
+    }
+  },
+  "private": true,
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:api": "npm run build --workspace=@borrowbox/api",
+    "build:web": "npm run build --workspace=@borrowbox/web",
+    "dev": "concurrently --names api,web --prefix-colors blue,green \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm run start:dev --workspace=@borrowbox/api",
+    "dev:web": "npm run dev --workspace=@borrowbox/web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspace=@borrowbox/api",
+    "test:api": "npm run test --workspace=@borrowbox/api",
+    "lint": "eslint .",
+    "lint:api": "eslint apps/api",
+    "lint:web": "eslint apps/web",
+    "typecheck": "npm run typecheck:api && npm run typecheck:web",
+    "typecheck:api": "npm run typecheck --workspace=@borrowbox/api",
+    "typecheck:web": "npm run typecheck --workspace=@borrowbox/web"
+  },
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ]
+}

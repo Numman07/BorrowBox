@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "target": "ES2023",
+    "types": ["node"]
+  },
+  "exclude": ["node_modules", "dist", "src"],
+  "extends": "../../tsconfig.base.json",
+  "include": ["vite.config.ts"]
+}
