@@ -1,0 +1,33 @@
+{
+  "info": {
+    "description": "Health endpoints only. Phase 1 has no other endpoints yet — auth, listings, bookings and admin arrive in later phases.",
+    "name": "BorrowBox — Phase 1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health — Liveness",
+      "request": {
+        "description": "Returns 200 while the process runs. Does not check the database, so it stays 200 even when PostgreSQL is down.",
+        "method": "GET",
+        "url": "{{baseUrl}}{{apiPrefix}}/health/live"
+      }
+    },
+    {
+      "name": "Health — Readiness",
+      "request": {
+        "description": "Returns 200 with {\"status\":\"ok\",\"checks\":{\"app\":\"ok\",\"database\":\"ok\"}} when PostgreSQL answers SELECT 1, and 503 with {\"status\":\"error\",\"checks\":{\"app\":\"ok\",\"database\":\"error\"}} when the database is unreachable or the query times out.",
+        "method": "GET",
+        "url": "{{baseUrl}}{{apiPrefix}}/health/ready"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "description": "Where the API runs (npm run dev:api, or node apps/api/dist/main.js).",
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    { "key": "apiPrefix", "value": "/api/v1" }
+  ]
+}
