@@ -1,0 +1,22 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { join } from 'node:path';
+import { validateEnv } from './config/env.validation';
+import { HealthModule } from './health/health.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+      cache: true,
+      // .env lives at the monorepo root. Resolve it from this file's
+      // location so the API finds it whether it is started from the
+      // repo root, from apps/api, in dev (src/) or from dist/.
+      // (src/ and dist/ are both 3 levels below the root.)
+      envFilePath: join(__dirname, '..', '..', '..', '.env'),
+    }),
+    HealthModule,
+  ],
+})
+export class AppModule {}

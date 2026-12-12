@@ -1,0 +1,191 @@
+/**
+ * Environment validation (blueprint §17.2).
+ * The application fails fast at startup with a clear list of problems
+ * instead of running with missing or unsafe configuration.
+ *
+ * Security rules for this file:
+ * - Validation errors name the variable and the rule only. They never
+ *   include the supplied value, so a secret can never leak through an
+ *   error message, a log line or a startup crash report.
+ * - SESSION_SECRET placeholders and whitespace-only secrets are rejected.
+ * - DATABASE_URL is parsed as a URL, not matched by prefix, so incomplete
+ *   connection strings (missing user, host or database) are rejected.
+ * - WEB_ORIGIN must be a bare http(s) origin: no credentials, no path,
+ *   no query string, no fragment.
+ */
+
+export interface Env {
+  NODE_ENV: 'development' | 'test' | 'production';
+  PORT: number;
+  WEB_ORIGIN: string;
+  DATABASE_URL: string;
+  SESSION_SECRET: string;
+  UPLOAD_DIR: string;
+  MAX_UPLOAD_BYTES: number;
+  MAX_IMAGES_PER_LISTING: number;
+  BOOKING_MAX_DAYS: number;
+  EMAIL_PROVIDER: string;
+  EMAIL_FROM: string;
+}
+
+const VALID_NODE_ENVS = ['development', 'test', 'production'] as const;
+
+/** Minimum SESSION_SECRET length enforced in production. */
+const PRODUCTION_MIN_SECRET_LENGTH = 32;
+
+/**
+ * Case-insensitive substrings that mark a secret as a placeholder.
+ * Checked in production only, so local development and CI test secrets
+ * (which are clearly labelled test values) are unaffected.
+ */
+const PLACEHOLDER_SECRET_MARKERS = [
+  'replace_with',
+  'changeme',
+  'change_me',
+  'placeholder',
+  'your-secret',
+  'your_secret',
+  'example',
+  'secret-here',
+  'todo',
+] as const;
+
+function isPlaceholderSecret(secret: string): boolean {
+  const lowered = secret.toLowerCase();
+  return PLACEHOLDER_SECRET_MARKERS.some((marker) => lowered.includes(marker));
+}
+
+function parsePort(raw: string | undefined): number | null {
+  if (raw === undefined || raw === '') return 3000;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 65535) return null;
+  return n;
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number): number | null {
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  return n;
+}
+
+/** Returns an error message, or null when the value is a usable origin. */
+function validateWebOrigin(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return 'WEB_ORIGIN must be a valid URL';
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return 'WEB_ORIGIN must use http:// or https://';
+  }
+  if (url.username !== '' || url.password !== '') {
+    return 'WEB_ORIGIN must not contain credentials';
+  }
+  if (url.pathname !== '/' && url.pathname !== '') {
+    return 'WEB_ORIGIN must be an origin without a path';
+  }
+  if (url.search !== '') {
+    return 'WEB_ORIGIN must not contain a query string';
+  }
+  if (url.hash !== '') {
+    return 'WEB_ORIGIN must not contain a fragment';
+  }
+  return null;
+}
+
+/** Returns an error message, or null when the value is a complete URL. */
+function validateDatabaseUrl(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return 'DATABASE_URL must be a valid URL';
+  }
+  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+    return 'DATABASE_URL must use the postgres:// or postgresql:// protocol';
+  }
+  if (url.hostname === '') {
+    return 'DATABASE_URL must include a database host';
+  }
+  if (url.username === '') {
+    return 'DATABASE_URL must include a database user';
+  }
+  const database = url.pathname.replace(/^\/+/, '');
+  if (database === '' || database.includes('/')) {
+    return 'DATABASE_URL must include a database name';
+  }
+  return null;
+}
+
+export function validateEnv(config: Record<string, unknown>): Env {
+  const errors: string[] = [];
+  const get = (key: string): string | undefined => {
+    const v = config[key];
+    return typeof v === 'string' && v !== '' ? v : undefined;
+  };
+
+  const nodeEnvRaw = get('NODE_ENV') ?? 'development';
+  if (!VALID_NODE_ENVS.includes(nodeEnvRaw as (typeof VALID_NODE_ENVS)[number])) {
+    errors.push(`NODE_ENV must be one of: ${VALID_NODE_ENVS.join(', ')}`);
+  }
+  const nodeEnv = nodeEnvRaw as Env['NODE_ENV'];
+
+  const port = parsePort(get('PORT'));
+  if (port === null) errors.push('PORT must be an integer between 1 and 65535');
+
+  const webOrigin = get('WEB_ORIGIN') ?? 'http://localhost:5173';
+  const webOriginError = validateWebOrigin(webOrigin);
+  if (webOriginError !== null) errors.push(webOriginError);
+
+  const databaseUrl = get('DATABASE_URL');
+  if (!databaseUrl) {
+    errors.push('DATABASE_URL is required');
+  } else {
+    const databaseUrlError = validateDatabaseUrl(databaseUrl);
+    if (databaseUrlError !== null) errors.push(databaseUrlError);
+  }
+
+  const sessionSecret = get('SESSION_SECRET');
+  if (!sessionSecret) {
+    errors.push('SESSION_SECRET is required');
+  } else if (sessionSecret.trim().length === 0) {
+    errors.push('SESSION_SECRET must not be empty or whitespace only');
+  } else if (sessionSecret !== sessionSecret.trim()) {
+    errors.push('SESSION_SECRET must not contain leading or trailing whitespace');
+  } else if (nodeEnv === 'production' && sessionSecret.length < PRODUCTION_MIN_SECRET_LENGTH) {
+    errors.push(
+      `SESSION_SECRET must be at least ${PRODUCTION_MIN_SECRET_LENGTH} characters in production`,
+    );
+  } else if (nodeEnv === 'production' && isPlaceholderSecret(sessionSecret)) {
+    errors.push('SESSION_SECRET must not be a placeholder value in production');
+  }
+
+  const maxUploadBytes = parsePositiveInt(get('MAX_UPLOAD_BYTES'), 5242880);
+  if (maxUploadBytes === null) errors.push('MAX_UPLOAD_BYTES must be a positive integer');
+
+  const maxImages = parsePositiveInt(get('MAX_IMAGES_PER_LISTING'), 8);
+  if (maxImages === null) errors.push('MAX_IMAGES_PER_LISTING must be a positive integer');
+
+  const bookingMaxDays = parsePositiveInt(get('BOOKING_MAX_DAYS'), 30);
+  if (bookingMaxDays === null) errors.push('BOOKING_MAX_DAYS must be a positive integer');
+
+  if (errors.length > 0) {
+    throw new Error(`Invalid environment configuration:\n- ${errors.join('\n- ')}`);
+  }
+
+  return {
+    NODE_ENV: nodeEnv,
+    PORT: port as number,
+    WEB_ORIGIN: webOrigin,
+    DATABASE_URL: databaseUrl as string,
+    SESSION_SECRET: sessionSecret as string,
+    UPLOAD_DIR: get('UPLOAD_DIR') ?? './uploads',
+    MAX_UPLOAD_BYTES: maxUploadBytes as number,
+    MAX_IMAGES_PER_LISTING: maxImages as number,
+    BOOKING_MAX_DAYS: bookingMaxDays as number,
+    EMAIL_PROVIDER: get('EMAIL_PROVIDER') ?? 'disabled',
+    EMAIL_FROM: get('EMAIL_FROM') ?? '',
+  };
+}
