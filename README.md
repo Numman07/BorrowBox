@@ -5,16 +5,18 @@ community instead of buying them. People list items they own, others request
 them for a defined period, owners approve, and both sides record handover
 and return.
 
-> **Status: Phase 2 — Database Design & Implementation COMPLETE, with
-> corrections applied (12 Dec 2026).** The monorepo, PostgreSQL 16,
-> Prisma 6.19.3, all 18 blueprint entities, database-level integrity
-> (CHECK constraints + a booking overlap exclusion constraint + a
-> booking-owner trigger), version-controlled migrations, idempotent
-> seed data and **60 unit/e2e + 38 database integration tests** —
-> including a real two-transaction concurrency test — are done and
-> verified. No business features exist yet: no auth, listings,
-> bookings, messaging or admin APIs. Those arrive in Phases 3–10
-> per the blueprint.
+> **Status: Phase 3 — Authentication & Profiles COMPLETE
+> (12 Dec 2026).** The monorepo, PostgreSQL 16, Prisma 6.19.3,
+> all 18 blueprint entities + 4 auth tables, database-level
+> integrity (CHECK constraints + a booking overlap exclusion
+> constraint + a booking-owner trigger), version-controlled
+> migrations, idempotent seed data, server-side session auth
+> (bcrypt cost 12, CSRF, rate limits, local-only email),
+> profiles, avatars and account-deletion requests are done and
+> verified: **143 API unit/e2e + 38 database integration tests,
+> 10 frontend tests and a 2-project Playwright browser journey**.
+> Listings, bookings, messaging and admin APIs arrive in Phases
+> 4–10 per the blueprint.
 
 ## Stack
 
@@ -44,7 +46,7 @@ borrowbox/
 ├── apps/
 │   ├── api/                  # NestJS API — src/main.ts, src/app.module.ts
 │   │   ├── prisma/
-│   │   │   ├── schema.prisma       # 18 entities, 15 enums (blueprint §10)
+│   │   │   ├── schema.prisma       # 22 tables, 16 enums (blueprint §10)
 │   │   │   ├── migrations/         # version-controlled migrations
 │   │   │   ├── seed.ts             # idempotent dev seed (8 categories,
 │   │   │   │                       # 3 demo users, 12 listings, 11 bookings)
@@ -52,6 +54,9 @@ borrowbox/
 │   │   ├── scripts/
 │   │   │   └── ci-setup-test-db.mjs # creates the restricted CI test role/DBs
 │   │   ├── src/
+│   │   │   ├── auth/         # sessions, CSRF, rate limits, roles, DTOs
+│   │   │   ├── users/        # private/public profiles, avatar, deletion
+│   │   │   ├── mail/         # MailService: local / smtp / disabled
 │   │   │   ├── config/       # env.validation.ts — fail-fast env checks
 │   │   │   ├── database/     # DatabaseModule + PrismaService (one client)
 │   │   │   └── health/       # /health/live and /health/ready (Prisma probe)
@@ -65,8 +70,11 @@ borrowbox/
 │   └── 01-create-test-databases.sql # compose init: test + shadow DBs
 │   └── web/                  # React + Vite app — src/App.tsx landing shell
 ├── docs/
+│   ├── auth/                 # authentication.md, profiles.md
 │   ├── database/             # ERD, schema, migrations, seed-data
-│   └── decisions/            # booking-overlap-strategy.md
+│   └── decisions/            # booking-overlap-strategy.md, auth-sessions.md
+├── e2e/                      # Playwright browser journeys (auth)
+├── playwright.config.ts      # chromium + mobile projects, real API + web
 ├── .github/workflows/ci.yml # install → generate → validate → lint →
 │                            # format → typecheck → setup test DBs →
 │                            # migrate → tests → build
@@ -178,12 +186,12 @@ npm run db:seed                 # 3 demo users, 8 categories, 12 listings
 npm run dev        # API on :3000, web on :5173
 ```
 
-## Database (Phase 2)
+## Database (Phase 2 + Phase 3 auth tables)
 
 Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
 
 - `docs/database/ERD.md` — entity-relationship diagram (Mermaid).
-- `docs/database/schema.md` — all 18 entities, 15 enums, CHECK
+- `docs/database/schema.md` — all 22 tables, 16 enums, CHECK
   constraints, indexes, deletion behaviour, polymorphic-target
   integrity.
 - `docs/database/migrations.md` — migration workflow, shadow
@@ -195,12 +203,18 @@ Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
   protection is a GiST exclusion constraint over a generated
   half-open `tstzrange` column, which statuses block dates
   (including DISPUTED), and the concurrency evidence.
+- `docs/decisions/auth-sessions.md` — why sessions (not JWT),
+  bcrypt cost 12, CSRF double-submit + session binding, the custom
+  rate limiter and the local-only mail provider.
 
-In short: **18 entities** (User, UserProfile, Category, Listing,
-ListingImage, AvailabilityBlock, Booking, BookingEvent, Handover,
-ReturnRecord, Conversation, Message, Notification, Review, Report,
-Dispute, Attachment, AuditLog), all UUID primary keys, all
-timestamps `timestamptz` (UTC). Integrity is enforced by the
+In short: **22 tables** (the 18 blueprint entities — User,
+UserProfile, Category, Listing, ListingImage, AvailabilityBlock,
+Booking, BookingEvent, Handover, ReturnRecord, Conversation,
+Message, Notification, Review, Report, Dispute, Attachment,
+AuditLog — plus the Phase 3 auth tables Session,
+EmailVerificationToken, PasswordResetToken,
+AccountDeletionRequest), all UUID primary keys, all timestamps
+`timestamptz` (UTC). Integrity is enforced by the
 database, not the application: unique case-insensitive email
 (citext), unique slugs, rating 1–5, one review per reviewer per
 booking, no self-reviews, start-before-end, owner ≠ borrower,
@@ -295,21 +309,49 @@ that calls `/api/v1/health/live` (it honestly shows "API offline" when the
 API is not running). No buttons pretend to work: nothing here submits a form
 or claims a feature exists.
 
-## Quality gates (all verified in Phase 2)
+## Authentication & profiles (Phase 3)
+
+Server-side sessions + HttpOnly cookies (no JWT). Full detail in
+`docs/auth/authentication.md` and `docs/auth/profiles.md`.
+
+- `POST /auth/register|login|logout|refresh|forgot-password|reset-password|verify-email`
+  and `POST /auth/resend-verification`; `GET|PATCH|DELETE /users/me`,
+  `PATCH /users/me/password`, `GET /users/:id/public`,
+  `POST /users/me/avatar`, `GET /users/:id/avatar` (all under
+  `/api/v1`).
+- Passwords: bcryptjs cost 12. Verification/reset tokens: 32
+  random bytes, SHA-256 hashed at rest, single-use, 24h/1h TTL.
+- CSRF double-submit + session binding on every state-changing
+  request; rate limits (login 5/15 min per IP and email);
+  generic login/reset responses that never reveal whether an
+  account exists.
+- Mail: abstract provider — `local` JSON outbox (default in
+  development, refused in production), `smtp`, or `disabled`.
+- Public profiles expose exactly five fields; private routes have
+  no user-id parameter (IDOR by construction). Account deletion is
+  a request (PENDING + DELETION_PENDING + all sessions revoked);
+  actual erasure is a later admin process.
+- Frontend pages: `/register`, `/login`, `/forgot-password`,
+  `/reset-password`, `/verify-email`, `/profile`,
+  `/profile/password`, `/profile/delete`, `/users/:id`.
+
+## Quality gates (all verified in Phase 3)
 
 ```bash
-npm ci              # clean install — 759 packages, exit 0
+npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
-npm run typecheck   # API + web — clean
-npm test            # Jest + Supertest — 5 suites, 60 tests, all pass
+npm run typecheck   # API + web + e2e — clean
+npm test            # Jest + Supertest — 16 suites, 143 tests, all pass
 npm run test:db     # database integration — 6 suites, 38 tests, all pass
+npm run test:web    # Vitest + Testing Library — 3 files, 10 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 2 passed, 2 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
 npm run prisma:migrate:status # "Database schema is up to date!"
 ```
 
-Smoke test (verified 12 Dec 2026, 22:34 Dhaka, with PostgreSQL running, after the Phase 2 correction pass):
+Smoke test (verified 13 Dec 2026, 00:05 Dhaka, with PostgreSQL running, after Phase 3):
 
 ```bash
 node apps/api/dist/main.js   # boots, listens on :3000
@@ -317,7 +359,11 @@ curl localhost:3000/api/v1/health/live
 # {"status":"ok","checks":{"app":"ok"}} — HTTP 200
 curl localhost:3000/api/v1/health/ready
 # {"status":"ok","checks":{"app":"ok","database":"ok"}} — HTTP 200
-npm run dev --workspace=@borrowbox/web   # serves :5173, HTTP 200
+npm run preview --workspace=@borrowbox/web   # serves :5173, HTTP 200
+# Browser journey (npm run test:e2e): register → verify via the
+# local outbox → edit profile → log out → log in → change password
+# → request deletion — passes on desktop Chromium and at mobile
+# width (Pixel 7).
 ```
 
 Failure-mode check (same day, isolated config, no service disrupted):
@@ -359,10 +405,10 @@ share one database and truncate between tests.
 
 | Suite                                             | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 18 entity tables; `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                                                                                |
+| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 22 tables (18 entities + 4 auth tables); `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                                                         |
 | `test/db/database-integrity.spec.ts` (10 tests)   | Duplicate email rejected case-insensitively; duplicate slugs/names; rating 0/6 rejected, 1/5 accepted; one review per reviewer per booking; self-review rejected; end ≤ start rejected (booking + availability block); owner = borrower rejected; booking owner ≠ listing owner rejected (trigger, including a disguised self-booking); negative fee rejected; FK violation; one profile/handover/return/conversation per booking/user |
 | `test/db/database-overlap.spec.ts` (8 tests)      | Multiple PENDING coexist; second overlapping approval rejected by the exclusion constraint; adjacent ranges both approve; same dates on different listings OK; rejected/cancelled don't block; cancelling an approval frees dates; READY_FOR_PICKUP, RETURN_REQUESTED and DISPUTED block; COMPLETED doesn't block                                                                                                                      |
-| `test/db/database-concurrency.spec.ts` (1 test)   | Two independent transactions approving overlapping bookings concurrently — exactly one succeeds, the other fails with the exclusion constraint, DB left with 1 APPROVED + 1 PENDING                                                                                                                                                                                                                                                    |
+| `test/db/database-concurrency.spec.ts` (1 test)   | Two independent transactions approving overlapping bookings concurrently — exactly one succeeds, the other fails with the exclusion constraint (or, rarely, a PostgreSQL deadlock abort, which preserves the same 1 APPROVED + 1 PENDING invariant and is accepted by the test — see `docs/database/schema.md` / the test comment), DB left with 1 APPROVED + 1 PENDING                                                                |
 | `test/db/database-seed.spec.ts` (7 tests)         | Old 40-event history repaired to 38, unrelated history retained, edited event protected. Repeating a fresh seed keeps counts stable. seed refuses `NODE_ENV=production` and a missing `NODE_ENV`; seed refuses a non-local database URL; seeded data passes the three integrity checks (no mismatched owners, no out-of-order dates, no repeated transition) and every booking's last event matches its current status                 |
 | `test/db/database-history.spec.ts` (5 tests)      | Soft-deleted listing keeps its bookings; hard-delete of a listing/user with bookings rejected (Restrict); audit log survives actor deletion (actorId null); booking delete cascades only its events                                                                                                                                                                                                                                    |
 
@@ -386,7 +432,7 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 2)
+## Known limitations (Phase 3)
 
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
@@ -407,20 +453,21 @@ lockfile with development dependencies omitted.
   them directly and nothing special is needed. Full workaround
   commands: `docs/database/migrations.md`. If the Prisma version
   changes, the cache must be re-seeded for the new engine commit.
-- No business features yet — auth, listings, bookings, messaging,
-  reviews, admin APIs all arrive in later phases. The database
-  enforces the rules (including overlap protection), but no HTTP
-  endpoint writes to these tables yet.
+- Auth is done; listings, bookings, messaging, reviews and admin
+  APIs arrive in Phases 4–8. The database enforces the rules
+  (including overlap protection), but no HTTP endpoint writes to
+  those tables yet.
 - CI runs install → generate → validate → lint → format check →
   typecheck → setup test DBs (restricted `borrowbox_ci` role) →
-  migrate → tests (unit/e2e + database) → build; the test steps
-  run as the restricted `borrowbox_ci` role against a throwaway
-  PostgreSQL service container with test-only credentials. The
-  workflow has not yet run on GitHub Actions. The full command
-  order was reproduced locally with the exact CI role and database
-  names during the Phase 2 correction pass (12 Dec 2026): all gates
-  passed, 60 + 38 tests, no forced-exit or open-handle warnings
-  with `--detectOpenHandles`.
+  migrate → tests (API unit/e2e + database + frontend + browser
+  e2e) → build; the test steps run as the restricted
+  `borrowbox_ci` role against a throwaway PostgreSQL service
+  container with test-only credentials. The workflow has not yet
+  run on GitHub Actions. The full command order was reproduced
+  locally with the exact CI role and database names during Phase 3
+  (13 Dec 2026): all gates passed, 143 + 38 + 10 tests and a
+  2-project Playwright journey, no forced-exit or open-handle
+  warnings with `--detectOpenHandles`.
 - The production dependency audit still has one unresolved advisory
   across three package entries. See Dependency audit above.
 - Prisma's migration diff spuriously generates
@@ -447,8 +494,7 @@ lockfile with development dependencies omitted.
 ## Roadmap
 
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
-**Phase 2 Database ✓**, Phase 3 Auth & Profiles, Phase 4 Listings,
-Phase 5 Booking Engine, Phase 6 Handover & Return, Phase 7
-Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
-Phase 10 QA & Release. Phase 3 does not start until Phase 2 is
-approved.
+**Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**, Phase 4
+Listings, Phase 5 Booking Engine, Phase 6 Handover & Return,
+Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
+Phase 10 QA & Release.

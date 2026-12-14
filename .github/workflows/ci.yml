@@ -85,8 +85,22 @@ jobs:
       - name: Test (database integration)
         run: npm run test:db
 
+      - name: Test (frontend unit + component)
+        run: npm run test:web
+
       - name: Build API
         run: npm run build:api
 
       - name: Build web
         run: npm run build:web
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Test (browser journey, real API + PostgreSQL)
+        # Migrates, rebuilds both apps, then runs the Playwright
+        # journey (desktop full auth flow + mobile register flow)
+        # against the throwaway CI database. The API runs with the
+        # local mail provider so the journey can read the
+        # verification link from the outbox.
+        run: npm run test:e2e

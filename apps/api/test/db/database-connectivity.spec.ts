@@ -56,12 +56,13 @@ describe('Database connectivity', () => {
     expect(['localhost', '127.0.0.1', '::1']).toContain(url.hostname);
   });
 
-  it('has all 18 blueprint entities as tables', async () => {
+  it('has all 18 blueprint entities plus the 4 Phase 3 auth tables', async () => {
     const rows = await prisma.$queryRaw<Array<{ name: string }>>`
       SELECT tablename AS "name" FROM pg_tables
       WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
       ORDER BY tablename`;
     expect(rows.map((r) => r.name).sort()).toEqual([
+      'account_deletion_requests',
       'attachments',
       'audit_logs',
       'availability_blocks',
@@ -70,14 +71,17 @@ describe('Database connectivity', () => {
       'categories',
       'conversations',
       'disputes',
+      'email_verification_tokens',
       'handovers',
       'listing_images',
       'listings',
       'messages',
       'notifications',
+      'password_reset_tokens',
       'reports',
       'return_records',
       'reviews',
+      'sessions',
       'user_profiles',
       'users',
     ]);

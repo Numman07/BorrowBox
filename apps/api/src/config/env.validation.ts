@@ -26,7 +26,19 @@ export interface Env {
   BOOKING_MAX_DAYS: number;
   EMAIL_PROVIDER: string;
   EMAIL_FROM: string;
+  // Phase 3 — authentication (blueprint §5.1, §12.1).
+  SMTP_HOST: string;
+  SMTP_PORT: number;
+  SMTP_USER: string;
+  SMTP_PASS: string;
+  MAIL_OUTBOX_DIR: string;
+  SESSION_TTL_DAYS: number;
 }
+
+/** Email providers (blueprint §5.1). `local` writes verification and
+ * reset emails to a local outbox directory — a safe development-only
+ * method that is never enabled in production. */
+const VALID_EMAIL_PROVIDERS = ['disabled', 'local', 'smtp'] as const;
 
 const VALID_NODE_ENVS = ['development', 'test', 'production'] as const;
 
@@ -174,6 +186,40 @@ export function validateEnv(config: Record<string, unknown>): Env {
   const bookingMaxDays = parsePositiveInt(get('BOOKING_MAX_DAYS'), 30);
   if (bookingMaxDays === null) errors.push('BOOKING_MAX_DAYS must be a positive integer');
 
+  // Phase 3 — email provider (blueprint §5.1). Default is the safe
+  // local outbox outside production; production defaults to disabled
+  // (no email is sent unless SMTP is explicitly configured). The
+  // local provider is refused in production: it would write
+  // verification links to disk, which is a development-only method.
+  const emailProviderRaw =
+    get('EMAIL_PROVIDER') ?? (nodeEnv === 'production' ? 'disabled' : 'local');
+  if (!VALID_EMAIL_PROVIDERS.includes(emailProviderRaw as (typeof VALID_EMAIL_PROVIDERS)[number])) {
+    errors.push(`EMAIL_PROVIDER must be one of: ${VALID_EMAIL_PROVIDERS.join(', ')}`);
+  }
+  const emailProvider = emailProviderRaw;
+  if (nodeEnv === 'production' && emailProvider === 'local') {
+    errors.push(
+      'EMAIL_PROVIDER=local is a development-only method and is never enabled in production',
+    );
+  }
+
+  const smtpHost = get('SMTP_HOST') ?? '';
+  const smtpPort = parsePort(get('SMTP_PORT') ?? '587');
+  if (smtpPort === null) errors.push('SMTP_PORT must be an integer between 1 and 65535');
+  const smtpUser = get('SMTP_USER') ?? '';
+  const smtpPass = get('SMTP_PASS') ?? '';
+  if (emailProvider === 'smtp' && smtpHost === '') {
+    errors.push('SMTP_HOST is required when EMAIL_PROVIDER=smtp');
+  }
+  if ((smtpUser === '') !== (smtpPass === '')) {
+    errors.push('SMTP_USER and SMTP_PASS must be set together');
+  }
+
+  const mailOutboxDir = get('MAIL_OUTBOX_DIR') ?? './uploads/outbox';
+
+  const sessionTtlDays = parsePositiveInt(get('SESSION_TTL_DAYS'), 7);
+  if (sessionTtlDays === null) errors.push('SESSION_TTL_DAYS must be a positive integer');
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration:\n- ${errors.join('\n- ')}`);
   }
@@ -188,7 +234,13 @@ export function validateEnv(config: Record<string, unknown>): Env {
     MAX_UPLOAD_BYTES: maxUploadBytes as number,
     MAX_IMAGES_PER_LISTING: maxImages as number,
     BOOKING_MAX_DAYS: bookingMaxDays as number,
-    EMAIL_PROVIDER: get('EMAIL_PROVIDER') ?? 'disabled',
+    EMAIL_PROVIDER: emailProvider,
     EMAIL_FROM: get('EMAIL_FROM') ?? '',
+    SMTP_HOST: smtpHost,
+    SMTP_PORT: smtpPort as number,
+    SMTP_USER: smtpUser,
+    SMTP_PASS: smtpPass,
+    MAIL_OUTBOX_DIR: mailOutboxDir,
+    SESSION_TTL_DAYS: sessionTtlDays as number,
   };
 }

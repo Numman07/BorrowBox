@@ -17,7 +17,7 @@ import {
   createCategory,
   createListing,
   getTestDatabaseUrl,
-  isConstraintViolation,
+  isOverlapRejection,
 } from './db-test-utils';
 
 const START = new Date('2030-04-10T12:00:00Z');
@@ -99,9 +99,10 @@ describe('Concurrent booking approvals', () => {
     expect(failed).toHaveLength(1);
 
     const rejection = failed[0].reason as unknown;
-    expect(isConstraintViolation(rejection, 'bookings_no_overlapping_confirmed', '23P01')).toBe(
-      true,
-    );
+    // The loser fails at the database either way (23P01 exclusion
+    // or 40P01 deadlock — see isOverlapRejection). The invariant
+    // is that exactly one approval succeeded.
+    expect(isOverlapRejection(rejection)).toBe(true);
 
     // Database state after the race: exactly one APPROVED, the other
     // still PENDING — the loser was not left half-approved.

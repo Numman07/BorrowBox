@@ -149,3 +149,26 @@ export function isConstraintViolation(
   }
   return false;
 }
+
+/**
+ * The loser's error in a simultaneous overlapping-approval race.
+ *
+ * Two outcomes are both correct database behaviour, and which one
+ * happens depends on the interleaving:
+ * - 23P01 (exclusion violation): the loser waited for the winner
+ *   to commit, then the constraint rejected its update.
+ * - 40P01 (deadlock detected): both transactions waited on each
+ *   other's speculative GiST index entries and PostgreSQL aborted
+ *   one. The survivor then commits, so the final state is still
+ *   exactly one APPROVED and one PENDING.
+ * Either way the double-booking was prevented at the database.
+ * The deterministic 23P01 case is also covered sequentially by
+ * database-overlap.spec.ts.
+ */
+export function isOverlapRejection(error: unknown): boolean {
+  if (isConstraintViolation(error, 'bookings_no_overlapping_confirmed', '23P01')) return true;
+  if (error instanceof Prisma.PrismaClientUnknownRequestError) {
+    return error.message.includes('code: "40P01"') && error.message.includes('deadlock detected');
+  }
+  return false;
+}

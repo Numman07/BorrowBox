@@ -1,0 +1,291 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { ApiError, authApi, usersApi, API_BASE_URL } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
+
+/** The account owner's profile (blueprint §5.1, §11.2): private
+ * details, email verification state, profile editing and avatar. */
+export default function ProfilePage(): React.ReactElement {
+  const { user, loading, refreshUser } = useAuth();
+  const [displayName, setDisplayName] = useState('');
+  const [bio, setBio] = useState('');
+  const [approximateArea, setApproximateArea] = useState('');
+  const [preferredContact, setPreferredContact] = useState('IN_APP');
+  const [timezone, setTimezone] = useState('Asia/Dhaka');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [generalError, setGeneralError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    if (user !== null && !initialized.current) {
+      initialized.current = true;
+      setDisplayName(user.displayName);
+      setBio(user.profile.bio ?? '');
+      setApproximateArea(user.profile.approximateArea ?? '');
+      setPreferredContact(user.profile.preferredContact);
+      setTimezone(user.profile.timezone);
+    }
+  }, [user]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <p className="text-sm text-slate-600" role="status">
+          Loading your profile…
+        </p>
+      </div>
+    );
+  }
+  if (user === null) return <Navigate to="/login" replace />;
+
+  async function onSave(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    setErrors({});
+    setGeneralError(null);
+    setSaved(false);
+    setBusy(true);
+    try {
+      await usersApi.updateProfile({
+        displayName,
+        bio,
+        approximateArea,
+        preferredContact,
+        timezone,
+      });
+      await refreshUser();
+      setSaved(true);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const fieldErrors: Record<string, string> = {};
+        for (const detail of error.details) fieldErrors[detail.field] = detail.message;
+        setErrors(fieldErrors);
+        if (Object.keys(fieldErrors).length === 0) setGeneralError(error.message);
+      } else {
+        setGeneralError('Something went wrong. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onAvatarSelect(file: File | null): void {
+    setAvatarFile(file);
+    setAvatarError(null);
+    if (file !== null) {
+      const reader = new FileReader();
+      reader.onload = () => setAvatarPreview(reader.result as string);
+      reader.readAsDataURL(file);
+    } else {
+      setAvatarPreview(null);
+    }
+  }
+
+  async function onAvatarUpload(): Promise<void> {
+    if (avatarFile === null) return;
+    setAvatarError(null);
+    setAvatarBusy(true);
+    try {
+      await usersApi.uploadAvatar(avatarFile);
+      await refreshUser();
+      setAvatarFile(null);
+      setAvatarPreview(null);
+    } catch (error) {
+      setAvatarError(
+        error instanceof ApiError ? error.message : 'Upload failed. Please try again.',
+      );
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function onResend(): Promise<void> {
+    try {
+      const res = await authApi.resendVerification();
+      setResendMessage(res.message);
+    } catch (error) {
+      setResendMessage(error instanceof ApiError ? error.message : 'Could not send the email.');
+    }
+  }
+
+  const avatarSrc =
+    avatarPreview ??
+    (user.profile.avatarUrl !== null ? `${API_BASE_URL}${user.profile.avatarUrl}` : null);
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-2xl">
+        <h1 className="text-2xl font-bold">Your profile</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Signed in as <span className="font-medium text-slate-900">{user.email}</span>
+        </p>
+
+        <div className="mt-6 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
+              Account: {user.status}
+            </span>
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
+              Email: {user.emailVerified ? 'verified' : 'not verified'}
+            </span>
+            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
+              Member since {new Date(user.createdAt).toLocaleDateString()}
+            </span>
+          </div>
+          {!user.emailVerified ? (
+            <Alert kind="info">
+              Your email is not verified yet. Check your inbox for the verification link, or{' '}
+              <button
+                type="button"
+                onClick={() => void onResend()}
+                className="font-medium text-cyan-800 underline"
+              >
+                send a new verification email
+              </button>
+              .{resendMessage ? <span className="block mt-1">{resendMessage}</span> : null}
+            </Alert>
+          ) : null}
+        </div>
+
+        <section
+          aria-labelledby="avatar-heading"
+          className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <h2 id="avatar-heading" className="text-lg font-semibold">
+            Profile photo
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Optional. JPEG, PNG or WebP, up to 5 MB. Shown on your public profile.
+          </p>
+          <div className="mt-4 flex items-center gap-4">
+            {avatarSrc !== null ? (
+              <img
+                src={avatarSrc}
+                alt="Your profile photo"
+                className="h-20 w-20 rounded-full object-cover"
+              />
+            ) : (
+              <span
+                className="flex h-20 w-20 items-center justify-center rounded-full bg-slate-200 text-2xl font-bold text-slate-500"
+                aria-hidden="true"
+              >
+                {user.displayName.charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div>
+              <label className="block text-sm font-medium text-slate-700">
+                Choose a photo
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="mt-1 block text-sm"
+                  onChange={(e) => onAvatarSelect(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              {avatarFile !== null ? (
+                <button
+                  type="button"
+                  onClick={() => void onAvatarUpload()}
+                  disabled={avatarBusy}
+                  className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-60"
+                >
+                  {avatarBusy ? 'Uploading…' : 'Upload photo'}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {avatarError ? (
+            <p className="mt-3 text-sm text-red-600" role="alert">
+              {avatarError}
+            </p>
+          ) : null}
+        </section>
+
+        <section
+          aria-labelledby="edit-heading"
+          className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <h2 id="edit-heading" className="text-lg font-semibold">
+            Edit profile
+          </h2>
+          <form onSubmit={(event) => void onSave(event)} className="mt-4 space-y-4" noValidate>
+            {generalError ? <Alert kind="error">{generalError}</Alert> : null}
+            {saved ? <Alert kind="success">Your profile has been saved.</Alert> : null}
+            <Field label="Display name" error={errors.displayName}>
+              <input
+                className={inputClassName}
+                type="text"
+                autoComplete="name"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                disabled={busy}
+              />
+            </Field>
+            <Field label="Short bio" error={errors.bio}>
+              <textarea
+                className={inputClassName}
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                disabled={busy}
+              />
+            </Field>
+            <Field label="Approximate area (never an exact address)" error={errors.approximateArea}>
+              <input
+                className={inputClassName}
+                type="text"
+                autoComplete="off"
+                value={approximateArea}
+                onChange={(e) => setApproximateArea(e.target.value)}
+                disabled={busy}
+                placeholder="e.g. Dhanmondi, Dhaka"
+              />
+            </Field>
+            <Field label="Preferred contact" error={errors.preferredContact}>
+              <select
+                className={inputClassName}
+                value={preferredContact}
+                onChange={(e) => setPreferredContact(e.target.value)}
+                disabled={busy}
+              >
+                <option value="IN_APP">In-app messages</option>
+                <option value="EMAIL">Email</option>
+                <option value="PHONE">Phone</option>
+              </select>
+            </Field>
+            <Field label="Timezone" error={errors.timezone}>
+              <input
+                className={inputClassName}
+                type="text"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                disabled={busy}
+              />
+            </Field>
+            <SubmitButton busy={busy}>Save profile</SubmitButton>
+          </form>
+        </section>
+
+        <nav aria-label="Account settings" className="mt-6 flex flex-wrap gap-4 text-sm">
+          <Link to="/profile/password" className="font-medium text-cyan-700 hover:underline">
+            Change password
+          </Link>
+          <Link to="/profile/delete" className="font-medium text-red-700 hover:underline">
+            Request account deletion
+          </Link>
+          <Link to={`/users/${user.id}`} className="font-medium text-cyan-700 hover:underline">
+            View your public profile
+          </Link>
+        </nav>
+      </div>
+    </div>
+  );
+}

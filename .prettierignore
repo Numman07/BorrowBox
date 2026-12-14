@@ -1,0 +1,10 @@
+# Generated files and build outputs are not source code: Prettier
+# must not reformat them or fail the check on them.
+node_modules/
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+uploads/
+*.tsbuildinfo

@@ -93,11 +93,12 @@ absent.
 | Nusrat Jahan  | `nusrat.demo@borrowbox.local` | Rangpur Sadar, Rangpur | `DemoPass123!` |
 
 All three are role `USER`, status `ACTIVE`, with a profile (bio,
-approximate area, preferred contact IN_APP, timezone Asia/Dhaka).
-Passwords are hashed with bcrypt (cost 10) at seed time — the
-plaintext above is the demo login for local development only.
-These are synthetic people; the `.local` domain guarantees the
-addresses cannot collide with real users.
+approximate area, preferred contact IN_APP, timezone Asia/Dhaka)
+and a verified email (`emailVerifiedAt` set). Passwords are hashed
+with bcrypt (cost 12) at seed time — the plaintext above is the
+demo login for local development only. These are synthetic people;
+the `.local` domain guarantees the addresses cannot collide with
+real users.
 
 ## Categories (8)
 

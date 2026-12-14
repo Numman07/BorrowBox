@@ -1,0 +1,396 @@
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../src/config/env.validation';
+import {
+  cleanupTestUsers,
+  createAuthTestApp,
+  loginClient,
+  registerClient,
+  testEmail,
+  USERS_TEST_PREFIX,
+  TestClient,
+  type AuthTestApp,
+} from './auth-test-utils';
+
+/**
+ * Profile end-to-end tests (blueprint §5.1, §11.2, §12.2, §12.6).
+ *
+ * The private routes have no user-id parameter, so there is no ID
+ * to tamper with — the tests prove that one user can only ever
+ * read or change their own data, and that public profiles expose
+ * only public fields.
+ */
+describe('Profiles', () => {
+  let ctx: AuthTestApp;
+  const password = 'TestPassword123456';
+
+  beforeAll(async () => {
+    ctx = await createAuthTestApp();
+  });
+
+  afterAll(async () => {
+    await cleanupTestUsers(ctx.prisma, USERS_TEST_PREFIX);
+    await ctx.app.close();
+  });
+
+  beforeEach(async () => {
+    ctx.rateLimits.clear();
+    ctx.mail.clear();
+    await cleanupTestUsers(ctx.prisma, USERS_TEST_PREFIX);
+  });
+
+  describe('GET /users/me and PATCH /users/me', () => {
+    it('returns the private profile and rejects unauthenticated access', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email, password, 'Private User');
+      const res = await client.get('/api/v1/users/me');
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        email,
+        displayName: 'Private User',
+        emailVerified: false,
+        role: 'USER',
+        status: 'ACTIVE',
+      });
+      expect(res.body.profile).toMatchObject({
+        bio: null,
+        approximateArea: null,
+        preferredContact: 'IN_APP',
+        timezone: 'Asia/Dhaka',
+        avatarUrl: null,
+      });
+      expect(res.body.passwordHash).toBeUndefined();
+
+      const anonymous = new TestClient(ctx.server);
+      expect((await anonymous.get('/api/v1/users/me')).status).toBe(401);
+    });
+
+    it('updates the profile and persists it across reload', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const res = await client.patch('/api/v1/users/me', {
+        displayName: 'Updated Name',
+        bio: 'I lend books and tools.',
+        approximateArea: 'Dhanmondi, Dhaka',
+        preferredContact: 'EMAIL',
+        timezone: 'Asia/Dhaka',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.displayName).toBe('Updated Name');
+      expect(res.body.profile).toMatchObject({
+        bio: 'I lend books and tools.',
+        approximateArea: 'Dhanmondi, Dhaka',
+        preferredContact: 'EMAIL',
+      });
+      // A fresh login sees the same values (persistence across reload).
+      const reloaded = await loginClient(ctx.server, email);
+      const me = await reloaded.get('/api/v1/users/me');
+      expect(me.body.displayName).toBe('Updated Name');
+      expect(me.body.profile?.bio).toBe('I lend books and tools.');
+    });
+
+    it('rejects invalid profile values and unexpected properties', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const shortName = await client.patch('/api/v1/users/me', { displayName: 'A' });
+      expect(shortName.status).toBe(400);
+      expect(shortName.body.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'displayName' })]),
+      );
+      const badContact = await client.patch('/api/v1/users/me', {
+        preferredContact: 'PIGEON',
+      });
+      expect(badContact.status).toBe(400);
+      // Email and role are not editable through the profile endpoint.
+      const sneaky = await client.patch('/api/v1/users/me', {
+        email: 'someone-else@borrowbox.local',
+        role: 'ADMIN',
+      });
+      expect(sneaky.status).toBe(400);
+      expect(sneaky.body.code).toBe('VALIDATION_ERROR');
+      const me = await client.get('/api/v1/users/me');
+      expect(me.body.email).toBe(email);
+      expect(me.body.role).toBe('USER');
+    });
+  });
+
+  describe('GET /users/:id/public', () => {
+    it('exposes only public fields, never email, role or status', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email, password, 'Public Person');
+      await client.patch('/api/v1/users/me', {
+        bio: 'Lender of many things.',
+        approximateArea: 'Rangpur Sadar',
+      });
+      const me = await client.get('/api/v1/users/me');
+      const id = me.body.id as string;
+
+      const anonymous = new TestClient(ctx.server);
+      const res = await anonymous.get(`/api/v1/users/${id}/public`);
+      expect(res.status).toBe(200);
+      // The public profile exposes exactly these fields — no email,
+      // role, status or password hash.
+      expect(Object.keys(res.body).sort()).toEqual([
+        'approximateArea',
+        'avatarUrl',
+        'bio',
+        'displayName',
+        'id',
+        'memberSince',
+      ]);
+      expect(res.body).toMatchObject({
+        id,
+        displayName: 'Public Person',
+        bio: 'Lender of many things.',
+        approximateArea: 'Rangpur Sadar',
+        avatarUrl: null,
+      });
+      // memberSince is present and a string; its exact value is a timestamp.
+      expect(typeof res.body.memberSince).toBe('string');
+      expect(JSON.stringify(res.body)).not.toContain(email);
+      expect(JSON.stringify(res.body)).not.toContain('USER');
+      expect(JSON.stringify(res.body)).not.toContain('ACTIVE');
+    });
+
+    it('returns 404 for an unknown user, a suspended user and a deletion-pending user', async () => {
+      const anonymous = new TestClient(ctx.server);
+      expect(
+        (await anonymous.get('/api/v1/users/00000000-0000-4000-8000-000000000099/public')).status,
+      ).toBe(404);
+
+      const suspendedEmail = testEmail(USERS_TEST_PREFIX);
+      const suspended = await registerClient(ctx.server, suspendedEmail);
+      const suspendedMe = await suspended.get('/api/v1/users/me');
+      await ctx.prisma.user.update({
+        where: { email: suspendedEmail },
+        data: { status: 'SUSPENDED' },
+      });
+      expect((await anonymous.get(`/api/v1/users/${suspendedMe.body.id}/public`)).status).toBe(404);
+
+      const pendingEmail = testEmail(USERS_TEST_PREFIX);
+      const pending = await registerClient(ctx.server, pendingEmail);
+      const pendingMe = await pending.get('/api/v1/users/me');
+      await ctx.prisma.user.update({
+        where: { email: pendingEmail },
+        data: { status: 'DELETION_PENDING' },
+      });
+      expect((await anonymous.get(`/api/v1/users/${pendingMe.body.id}/public`)).status).toBe(404);
+
+      // A LIMITED user is still public.
+      const limitedEmail = testEmail(USERS_TEST_PREFIX);
+      const limited = await registerClient(ctx.server, limitedEmail);
+      const limitedMe = await limited.get('/api/v1/users/me');
+      await ctx.prisma.user.update({
+        where: { email: limitedEmail },
+        data: { status: 'LIMITED' },
+      });
+      expect((await anonymous.get(`/api/v1/users/${limitedMe.body.id}/public`)).status).toBe(200);
+    });
+  });
+
+  describe('PATCH /users/me/password', () => {
+    it('changes the password, revokes other sessions and keeps the current one alive', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const first = await registerClient(ctx.server, email);
+      const second = await loginClient(ctx.server, email);
+      const res = await first.patch('/api/v1/users/me/password', {
+        currentPassword: password,
+        newPassword: 'ChangedPassword12345',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.user?.email).toBe(email);
+      // The current session was rotated, not killed.
+      expect((await first.get('/api/v1/users/me')).status).toBe(200);
+      // The other session is revoked.
+      expect((await second.get('/api/v1/users/me')).status).toBe(401);
+      // The new password works, the old one does not.
+      await loginClient(ctx.server, email, 'ChangedPassword12345');
+      const oldLogin = new TestClient(ctx.server);
+      await oldLogin.get('/api/v1/health/live');
+      expect((await oldLogin.post('/api/v1/auth/login', { email, password })).status).toBe(401);
+    });
+
+    it('rejects a wrong current password and does not change anything', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const res = await client.patch('/api/v1/users/me/password', {
+        currentPassword: 'WrongCurrent123456',
+        newPassword: 'ChangedPassword12345',
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('INVALID_CURRENT_PASSWORD');
+      await loginClient(ctx.server, email, password);
+    });
+
+    it('rejects a new password that is too short', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const res = await client.patch('/api/v1/users/me/password', {
+        currentPassword: password,
+        newPassword: 'short',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'newPassword' })]),
+      );
+    });
+  });
+
+  describe('DELETE /users/me (account deletion request)', () => {
+    it('marks the account deletion-pending, revokes every session and blocks login', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const me = await client.get('/api/v1/users/me');
+      const res = await client.delete('/api/v1/users/me', {
+        password,
+        reason: 'I no longer need the account.',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.message).toContain('deletion has been requested');
+      expect(client.hasSession()).toBe(false);
+      expect((await client.get('/api/v1/users/me')).status).toBe(401);
+
+      const user = await ctx.prisma.user.findUnique({ where: { email } });
+      expect(user?.status).toBe('DELETION_PENDING');
+      const requests = await ctx.prisma.accountDeletionRequest.findMany({
+        where: { userId: user?.id },
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0].status).toBe('PENDING');
+      expect(requests[0].reason).toBe('I no longer need the account.');
+      const sessions = await ctx.prisma.session.findMany({ where: { userId: user?.id } });
+      expect(sessions.every((s) => s.revokedAt !== null)).toBe(true);
+
+      // Login is rejected, and the public profile is hidden.
+      const login = new TestClient(ctx.server);
+      await login.get('/api/v1/health/live');
+      expect((await login.post('/api/v1/auth/login', { email, password })).status).toBe(401);
+      const anonymous = new TestClient(ctx.server);
+      expect((await anonymous.get(`/api/v1/users/${me.body.id}/public`)).status).toBe(404);
+    });
+
+    it('rejects a deletion request with the wrong password', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const res = await client.delete('/api/v1/users/me', {
+        password: 'WrongPassword123456',
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.code).toBe('INVALID_CURRENT_PASSWORD');
+      const user = await ctx.prisma.user.findUnique({ where: { email } });
+      expect(user?.status).toBe('ACTIVE');
+      expect((await client.get('/api/v1/users/me')).status).toBe(200);
+    });
+  });
+
+  describe('IDOR — one user cannot touch another user data', () => {
+    it('user A cannot read user B private profile or change B data', async () => {
+      const emailA = testEmail(USERS_TEST_PREFIX);
+      const clientA = await registerClient(ctx.server, emailA, password, 'User A');
+      const emailB = testEmail(USERS_TEST_PREFIX);
+      const clientB = await registerClient(ctx.server, emailB, password, 'User B');
+      const meB = await clientB.get('/api/v1/users/me');
+
+      // A's public read of B shows only public fields.
+      const publicB = await clientA.get(`/api/v1/users/${meB.body.id}/public`);
+      expect(publicB.status).toBe(200);
+      expect(JSON.stringify(publicB.body)).not.toContain(emailB);
+
+      // A edits "their own" profile; B's data is untouched.
+      await clientA.patch('/api/v1/users/me', { displayName: 'A Renamed', bio: 'A bio' });
+      const meBAfter = await clientB.get('/api/v1/users/me');
+      expect(meBAfter.body.displayName).toBe('User B');
+      expect(meBAfter.body.profile?.bio).toBeNull();
+
+      // A changes A's own password; B can still log in with B's password.
+      await clientA.patch('/api/v1/users/me/password', {
+        currentPassword: password,
+        newPassword: 'APasswordChanged123',
+      });
+      await loginClient(ctx.server, emailB, password);
+
+      // A deletes A's own account; B is unaffected.
+      await clientA.delete('/api/v1/users/me', { password: 'APasswordChanged123' });
+      const stillB = await loginClient(ctx.server, emailB, password);
+      expect((await stillB.get('/api/v1/users/me')).status).toBe(200);
+    });
+  });
+
+  describe('POST /users/me/avatar and GET /users/:id/avatar', () => {
+    const png1x1 = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+
+    async function avatarPathFor(userId: string): Promise<string | null> {
+      const profile = await ctx.prisma.userProfile.findUnique({
+        where: { userId },
+        select: { avatarKey: true },
+      });
+      if (profile?.avatarKey === null || profile?.avatarKey === undefined) return null;
+      const uploadDir = ctx.app
+        .get<ConfigService<Env, true>>(ConfigService)
+        .get('UPLOAD_DIR', { infer: true });
+      return join(process.cwd(), uploadDir, 'avatars', profile.avatarKey);
+    }
+
+    it('uploads a PNG avatar and serves it back with the right content type', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const me = await client.get('/api/v1/users/me');
+      const res = await client.attachAvatar(png1x1, 'avatar.png');
+      expect(res.status).toBe(200);
+      expect(res.body.avatarUrl).toBe(`/api/v1/users/${me.body.id}/avatar`);
+
+      const served = await client.get(`/api/v1/users/${me.body.id}/avatar`);
+      expect(served.status).toBe(200);
+      expect(served.headers['content-type']).toBe('image/png');
+      expect(Buffer.compare(Buffer.from(served.body as unknown as Buffer), png1x1)).toBe(0);
+
+      const path = await avatarPathFor(me.body.id as string);
+      expect(path).not.toBeNull();
+      if (path !== null) await rm(path, { force: true });
+    });
+
+    it('rejects a text file and an SVG as avatars', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const text = await client.attachAvatar(Buffer.from('this is not an image'), 'avatar.txt');
+      expect(text.status).toBe(400);
+      expect(text.body.code).toBe('INVALID_IMAGE');
+      const svg = await client.attachAvatar(
+        Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+        'avatar.svg',
+      );
+      expect(svg.status).toBe(400);
+      expect(svg.body.code).toBe('INVALID_IMAGE');
+    });
+
+    it('rejects an oversized avatar with 413', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const big = Buffer.alloc(6 * 1024 * 1024, 0);
+      png1x1.copy(big, 0);
+      const res = await client.attachAvatar(big, 'big.png');
+      expect(res.status).toBe(413);
+      expect(res.body.code).toBe('FILE_TOO_LARGE');
+    });
+
+    it('rejects an upload with no file, an unauthenticated upload, and a missing avatar', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const noFile = await client.attachAvatar(Buffer.alloc(0), 'empty.png');
+      expect(noFile.status).toBe(400);
+
+      const anonymous = new TestClient(ctx.server);
+      await anonymous.get('/api/v1/health/live');
+      const unauth = await anonymous.attachAvatar(png1x1, 'avatar.png');
+      expect(unauth.status).toBe(401);
+
+      const me = await client.get('/api/v1/users/me');
+      const missing = await anonymous.get(`/api/v1/users/${me.body.id}/avatar`);
+      expect(missing.status).toBe(404);
+    });
+  });
+});

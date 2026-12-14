@@ -148,7 +148,9 @@ export async function seed(): Promise<void> {
     );
   }
 
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  // Phase 3: demo passwords use the same bcrypt cost (12) as real
+  // registrations (see apps/api/src/auth/password.service.ts).
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
 
   // ------------------------------------------------------------------
   // Categories (blueprint §22: the eight seed categories)
@@ -216,6 +218,9 @@ export async function seed(): Promise<void> {
           passwordHash,
           role: 'USER',
           status: 'ACTIVE',
+          // Phase 3: demo accounts are email-verified, so the demo
+          // login flow works end to end without a mail round-trip.
+          emailVerifiedAt: new Date(),
         },
       });
       userId = created.id;
@@ -228,9 +233,13 @@ export async function seed(): Promise<void> {
         );
       }
       // Demo account: refresh the display name, never the password.
+      // Mark it verified if it is not already (Phase 3).
       const updated = await prisma.user.update({
         where: { email: user.email },
-        data: { displayName: user.displayName },
+        data: {
+          displayName: user.displayName,
+          ...(existing.emailVerifiedAt === null ? { emailVerifiedAt: new Date() } : {}),
+        },
       });
       userId = updated.id;
     }

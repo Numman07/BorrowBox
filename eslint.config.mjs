@@ -49,7 +49,7 @@ export default tseslint.config(
   },
   {
     // React web app: browser environment, type-aware linting via its tsconfigs
-    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/vite.config.ts'],
+    files: ['apps/web/src/**/*.{ts,tsx}', 'apps/web/vite.config.ts', 'apps/web/vitest.config.ts'],
     languageOptions: {
       globals: globals.browser,
       parserOptions: {
@@ -67,10 +67,25 @@ export default tseslint.config(
     },
   },
   {
-    // Vite config runs in Node
-    files: ['apps/web/vite.config.ts'],
+    // Vite and Vitest configs run in Node
+    files: ['apps/web/vite.config.ts', 'apps/web/vitest.config.ts'],
     languageOptions: {
       globals: globals.node,
+    },
+  },
+  {
+    // Playwright browser tests: Node environment, type-aware linting
+    // via their own tsconfig.
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: {
+      globals: globals.node,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
     },
   },
   {

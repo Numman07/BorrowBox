@@ -1,8 +1,10 @@
 # BorrowBox — database schema
 
-Phase 2. Source of truth: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/20261212154142_init/migration.sql`.
-Blueprint §10.
+Phase 3. Source of truth: `apps/api/prisma/schema.prisma` and
+`apps/api/prisma/migrations/`. Blueprint §10.
+22 tables: the 18 Phase 2 entities plus the 4 Phase 3 auth tables
+(`sessions`, `email_verification_tokens`, `password_reset_tokens`,
+`account_deletion_requests`).
 
 ## Conventions
 
@@ -26,23 +28,24 @@ Blueprint §10.
 
 ## Enums
 
-| Enum                | Values                                                                                                                                                                            |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UserRole`          | `USER`, `MODERATOR`, `ADMIN` (Guest is unauthenticated, not a role; Lender/Borrower are behaviours of a `USER`)                                                                   |
-| `AccountStatus`     | `ACTIVE`, `LIMITED`, `SUSPENDED`, `DELETION_PENDING`                                                                                                                              |
-| `ContactMethod`     | `IN_APP`, `EMAIL`, `PHONE`                                                                                                                                                        |
-| `ListingCondition`  | `NEW`, `LIKE_NEW`, `GOOD`, `FAIR`, `WORN`                                                                                                                                         |
-| `ListingStatus`     | `DRAFT`, `PUBLISHED`, `PAUSED`, `ARCHIVED`, `UNDER_REVIEW`, `REMOVED`                                                                                                             |
-| `LendingMode`       | `FREE`, `FEE`                                                                                                                                                                     |
-| `BookingStatus`     | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `READY_FOR_PICKUP`, `ACTIVE`, `RETURN_REQUESTED`, `COMPLETED`, `DISPUTED`, `EXPIRED`                                              |
-| `BookingEventType`  | `REQUESTED`, `APPROVED`, `REJECTED`, `CANCELLED`, `READY_FOR_PICKUP`, `COLLECTED`, `RETURN_REQUESTED`, `RETURN_CONFIRMED`, `COMPLETED`, `DISPUTED`, `DISPUTE_RESOLVED`, `EXPIRED` |
-| `NotificationType`  | `BOOKING_REQUESTED`, `BOOKING_APPROVED`, `BOOKING_REJECTED`, `PICKUP_REMINDER`, `RETURN_REQUESTED`, `BOOKING_COMPLETED`, `DISPUTE_UPDATED`                                        |
-| `ReportReason`      | `SCAM_SUSPICION`, `UNSAFE_ITEM`, `INACCURATE_LISTING`, `HARASSMENT`, `PROHIBITED_ITEM`, `SUSPICIOUS_BEHAVIOUR`, `OTHER`                                                           |
-| `ReportStatus`      | `OPEN`, `IN_REVIEW`, `ACTION_TAKEN`, `DISMISSED`                                                                                                                                  |
-| `DisputeStatus`     | `OPEN`, `IN_REVIEW`, `RESOLVED`                                                                                                                                                   |
-| `DisputeResolution` | `RESOLVED_RETURNED`, `RESOLVED_COMPENSATION_OFF_PLATFORM`, `NO_VIOLATION`, `ACCOUNT_ACTION`, `UNRESOLVED` (null until resolved)                                                   |
-| `ReviewStatus`      | `PENDING`, `APPROVED`, `REJECTED` (REJECTED = hidden by moderation; the row is retained)                                                                                          |
-| `TargetType`        | `USER`, `LISTING`, `BOOKING`, `MESSAGE`, `REVIEW`, `REPORT`, `DISPUTE` (polymorphic targets, see below)                                                                           |
+| Enum                    | Values                                                                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UserRole`              | `USER`, `MODERATOR`, `ADMIN` (Guest is unauthenticated, not a role; Lender/Borrower are behaviours of a `USER`)                                                                   |
+| `AccountStatus`         | `ACTIVE`, `LIMITED`, `SUSPENDED`, `DELETION_PENDING`                                                                                                                              |
+| `ContactMethod`         | `IN_APP`, `EMAIL`, `PHONE`                                                                                                                                                        |
+| `ListingCondition`      | `NEW`, `LIKE_NEW`, `GOOD`, `FAIR`, `WORN`                                                                                                                                         |
+| `ListingStatus`         | `DRAFT`, `PUBLISHED`, `PAUSED`, `ARCHIVED`, `UNDER_REVIEW`, `REMOVED`                                                                                                             |
+| `LendingMode`           | `FREE`, `FEE`                                                                                                                                                                     |
+| `BookingStatus`         | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `READY_FOR_PICKUP`, `ACTIVE`, `RETURN_REQUESTED`, `COMPLETED`, `DISPUTED`, `EXPIRED`                                              |
+| `BookingEventType`      | `REQUESTED`, `APPROVED`, `REJECTED`, `CANCELLED`, `READY_FOR_PICKUP`, `COLLECTED`, `RETURN_REQUESTED`, `RETURN_CONFIRMED`, `COMPLETED`, `DISPUTED`, `DISPUTE_RESOLVED`, `EXPIRED` |
+| `NotificationType`      | `BOOKING_REQUESTED`, `BOOKING_APPROVED`, `BOOKING_REJECTED`, `PICKUP_REMINDER`, `RETURN_REQUESTED`, `BOOKING_COMPLETED`, `DISPUTE_UPDATED`                                        |
+| `ReportReason`          | `SCAM_SUSPICION`, `UNSAFE_ITEM`, `INACCURATE_LISTING`, `HARASSMENT`, `PROHIBITED_ITEM`, `SUSPICIOUS_BEHAVIOUR`, `OTHER`                                                           |
+| `ReportStatus`          | `OPEN`, `IN_REVIEW`, `ACTION_TAKEN`, `DISMISSED`                                                                                                                                  |
+| `DisputeStatus`         | `OPEN`, `IN_REVIEW`, `RESOLVED`                                                                                                                                                   |
+| `DisputeResolution`     | `RESOLVED_RETURNED`, `RESOLVED_COMPENSATION_OFF_PLATFORM`, `NO_VIOLATION`, `ACCOUNT_ACTION`, `UNRESOLVED` (null until resolved)                                                   |
+| `ReviewStatus`          | `PENDING`, `APPROVED`, `REJECTED` (REJECTED = hidden by moderation; the row is retained)                                                                                          |
+| `TargetType`            | `USER`, `LISTING`, `BOOKING`, `MESSAGE`, `REVIEW`, `REPORT`, `DISPUTE` (polymorphic targets, see below)                                                                           |
+| `DeletionRequestStatus` | `PENDING`, `COMPLETED`, `CANCELLED` (Phase 3 — account deletion requests)                                                                                                         |
 
 Booking statuses follow the §14 state machine. The database does
 not enforce transition legality — that is the Phase 5 booking
@@ -66,7 +69,8 @@ Relations: one `UserProfile`; listings owned; bookings owned and
 borrowed; availability blocks created; booking events acted on;
 messages sent; notifications; reviews written and received; reports
 filed and assigned; disputes opened and resolved; attachments;
-audit logs.
+audit logs; sessions, email verification tokens, password reset
+tokens and deletion requests (Phase 3, all Cascade on user delete).
 
 ### UserProfile (`user_profiles`)
 
@@ -215,6 +219,38 @@ report or dispute (blueprint §5.8).
 deletion), `action` (100), `targetType`, `targetId` (UUID),
 `metadataJson?` (Json), `createdAt`. Append-only: no `updatedAt`,
 never updated or deleted by the application.
+
+### Session (`sessions`) — Phase 3
+
+`id`, `userId` (FK → users, Cascade), `tokenHash` (unique, 64 —
+SHA-256 of the 32-byte session token), `csrfTokenHash` (64),
+`userAgent?` (512), `ipAddress?` (45), `createdAt`, `expiresAt`,
+`lastUsedAt?`, `revokedAt?`. Index on `[userId, createdAt]`. A row
+is valid only while unrevoked, unexpired and the user is ACTIVE.
+See `docs/decisions/auth-sessions.md`.
+
+### EmailVerificationToken (`email_verification_tokens`) — Phase 3
+
+`id`, `userId` (FK → users, Cascade), `tokenHash` (unique, 64 —
+SHA-256 of the 32-byte token), `expiresAt` (24h), `usedAt?`,
+`createdAt`. Index on `[userId]`. Single-use: `usedAt` is set when
+the token is redeemed, and a new token invalidates previous unused
+ones.
+
+### PasswordResetToken (`password_reset_tokens`) — Phase 3
+
+`id`, `userId` (FK → users, Cascade), `tokenHash` (unique, 64),
+`expiresAt` (1h), `usedAt?`, `createdAt`. Index on `[userId]`.
+Single-use, same rules as verification tokens. Resetting revokes
+all sessions.
+
+### AccountDeletionRequest (`account_deletion_requests`) — Phase 3
+
+`id`, `userId` (FK → users, Cascade), `reason?` (500), `status`
+(`DeletionRequestStatus`, default PENDING), `requestedAt`,
+`resolvedAt?`, `resolvedById?` (FK → users, SetNull). Indexes on
+`[userId]` and `[status, requestedAt]`. Records the request only —
+actual erasure is a later admin process.
 
 ## Constraints (database-level)
 

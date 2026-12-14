@@ -1,6 +1,6 @@
 # BorrowBox — migrations
 
-Phase 2. Prisma 6.19.3, PostgreSQL 16.
+Phase 3. Prisma 6.19.3, PostgreSQL 16.
 
 ## The workflow
 
@@ -37,10 +37,11 @@ explicitly, so they must be run from the repository root.
 
 ## Applied migrations
 
-| Migration                                                   | Contents                                                                                                                                                                                            |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261212154142_init`                                       | All 18 entities, all enums, all indexes, extensions (`citext`, `btree_gist`), the generated `period` column on `bookings`, 10 CHECK constraints, the booking-overlap exclusion constraint.          |
-| `20261212162335_add_target_types_and_booking_owner_trigger` | Adds `REPORT` and `DISPUTE` to the `TargetType` enum, and the `bookings_listing_owner_match` trigger (booking owner must match listing owner). Forward-only: the init migration is never rewritten. |
+| Migration                                                   | Contents                                                                                                                                                                                                                                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261212154142_init`                                       | All 18 entities, all enums, all indexes, extensions (`citext`, `btree_gist`), the generated `period` column on `bookings`, 10 CHECK constraints, the booking-overlap exclusion constraint.                                                                  |
+| `20261212162335_add_target_types_and_booking_owner_trigger` | Adds `REPORT` and `DISPUTE` to the `TargetType` enum, and the `bookings_listing_owner_match` trigger (booking owner must match listing owner). Forward-only: the init migration is never rewritten.                                                         |
+| `20261212170001_auth_sessions_and_tokens`                   | Phase 3: `DeletionRequestStatus` enum and the four auth tables (`sessions`, `email_verification_tokens`, `password_reset_tokens`, `account_deletion_requests`) with their indexes. The spurious `period` DROP DEFAULT line was removed by hand (see below). |
 
 ## Hand-edited SQL in the migration
 

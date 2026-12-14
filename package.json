@@ -2,6 +2,7 @@
   "description": "BorrowBox — community borrowing platform. Modular monolith: NestJS API + React web app + PostgreSQL.",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "concurrently": "^9.2.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.1.8",
@@ -39,6 +40,8 @@
     "test:api": "npm run test --workspace=@borrowbox/api",
     "test:db": "npm run test:db --workspace=@borrowbox/api",
     "test:all": "npm run test && npm run test:db",
+    "test:web": "npm run test --workspace=@borrowbox/web",
+    "test:e2e": "npm run prisma:migrate:deploy && npm run build && npx playwright test",
     "prisma:generate": "prisma generate --schema apps/api/prisma/schema.prisma",
     "prisma:validate": "prisma validate --schema apps/api/prisma/schema.prisma",
     "prisma:migrate:dev": "prisma migrate dev --schema apps/api/prisma/schema.prisma",
@@ -49,9 +52,10 @@
     "lint": "eslint .",
     "lint:api": "eslint apps/api",
     "lint:web": "eslint apps/web",
-    "typecheck": "npm run typecheck:api && npm run typecheck:web",
+    "typecheck": "npm run typecheck:api && npm run typecheck:web && npm run typecheck:e2e",
     "typecheck:api": "npm run typecheck --workspace=@borrowbox/api",
-    "typecheck:web": "npm run typecheck --workspace=@borrowbox/web"
+    "typecheck:web": "npm run typecheck --workspace=@borrowbox/web",
+    "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p tsconfig.json"
   },
   "version": "0.1.0",
   "workspaces": [

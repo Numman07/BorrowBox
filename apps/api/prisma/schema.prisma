@@ -41,6 +41,15 @@ enum AccountStatus {
   DELETION_PENDING
 }
 
+/// Phase 3: lifecycle of an account-deletion request (blueprint §5.1).
+/// Completion (hard delete / anonymisation) is an admin/retention
+/// process in a later phase; Phase 3 only records the request.
+enum DeletionRequestStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
 enum ContactMethod {
   IN_APP
   EMAIL
@@ -206,6 +215,13 @@ model User {
   attachments        Attachment[]
   auditLogs          AuditLog[]
 
+  // Phase 3 — authentication (blueprint §12.1).
+  sessions               Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  deletionRequests        AccountDeletionRequest[] @relation("DeletionRequestUser")
+  deletionRequestsResolved AccountDeletionRequest[] @relation("DeletionRequestResolver")
+
   @@map("users")
 }
 
@@ -223,6 +239,90 @@ model UserProfile {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_profiles")
+}
+
+// ---------------------------------------------------------------------------
+// Authentication — Phase 3 (blueprint §12.1)
+// ---------------------------------------------------------------------------
+
+/// A server-side session. The browser holds only a random token in an
+/// HttpOnly, SameSite cookie; the token itself is never stored — only
+/// its SHA-256 hash. Revoking a row logs that session out instantly.
+/// A session also carries its own CSRF token hash (double-submit
+/// cookie pattern), so a stolen CSRF cookie alone is not enough.
+model Session {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  /// SHA-256 hex of the session token (64 chars). Never the raw token.
+  tokenHash     String    @unique @map("token_hash") @db.VarChar(64)
+  /// SHA-256 hex of the CSRF token bound to this session (64 chars).
+  csrfTokenHash String    @map("csrf_token_hash") @db.VarChar(64)
+  userAgent     String?   @map("user_agent") @db.VarChar(512)
+  ipAddress     String?   @map("ip_address") @db.VarChar(45)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt    DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("sessions")
+}
+
+/// A single-use email-verification token. Only the SHA-256 hash is
+/// stored; the raw token travels in the verification link only.
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+}
+
+/// A single-use password-reset token. Only the SHA-256 hash is stored.
+/// Using a token marks it used; a used or expired token is rejected
+/// with the same generic error as an unknown one (no oracle).
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// A user's request to delete their account (blueprint §5.1, §12.6).
+/// Phase 3 records the request, sets the account to DELETION_PENDING
+/// and invalidates all sessions. The actual deletion (hard delete /
+/// anonymisation, retention rules) is an admin process in a later
+/// phase; it resolves this row to COMPLETED.
+model AccountDeletionRequest {
+  id          String                @id @default(uuid()) @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
+  reason      String?               @db.VarChar(500)
+  status      DeletionRequestStatus @default(PENDING)
+  requestedAt DateTime              @default(now()) @map("requested_at") @db.Timestamptz(3)
+  resolvedAt  DateTime?             @map("resolved_at") @db.Timestamptz(3)
+  resolvedById String?              @map("resolved_by_id") @db.Uuid
+
+  user       User  @relation("DeletionRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("DeletionRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status, requestedAt])
+  @@map("account_deletion_requests")
 }
 
 // ---------------------------------------------------------------------------
