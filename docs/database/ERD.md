@@ -1,9 +1,11 @@
 # BorrowBox — entity-relationship diagram
 
-Phase 2. Source of truth: `apps/api/prisma/schema.prisma`.
+Phase 10 (release candidate). Source of truth: `apps/api/prisma/schema.prisma`.
 Cardinality notation is Mermaid's: `||--o{` = one-to-many,
 `||--||` = one-to-one. `Restrict` / `Cascade` / `SetNull` are the
 `onDelete` behaviours from the schema; see `docs/database/schema.md`.
+Saved items (Phase 9) are included: a user saves a listing, and
+the save row is deleted with either side (both FKs Cascade).
 
 ```mermaid
 erDiagram
@@ -23,6 +25,7 @@ erDiagram
     User ||--o{ Dispute : "resolves (nullable)"
     User ||--o{ Attachment : "uploads"
     User ||--o{ AuditLog : "actor (nullable)"
+    User ||--o{ SavedItem : "saves (Cascade)"
 
     Category ||--o{ Category : "parent / children (SetNull)"
     Category ||--o{ Listing : "contains"
@@ -30,6 +33,7 @@ erDiagram
     Listing ||--o{ ListingImage : "has (Cascade)"
     Listing ||--o{ AvailabilityBlock : "has (Cascade)"
     Listing ||--o{ Booking : "booked"
+    Listing ||--o{ SavedItem : "saved by (Cascade)"
 
     Booking ||--o{ BookingEvent : "history (Cascade)"
     Booking ||--o| Handover : "has (1:1, Cascade)"

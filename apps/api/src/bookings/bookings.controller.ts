@@ -14,6 +14,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
@@ -27,6 +28,7 @@ import { HandoverNotesDto } from './dto/handover-notes.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 import { OpenDisputeDto } from './dto/open-dispute.dto';
 
+@ApiTags('Bookings')
 @Controller('bookings')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class BookingsController {
@@ -153,6 +155,7 @@ export class BookingsController {
   }
 }
 
+@ApiTags('Bookings')
 @Controller('listings')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class ListingBookingsController {

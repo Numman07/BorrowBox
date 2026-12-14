@@ -5,9 +5,10 @@ community instead of buying them. People list items they own, others request
 them for a defined period, owners approve, and both sides record handover
 and return.
 
-> **Status: Phase 4 — Listings & Discovery COMPLETE
-> (13 Dec 2026).** The monorepo, PostgreSQL 16, Prisma 6.19.3,
-> all 18 blueprint entities + 4 auth tables, database-level
+> **Status: Phase 9 — UX & Accessibility COMPLETE
+> (13 Dec 2026); Phase 10 — QA & Release in progress.** The
+> monorepo, PostgreSQL 16, Prisma 6.19.3, all 18 blueprint
+> entities + 4 auth tables + saved items (23 tables), database-level
 > integrity (CHECK constraints + a booking overlap exclusion
 > constraint + a booking-owner trigger), version-controlled
 > migrations, idempotent seed data, server-side session auth
@@ -16,14 +17,17 @@ and return.
 > verified, and so are owner-managed listings: real PostgreSQL
 > full-text search, categories, publish/pause/archive/delete,
 > booking-terms lock, availability blocks and local image upload
-> with re-encoding and EXIF stripping — **307 API unit/e2e +
-> 39 database integration tests, 53 frontend tests and an
-> 14-pass Playwright browser journey**. Bookings with
+> with re-encoding and EXIF stripping — **360 API unit/e2e +
+> 39 database integration tests, 80 frontend tests and a
+> 29-pass Playwright browser journey**. Bookings with
 > approval/rejection/cancellation/expiry and the full
 > handover/return/dispute flow are done too, as is booking-scoped
 > messaging with in-app notifications and pickup reminders.
-> Reviews and admin APIs arrive in Phases 8–10 per the
-> blueprint.
+> Reviews, reports and the admin panel (dashboard, moderation,
+> disputes, audit log) are done, and Phase 9 added saved items,
+> Help & Safety and legal pages, toasts, skeletons, keyboard/focus
+> handling and WCAG 2.1 AA contrast fixes. Swagger/OpenAPI docs
+> are served at `/api/docs`.
 
 ## Stack
 
@@ -53,7 +57,7 @@ borrowbox/
 ├── apps/
 │   ├── api/                  # NestJS API — src/main.ts, src/app.module.ts
 │   │   ├── prisma/
-│   │   │   ├── schema.prisma       # 22 tables, 16 enums (blueprint §10)
+│   │   │   ├── schema.prisma       # 23 tables, 16 enums (blueprint §10)
 │   │   │   ├── migrations/         # version-controlled migrations
 │   │   │   ├── seed.ts             # idempotent dev seed (8 categories,
 │   │   │   │                       # 3 demo users, 12 listings, 11 bookings)
@@ -202,7 +206,7 @@ npm run dev        # API on :3000, web on :5173
 Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
 
 - `docs/database/ERD.md` — entity-relationship diagram (Mermaid).
-- `docs/database/schema.md` — all 22 tables, 16 enums, CHECK
+- `docs/database/schema.md` — all 23 tables, 16 enums, CHECK
   constraints, indexes, deletion behaviour, polymorphic-target
   integrity.
 - `docs/database/migrations.md` — migration workflow, shadow
@@ -217,14 +221,36 @@ Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
 - `docs/decisions/auth-sessions.md` — why sessions (not JWT),
   bcrypt cost 12, CSRF double-submit + session binding, the custom
   rate limiter and the local-only mail provider.
+- `docs/decisions/modular-monolith.md` — why one process with
+  strict module boundaries, and what would change to split it.
+- `docs/decisions/upload-storage.md` — local filesystem storage,
+  re-encoding + EXIF strip, private evidence, and why not S3.
+- `docs/decisions/notifications.md` — persisted in-app
+  notifications, polling, and why no email/WebSocket in v1.
 
-In short: **22 tables** (the 18 blueprint entities — User,
+## Guides and handover
+
+- `docs/guides/user-guide.md` — how to list, find, request,
+  hand over, return, review and report.
+- `docs/guides/admin-guide.md` — moderation, disputes,
+  suspensions and audit review.
+- `docs/deployment.md` — local production run, free-tier
+  deployment (documented, not performed), rollback and incident
+  response.
+- `CONTRIBUTING.md` — branch naming, commit style, PR checklist,
+  coding conventions, test requirements.
+- `SECURITY.md` — threat model, controls, reporting process,
+  deployment checklist, secret scan.
+- `RELEASE-NOTES.md` — v0.1.0 release candidate notes and known
+  limitations.
+
+In short: **23 tables** (the 18 blueprint entities — User,
 UserProfile, Category, Listing, ListingImage, AvailabilityBlock,
 Booking, BookingEvent, Handover, ReturnRecord, Conversation,
 Message, Notification, Review, Report, Dispute, Attachment,
 AuditLog — plus the Phase 3 auth tables Session,
 EmailVerificationToken, PasswordResetToken,
-AccountDeletionRequest), all UUID primary keys, all timestamps
+AccountDeletionRequest, plus the Phase 9 SavedItem), all UUID primary keys, all timestamps
 `timestamptz` (UTC). Integrity is enforced by the
 database, not the application: unique case-insensitive email
 (citext), unique slugs, rating 1–5, one review per reviewer per
@@ -539,21 +565,28 @@ reviews, reviewCount, averageRating }`).
   dashboard, reports, disputes, users, listings, reviews,
   categories and audit sections.
 
-## Quality gates (all verified in Phase 8)
+## Quality gates (all verified in Phase 9)
 
 ```bash
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 34 suites, 351 tests, all pass
+npm test            # Jest + Supertest — 36 suites, 360 tests, all pass
 npm run test:db     # database integration — 6 suites, 39 tests, all pass
-npm run test:web    # Vitest + Testing Library — 15 files, 64 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 17 passed, 17 skipped by design
+npm run test:web    # Vitest + Testing Library — 20 files, 80 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 34 passed, 18 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
 npm run prisma:migrate:status # "Database schema is up to date!"
 ```
+
+API documentation: start the API and open
+`http://localhost:3000/api/docs` (Swagger UI) or
+`http://localhost:3000/api/docs-json` (OpenAPI JSON, 69 paths,
+11 tags). Auth is a server-side session cookie, so "Try it out"
+from the docs page cannot log in — use the web UI or a scripted
+client (see `docs/guides/user-guide.md`).
 
 Smoke test (verified 13 Dec 2026, 00:22 Dhaka, with PostgreSQL running, after Phase 3):
 
@@ -613,7 +646,7 @@ share one database and truncate between tests.
 
 | Suite                                             | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 22 tables (18 entities + 4 auth tables); `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                                                         |
+| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 23 tables (18 entities + 4 auth tables + saved items); `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                                           |
 | `test/db/database-integrity.spec.ts` (10 tests)   | Duplicate email rejected case-insensitively; duplicate slugs/names; rating 0/6 rejected, 1/5 accepted; one review per reviewer per booking; self-review rejected; end ≤ start rejected (booking + availability block); owner = borrower rejected; booking owner ≠ listing owner rejected (trigger, including a disguised self-booking); negative fee rejected; FK violation; one profile/handover/return/conversation per booking/user |
 | `test/db/database-overlap.spec.ts` (8 tests)      | Multiple PENDING coexist; second overlapping approval rejected by the exclusion constraint; adjacent ranges both approve; same dates on different listings OK; rejected/cancelled don't block; cancelling an approval frees dates; READY_FOR_PICKUP, RETURN_REQUESTED and DISPUTED block; COMPLETED doesn't block                                                                                                                      |
 | `test/db/database-concurrency.spec.ts` (1 test)   | Two independent transactions approving overlapping bookings concurrently — exactly one succeeds, the other fails with the exclusion constraint (or, rarely, a PostgreSQL deadlock abort, which preserves the same 1 APPROVED + 1 PENDING invariant and is accepted by the test — see `docs/database/schema.md` / the test comment), DB left with 1 APPROVED + 1 PENDING                                                                |
@@ -640,8 +673,26 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 8)
+## Known limitations (Phase 10 — release candidate)
 
+- The legal pages (Terms, Privacy, Community Guidelines,
+  Cookies) are plain-language **drafts needing owner review**
+  — each page says so in a visible notice. They are not legal
+  advice and have not been lawyer-reviewed.
+- Profile, Public profile, My listings and Messages keep text
+  loading states instead of skeletons (Phase 9 replaced them
+  on Browse, Listing detail, Bookings, Booking detail,
+  Notifications, Admin and Saved).
+- The mobile header nav wraps and the second nav row scrolls
+  horizontally at 390px; the page itself has no horizontal
+  overflow (verified by the overflow test), but the nav is
+  cramped on very narrow phones.
+- The save toast temporarily covers the booking submit button
+  at the bottom-right for 4 seconds; it dismisses itself and
+  has a dismiss button.
+- The Admin page "Done." confirmation after a user action is
+  transient — the list refresh unmounts it. The row's status
+  text is the durable confirmation.
 - Message sending is rate-limited per user **per process, in
   memory** (20 sends per 5 minutes). Two API instances would
   each allow 20 sends; a multi-instance deployment needs a
@@ -664,17 +715,12 @@ lockfile with development dependencies omitted.
   a moderator must hide each listing individually (no cascade
   in the blueprint). An admin cannot change their own status
   or role, or another admin's (a second admin is needed outside
-  the endpoint scope). The Admin page has no restore-to-ACTIVE,
-  role-change, category-rename or audit-filter UI yet (the API
-  supports all four), and it gates the Listings tab to admins
-  while the API lets moderators list and moderate listings.
+  the endpoint scope). The Admin page now has restore-to-ACTIVE,
+  role-change, category-rename and audit-filter UI (Phase 9),
+  and moderators see the Listings tab.
 - `scripts/**` is excluded from ESLint: the type-aware rules
   crash on plain `.mjs` files (the `make-moderator` helper and
   the screenshot scripts live there).
-- The evidence upload button still shows "Please wait…" while
-  disabled with no file chosen (the shared `SubmitButton` has
-  no `disabled` prop; the busy state is used instead). Cosmetic;
-  Phase 9 may polish it.
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
   systemd auto-start — after a VM restart, start it with
@@ -735,9 +781,9 @@ lockfile with development dependencies omitted.
   `borrowbox_ci` role against a throwaway PostgreSQL service
   container with test-only credentials. The workflow has not yet
   run on GitHub Actions. The full command order was reproduced
-  locally with the exact CI role and database names during Phase 8
-  (13 Dec 2026): all gates passed, 351 + 39 + 64 tests and a
-  Playwright journey of 17 passed / 17 skipped by design, no
+  locally with the exact CI role and database names during Phase 9
+  (13 Dec 2026): all gates passed, 360 + 39 + 80 tests and a
+  Playwright journey of 34 passed / 18 skipped by design, no
   forced-exit or open-handle warnings with
   `--detectOpenHandles`. The workflow seeds the
   CI test database twice: once before the API tests (the
@@ -774,5 +820,5 @@ lockfile with development dependencies omitted.
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
 **Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**,
 **Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, **Phase 6 Handover & Return ✓**,
-**Phase 7 Communication ✓**, **Phase 8 Trust & Admin ✓**, Phase 9 UX Hardening,
-Phase 10 QA & Release.
+**Phase 7 Communication ✓**, **Phase 8 Trust & Admin ✓**, **Phase 9 UX Hardening ✓**,
+Phase 10 QA & Release (in progress).

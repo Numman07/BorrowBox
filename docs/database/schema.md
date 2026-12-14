@@ -1,14 +1,26 @@
 # BorrowBox — database schema
 
-Phase 4. Source of truth: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. No schema change in Phase 4 — the
-only new database object is the listing full-text GIN index from
-migration `20261213003000_add_listing_fulltext_index`, which needs
-the `fullTextSearchPostgres` preview feature for the Prisma `search`
-filter (see `docs/listings/search.md`). Blueprint §10.
-22 tables: the 18 Phase 2 entities plus the 4 Phase 3 auth tables
-(`sessions`, `email_verification_tokens`, `password_reset_tokens`,
-`account_deletion_requests`).
+Phase 10 (release candidate). Source of truth:
+`apps/api/prisma/schema.prisma` and
+`apps/api/prisma/migrations/`. 23 tables: the 18 Phase 2
+entities plus the 4 Phase 3 auth tables (`sessions`,
+`email_verification_tokens`, `password_reset_tokens`,
+`account_deletion_requests`) plus the Phase 9 `saved_items`
+table (one row per user per saved listing, unique
+`(user_id, listing_id)`, both FKs `onDelete: Cascade`).
+
+Migrations (8, forward only, never rewritten):
+
+| Migration                                                   | What it adds                                                                                                               |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `20261212154142_init`                                       | citext + btree_gist, all 18 entities, CHECKs, generated booking period, GiST exclusion `bookings_no_overlapping_confirmed` |
+| `20261212162335_add_target_types_and_booking_owner_trigger` | REPORT/DISPUTE target types; booking-owner trigger                                                                         |
+| `20261212170001_auth_sessions_and_tokens`                   | Session + token tables                                                                                                     |
+| `20261213003000_add_listing_fulltext_index`                 | GIN `listings_title_description_fts_idx` (needs the `fullTextSearchPostgres` preview feature)                              |
+| `20261213040000_add_pickup_reminder_dedup_index`            | Partial unique `notifications_one_pickup_reminder_per_booking`                                                             |
+| `20261213051000_add_account_warning_notification_type`      | `ACCOUNT_WARNING` notification type                                                                                        |
+| `20261213052000_add_category_target_type`                   | `CATEGORY` target type                                                                                                     |
+| `20261213111500_add_saved_items`                            | `saved_items` table + unique index + FKs                                                                                   |
 
 ## Conventions
 

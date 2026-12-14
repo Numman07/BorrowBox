@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -22,6 +23,7 @@ import { NotificationsService } from './notifications.service';
  * Reading never marks anything read: marking is an explicit
  * action (one notification, or all of them) by the owner only.
  */
+@ApiTags('Notifications')
 @Controller('notifications')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class NotificationsController {

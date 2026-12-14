@@ -9,6 +9,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -21,6 +22,7 @@ import { MessagesService } from './messages.service';
  * One conversation per booking, between its owner and borrower.
  * No unrestricted public messaging in the MVP.
  */
+@ApiTags('Messages')
 @Controller('bookings')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class MessagesController {

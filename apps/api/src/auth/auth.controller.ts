@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import type { Env } from '../config/env.validation';
@@ -40,6 +41,7 @@ import type { PrivateUserResponse } from '../users/user-serializers';
  * - Forgot/reset/verify responses never reveal whether an email or
  *   token exists beyond the generic message.
  */
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(

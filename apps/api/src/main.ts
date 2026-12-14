@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Logger, ValidationPipe } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -50,6 +51,46 @@ async function bootstrap(): Promise<void> {
       exceptionFactory: validationExceptionFactory,
     }),
   );
+
+  // OpenAPI/Swagger (blueprint §23, §26). Served at /api/docs —
+  // outside the /api/v1 prefix. Auth is a server-side session:
+  // the browser sends the `borrowbox_session` HttpOnly cookie
+  // plus `borrowbox_csrf` and an `x-csrf-token` header on every
+  // state-changing request. The docs are a reference only; the
+  // session cookie is HttpOnly, so "Try it out" from the docs
+  // page cannot log in — use the web UI or a scripted client.
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('BorrowBox API')
+    .setDescription(
+      'Community item-lending marketplace. Owners list items, borrowers request date ranges, owners approve/reject, handover and return are recorded, then reviews follow. All endpoints live under /api/v1. Responses use the shared error shape { statusCode, code, message, requestId }.',
+    )
+    .setVersion('0.1.0')
+    .addCookieAuth('borrowbox_session', {
+      type: 'apiKey',
+      in: 'cookie',
+      name: 'borrowbox_session',
+      description: 'Server-side session cookie (HttpOnly).',
+    })
+    .addCookieAuth('borrowbox_csrf', {
+      type: 'apiKey',
+      in: 'cookie',
+      name: 'borrowbox_csrf',
+      description: 'CSRF cookie; state-changing requests also send the x-csrf-token header.',
+    })
+    .addTag('Health', 'Liveness and readiness probes')
+    .addTag('Auth', 'Registration, login, sessions, verification, password reset, profile')
+    .addTag('Users', 'Public profiles and own-profile settings')
+    .addTag('Listings', 'Create, search, publish, pause, archive, images, availability')
+    .addTag('Bookings', 'Request, approve, reject, cancel, handover, return, expiry')
+    .addTag('Reviews', 'Reviews on completed bookings')
+    .addTag('Reports', 'Reports and private evidence uploads')
+    .addTag('Messages', 'Booking-scoped messages')
+    .addTag('Notifications', 'In-app notifications')
+    .addTag('Saved items', 'Save and unsave listings')
+    .addTag('Admin', 'Moderation, disputes, users, categories, audit logs')
+    .build();
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, swaggerDocument);
 
   await app.listen(port);
   logger.log(`BorrowBox API listening on http://localhost:${port}/api/v1`);

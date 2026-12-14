@@ -10,6 +10,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -21,6 +22,7 @@ import { SavedService } from './saved.service';
  * Saved items (blueprint §7.2): a user's private bookmarks.
  * All routes are session + CSRF protected; a guest gets 401.
  */
+@ApiTags('Saved items')
 @Controller('saved')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class SavedController {

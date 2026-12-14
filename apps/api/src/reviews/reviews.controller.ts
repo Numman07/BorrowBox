@@ -9,6 +9,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -21,6 +22,7 @@ import { ReviewsService } from './reviews.service';
  * completed booking; the reviewee is the other participant.
  * New reviews start PENDING in the moderation queue.
  */
+@ApiTags('Reviews')
 @Controller('bookings')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class ReviewsController {
@@ -42,6 +44,7 @@ export class ReviewsController {
  * with the review count and an average only when at least three
  * approved reviews exist. No authentication needed.
  */
+@ApiTags('Reviews')
 @Controller('users')
 export class PublicReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}

@@ -1,4 +1,5 @@
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { HealthService } from './health.service';
 
@@ -13,6 +14,7 @@ interface HealthResponse {
  * - GET /api/v1/health/ready — process is running AND PostgreSQL answers.
  * Readiness returns 503 when the database is unreachable.
  */
+@ApiTags('Health')
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}

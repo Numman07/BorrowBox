@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -44,6 +45,7 @@ import {
  * change their own or another admin's status or role (the
  * service enforces the second part).
  */
+@ApiTags('Admin')
 @Controller('admin')
 @UseGuards(SessionAuthGuard, CsrfGuard, RolesGuard)
 export class AdminController {

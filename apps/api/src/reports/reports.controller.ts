@@ -13,6 +13,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
@@ -27,6 +28,7 @@ import { ReportsService } from './reports.service';
  * user, listing, message, booking or review they can see.
  * Evidence photos are private: the reporter and staff only.
  */
+@ApiTags('Reports')
 @Controller('reports')
 @UseGuards(SessionAuthGuard, CsrfGuard)
 export class ReportsController {

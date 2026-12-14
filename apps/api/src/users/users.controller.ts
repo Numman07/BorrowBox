@@ -15,6 +15,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
@@ -39,6 +40,7 @@ import type { PrivateUserResponse, PublicUserResponse } from './user-serializers
  * - Password change and deletion request require the current
  *   password (re-authentication, blueprint §12.1).
  */
+@ApiTags('Users')
 @Controller('users')
 export class UsersController {
   constructor(

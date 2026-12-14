@@ -16,6 +16,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
@@ -44,6 +45,7 @@ import { UploadImageDto } from './dto/upload-image.dto';
  * Route order matters: /mine is declared before /:slug so the
  * literal path wins.
  */
+@ApiTags('Listings')
 @Controller('listings')
 export class ListingsController {
   constructor(private readonly listings: ListingsService) {}
