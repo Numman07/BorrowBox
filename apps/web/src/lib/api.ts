@@ -294,7 +294,7 @@ export function listingImageSrc(url: string): string {
   return `${API_BASE_URL}${url}`;
 }
 
-function buildQuery(params: Record<string, string | number | undefined>): string {
+function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') query.set(key, String(value));
@@ -539,6 +539,79 @@ export const bookingsApi = {
       );
     }
     return body as BookingEvidence;
+  },
+};
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderDisplayName: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface Conversation {
+  conversationId: string | null;
+  messages: Message[];
+}
+
+export const messagesApi = {
+  get(bookingId: string): Promise<Conversation> {
+    return apiFetch<Conversation>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/messages`,
+    ).then((r) => r.body);
+  },
+  send(bookingId: string, body: string): Promise<Message> {
+    return json(`/api/v1/bookings/${encodeURIComponent(bookingId)}/messages`, 'POST', { body });
+  },
+  markRead(bookingId: string): Promise<{ marked: number }> {
+    return json(`/api/v1/bookings/${encodeURIComponent(bookingId)}/messages/read`, 'POST', {});
+  },
+};
+
+export type NotificationType =
+  | 'BOOKING_REQUESTED'
+  | 'BOOKING_APPROVED'
+  | 'BOOKING_REJECTED'
+  | 'PICKUP_REMINDER'
+  | 'RETURN_REQUESTED'
+  | 'BOOKING_COMPLETED'
+  | 'DISPUTE_UPDATED';
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  targetType: string;
+  targetId: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface PaginatedNotifications {
+  notifications: NotificationItem[];
+  unreadCount: number;
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export const notificationsApi = {
+  list(
+    params: Record<string, string | number | boolean | undefined>,
+  ): Promise<PaginatedNotifications> {
+    return apiFetch<PaginatedNotifications>(`/api/v1/notifications${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  markRead(id: string): Promise<NotificationItem> {
+    return json(`/api/v1/notifications/${encodeURIComponent(id)}/read`, 'POST', {});
+  },
+  markAllRead(): Promise<{ marked: number }> {
+    return json('/api/v1/notifications/read-all', 'POST', {});
   },
 };
 

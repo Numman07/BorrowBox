@@ -1,0 +1,13 @@
+import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { DatabaseModule } from '../database/database.module';
+import { MessagesController } from './messages.controller';
+import { MessagesService } from './messages.service';
+
+/** Booking-scoped conversations (blueprint §5.6). */
+@Module({
+  imports: [DatabaseModule, AuthModule],
+  controllers: [MessagesController],
+  providers: [MessagesService],
+})
+export class MessagesModule {}

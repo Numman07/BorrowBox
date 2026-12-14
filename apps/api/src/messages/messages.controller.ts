@@ -1,0 +1,49 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { CsrfGuard } from '../auth/csrf.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { SessionUser } from '../auth/session.service';
+import { SendMessageDto } from './dto/send-message.dto';
+import { MessagesService } from './messages.service';
+
+/**
+ * Booking-scoped conversations (blueprint §5.6, §11.4).
+ * One conversation per booking, between its owner and borrower.
+ * No unrestricted public messaging in the MVP.
+ */
+@Controller('bookings')
+@UseGuards(SessionAuthGuard, CsrfGuard)
+export class MessagesController {
+  constructor(private readonly messagesService: MessagesService) {}
+
+  @Get(':id/messages')
+  async getMessages(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.messagesService.getMessages(user.id, user.role, id);
+  }
+
+  @Post(':id/messages')
+  @HttpCode(HttpStatus.CREATED)
+  async sendMessage(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SendMessageDto,
+  ) {
+    return this.messagesService.sendMessage(user.id, id, dto.body);
+  }
+
+  @Post(':id/messages/read')
+  @HttpCode(HttpStatus.OK)
+  async markRead(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.messagesService.markRead(user.id, id);
+  }
+}

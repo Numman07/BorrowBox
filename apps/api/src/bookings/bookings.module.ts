@@ -5,6 +5,7 @@ import { memoryStorage } from 'multer';
 import type { Env } from '../config/env.validation';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { StorageModule } from '../storage/storage.module';
 import { BookingExpiryScheduler } from './booking-expiry.scheduler';
 import { BookingsController, ListingBookingsController } from './bookings.controller';
@@ -24,6 +25,7 @@ import { BookingsService } from './bookings.service';
     DatabaseModule,
     AuthModule,
     StorageModule,
+    NotificationsModule,
     MulterModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({

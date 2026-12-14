@@ -9,6 +9,9 @@ import ListingFormPage from './pages/ListingFormPage';
 import MyListingsPage from './pages/MyListingsPage';
 import BookingsPage from './pages/BookingsPage';
 import BookingDetailPage from './pages/BookingDetailPage';
+import MessagesPage from './pages/MessagesPage';
+import NotificationsPage from './pages/NotificationsPage';
+import NotificationsBell from './components/NotificationsBell';
 import RegisterPage from './pages/RegisterPage';
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -99,6 +102,7 @@ function Header(): React.ReactElement {
           ) : null}
         </nav>
         <div className="flex items-center gap-3">
+          <NotificationsBell />
           {user !== null ? (
             <>
               <Link
@@ -191,6 +195,8 @@ export default function App(): React.ReactElement {
               <Route path="/my-listings" element={<MyListingsPage />} />
               <Route path="/bookings" element={<BookingsPage />} />
               <Route path="/bookings/:id" element={<BookingDetailPage />} />
+              <Route path="/bookings/:id/messages" element={<MessagesPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />

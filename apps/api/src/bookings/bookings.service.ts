@@ -23,6 +23,7 @@ import type { CreateBookingDto } from './dto/create-booking.dto';
 import type { HandoverNotesDto } from './dto/handover-notes.dto';
 import type { OpenDisputeDto } from './dto/open-dispute.dto';
 import { detectImageType } from '../storage/image-validation';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   InvalidImageError,
   processListingImage,
@@ -92,6 +93,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // -- Reads -------------------------------------------------------
@@ -277,6 +279,18 @@ export class BookingsService {
           note: dto.requestMessage ?? null,
         },
       });
+      // The owner is notified in the same transaction as the
+      // request, so the request and its notification never
+      // disagree (blueprint §15).
+      const requestContext = await this.loadNotificationContext(tx, booking.id);
+      await this.notifications.createInTransaction(tx, {
+        userId: requestContext.ownerId,
+        type: 'BOOKING_REQUESTED',
+        title: 'New booking request',
+        body: `${requestContext.borrowerName} requested your ${requestContext.listingTitle}.`,
+        targetType: 'BOOKING',
+        targetId: booking.id,
+      });
       return tx.booking.findUniqueOrThrow({
         where: { id: booking.id },
         include: BOOKING_INCLUDE,
@@ -378,6 +392,15 @@ export class BookingsService {
             note: null,
           },
         });
+        const approveContext = await this.loadNotificationContext(tx, id);
+        await this.notifications.createInTransaction(tx, {
+          userId: approveContext.borrowerId,
+          type: 'BOOKING_APPROVED',
+          title: 'Booking approved',
+          body: `${approveContext.ownerName} approved your request for ${approveContext.listingTitle}.`,
+          targetType: 'BOOKING',
+          targetId: id,
+        });
         return updated;
       });
       void approved;
@@ -432,6 +455,15 @@ export class BookingsService {
           toStatus: 'REJECTED',
           note: dto.reason ?? null,
         },
+      });
+      const rejectContext = await this.loadNotificationContext(tx, id);
+      await this.notifications.createInTransaction(tx, {
+        userId: rejectContext.borrowerId,
+        type: 'BOOKING_REJECTED',
+        title: 'Booking rejected',
+        body: `${rejectContext.ownerName} declined your request for ${rejectContext.listingTitle}.`,
+        targetType: 'BOOKING',
+        targetId: id,
       });
     });
     return this.getBookingDetail(userId, id);
@@ -594,6 +626,15 @@ export class BookingsService {
           note: conditionNotes,
         },
       });
+      const returnContext = await this.loadNotificationContext(tx, id);
+      await this.notifications.createInTransaction(tx, {
+        userId: returnContext.ownerId,
+        type: 'RETURN_REQUESTED',
+        title: 'Return requested',
+        body: `${returnContext.borrowerName} asked to return ${returnContext.listingTitle}.`,
+        targetType: 'BOOKING',
+        targetId: id,
+      });
     });
     return this.getBookingDetail(userId, id);
   }
@@ -635,6 +676,23 @@ export class BookingsService {
           toStatus: 'COMPLETED',
           note,
         },
+      });
+      const completeContext = await this.loadNotificationContext(tx, id);
+      await this.notifications.createInTransaction(tx, {
+        userId: completeContext.borrowerId,
+        type: 'BOOKING_COMPLETED',
+        title: 'Booking completed',
+        body: `Your borrowing of ${completeContext.listingTitle} is complete. Please leave a review!`,
+        targetType: 'BOOKING',
+        targetId: id,
+      });
+      await this.notifications.createInTransaction(tx, {
+        userId: completeContext.ownerId,
+        type: 'BOOKING_COMPLETED',
+        title: 'Booking completed',
+        body: `${completeContext.borrowerName} returned ${completeContext.listingTitle}.`,
+        targetType: 'BOOKING',
+        targetId: id,
       });
     });
     return this.getBookingDetail(userId, id);
@@ -700,6 +758,25 @@ export class BookingsService {
           toStatus: 'DISPUTED',
           note: dto.reason,
         },
+      });
+      const disputeContext = await this.loadNotificationContext(tx, id);
+      const openerName =
+        disputeContext.ownerId === userId ? disputeContext.ownerName : disputeContext.borrowerName;
+      await this.notifications.createInTransaction(tx, {
+        userId: disputeContext.borrowerId,
+        type: 'DISPUTE_UPDATED',
+        title: 'A dispute was opened',
+        body: `${openerName} opened a dispute on the ${disputeContext.listingTitle} booking.`,
+        targetType: 'BOOKING',
+        targetId: id,
+      });
+      await this.notifications.createInTransaction(tx, {
+        userId: disputeContext.ownerId,
+        type: 'DISPUTE_UPDATED',
+        title: 'A dispute was opened',
+        body: `${openerName} opened a dispute on the ${disputeContext.listingTitle} booking.`,
+        targetType: 'BOOKING',
+        targetId: id,
       });
     });
     return this.getBookingDetail(userId, id);
@@ -944,6 +1021,35 @@ export class BookingsService {
   /** Lifecycle actions need an ACTIVE actor (blueprint §6:
    * suspended users cannot progress a booking). Defense in
    * depth on top of the session guard, mirroring approve. */
+  /** Names and title for notification bodies, loaded inside the
+   * same transaction as the booking transition. */
+  private async loadNotificationContext(
+    tx: Prisma.TransactionClient,
+    bookingId: string,
+  ): Promise<{
+    listingTitle: string;
+    ownerId: string;
+    ownerName: string;
+    borrowerId: string;
+    borrowerName: string;
+  }> {
+    const booking = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      include: {
+        listing: { select: { title: true } },
+        owner: { select: { displayName: true } },
+        borrower: { select: { displayName: true } },
+      },
+    });
+    return {
+      listingTitle: booking.listing.title,
+      ownerId: booking.ownerId,
+      ownerName: booking.owner.displayName,
+      borrowerId: booking.borrowerId,
+      borrowerName: booking.borrower.displayName,
+    };
+  }
+
   private async requireActiveUser(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

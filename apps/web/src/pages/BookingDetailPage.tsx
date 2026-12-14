@@ -276,6 +276,13 @@ export default function BookingDetailPage(): React.ReactElement {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <Link to="/bookings" className="text-sm font-medium text-cyan-700 hover:underline">
         ← My bookings
+      </Link>{' '}
+      ·{' '}
+      <Link
+        to={`/bookings/${booking.id}/messages`}
+        className="text-sm font-medium text-cyan-700 hover:underline"
+      >
+        Messages
       </Link>
       <div className="mt-4 grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2">

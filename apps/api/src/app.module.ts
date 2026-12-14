@@ -7,6 +7,8 @@ import { BookingsModule } from './bookings/bookings.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { ListingsModule } from './listings/listings.module';
+import { MessagesModule } from './messages/messages.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 
@@ -29,6 +31,8 @@ import { UsersModule } from './users/users.module';
     StorageModule,
     ListingsModule,
     BookingsModule,
+    MessagesModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

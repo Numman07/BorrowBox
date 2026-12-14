@@ -16,12 +16,13 @@ and return.
 > verified, and so are owner-managed listings: real PostgreSQL
 > full-text search, categories, publish/pause/archive/delete,
 > booking-terms lock, availability blocks and local image upload
-> with re-encoding and EXIF stripping — **288 API unit/e2e +
-> 39 database integration tests, 38 frontend tests and an
-> 11-pass Playwright browser journey**. Bookings with
+> with re-encoding and EXIF stripping — **307 API unit/e2e +
+> 39 database integration tests, 53 frontend tests and an
+> 14-pass Playwright browser journey**. Bookings with
 > approval/rejection/cancellation/expiry and the full
-> handover/return/dispute flow are done too. Messaging,
-> reviews and admin APIs arrive in Phases 7–10 per the
+> handover/return/dispute flow are done too, as is booking-scoped
+> messaging with in-app notifications and pickup reminders.
+> Reviews and admin APIs arrive in Phases 8–10 per the
 > blueprint.
 
 ## Stack
@@ -451,16 +452,47 @@ support both the handover and the dispute. Full detail in
   only to participants (`private, no-store`), never through
   the public image route.
 
-## Quality gates (all verified in Phase 6)
+## Communication (Phase 7)
+
+Every booking has one conversation between its owner and its
+borrower — no unrestricted public messaging. Participants send
+and read messages (plain text, rendered as React text, never
+as HTML); moderators and admins can read but not send; anyone
+else gets 404. Sending is limited per user in the service
+(20 per 5 minutes). In-app notifications are created in the
+same transaction as the booking transition that causes them
+(request, approval, rejection, return request, return
+completion, dispute), plus an hourly pickup-reminder sweep
+that sends exactly one reminder per booking (partial unique
+index + check-first + `P2002` catch). Reading never marks
+anything read: marking is an explicit action, one
+notification or all. Full detail in
+`docs/communication/messages.md` and
+`docs/communication/notifications.md`.
+
+- `GET /bookings/:id/messages`, `POST
+/bookings/:id/messages` (participants only, `body` 1–2000
+  chars, 201), `POST /bookings/:id/messages/read`
+  (participants only, `{ marked }`).
+- `GET /notifications` (own only, `page`/`limit`/`unreadOnly`,
+  `{ notifications, unreadCount, total, page, limit }`),
+  `POST /notifications/:id/read` (own only, idempotent),
+  `POST /notifications/read-all` (`{ marked }`).
+- The header bell polls the unread count every 30 seconds
+  while logged in and the tab is visible; `/notifications`
+  lists, filters and deep-links to bookings; the booking
+  detail page links to the conversation.
+
+## Quality gates (all verified in Phase 7)
 
 ```bash
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 27 suites, 288 tests, all pass
+npm test            # Jest + Supertest — 30 suites, 307 tests, all pass
 npm run test:db     # database integration — 6 suites, 39 tests, all pass
-npm run test:web    # Vitest + Testing Library — 9 files, 38 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 11 passed, 11 skipped by design
+npm run test:web    # Vitest + Testing Library — 12 files, 53 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 14 passed, 14 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
@@ -552,8 +584,29 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 6)
+## Known limitations (Phase 7)
 
+- Message sending is rate-limited per user **per process, in
+  memory** (20 sends per 5 minutes). Two API instances would
+  each allow 20 sends; a multi-instance deployment needs a
+  shared store (Redis) — out of v1 scope. The service-level
+  429 carries no `Retry-After` header (the service cannot set
+  response headers).
+- Notifications are in-app only: no email, no WebSocket, no
+  push. The frontend polls every 30 seconds while a relevant
+  page is open.
+- No notification is created on cancel, expiry,
+  ready-for-pickup or confirm-pickup — the blueprint's
+  notification list does not ask for them and there is no enum
+  type for them.
+- Moderators and admins can read conversations at the service
+  level, but their admin UI lands in Phase 8. Dispute
+  resolution is Phase 8; a DISPUTED booking has no exit until
+  then.
+- The evidence upload button still shows "Please wait…" while
+  disabled with no file chosen (the shared `SubmitButton` has
+  no `disabled` prop; the busy state is used instead). Cosmetic;
+  Phase 9 may polish it.
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
   systemd auto-start — after a VM restart, start it with
@@ -615,9 +668,9 @@ lockfile with development dependencies omitted.
   `borrowbox_ci` role against a throwaway PostgreSQL service
   container with test-only credentials. The workflow has not yet
   run on GitHub Actions. The full command order was reproduced
-  locally with the exact CI role and database names during Phase 6
-  (13 Dec 2026): all gates passed, 288 + 39 + 38 tests and a
-  Playwright journey of 11 passed / 11 skipped by design, no
+  locally with the exact CI role and database names during Phase 7
+  (13 Dec 2026): all gates passed, 307 + 39 + 53 tests and a
+  Playwright journey of 14 passed / 14 skipped by design, no
   forced-exit or open-handle warnings with
   `--detectOpenHandles`. The workflow seeds the
   CI test database twice: once before the API tests (the
@@ -654,6 +707,5 @@ lockfile with development dependencies omitted.
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
 **Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**,
 **Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, **Phase 6 Handover & Return ✓**,
-Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
-Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
+**Phase 7 Communication ✓**, Phase 8 Trust & Admin, Phase 9 UX Hardening,
 Phase 10 QA & Release.

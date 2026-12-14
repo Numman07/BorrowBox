@@ -86,6 +86,8 @@ export const USERS_TEST_PREFIX = 'users-e2e-';
 export const LISTINGS_TEST_PREFIX = 'listings-e2e-';
 export const BOOKINGS_TEST_PREFIX = 'bookings-e2e-';
 export const HANDOVER_TEST_PREFIX = 'handover-e2e-';
+export const MESSAGES_TEST_PREFIX = 'messages-e2e-';
+export const NOTIFICATIONS_TEST_PREFIX = 'notifications-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
   return `${prefix}${randomUUID()}@borrowbox.local`;
