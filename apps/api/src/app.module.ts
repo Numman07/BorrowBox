@@ -9,6 +9,9 @@ import { HealthModule } from './health/health.module';
 import { ListingsModule } from './listings/listings.module';
 import { MessagesModule } from './messages/messages.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { AdminModule } from './admin/admin.module';
+import { ReportsModule } from './reports/reports.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 
@@ -33,6 +36,9 @@ import { UsersModule } from './users/users.module';
     BookingsModule,
     MessagesModule,
     NotificationsModule,
+    ReviewsModule,
+    ReportsModule,
+    AdminModule,
   ],
 })
 export class AppModule {}

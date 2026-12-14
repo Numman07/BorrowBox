@@ -48,6 +48,7 @@
     "prisma:migrate:deploy": "prisma migrate deploy --schema apps/api/prisma/schema.prisma",
     "prisma:migrate:status": "prisma migrate status --schema apps/api/prisma/schema.prisma",
     "db:seed": "node --import tsx apps/api/prisma/seed.ts",
+    "make-moderator": "node scripts/make-moderator.mjs",
     "prisma:studio": "prisma studio --schema apps/api/prisma/schema.prisma",
     "lint": "eslint .",
     "lint:api": "eslint apps/api",

@@ -294,6 +294,11 @@ export class ListingsService {
   // -- Writes ------------------------------------------------------
 
   async createListing(userId: string, dto: CreateListingDto): Promise<ListingDetailResponse> {
+    // Phase 8: LIMITED users can log in and read, but cannot
+    // create listings (409 ACCOUNT_NOT_ACTIVE, same as bookings
+    // and messages). SUSPENDED users never reach here — the
+    // session guard rejects them with 401.
+    await this.requireActiveUser(userId);
     await this.assertCategoryAvailable(dto.categoryId);
     const lendingMode = dto.lendingMode ?? 'FREE';
     this.validateFeeRules(lendingMode, dto.optionalFee ?? null);
@@ -826,6 +831,19 @@ export class ListingsService {
 
   /** FEE listings need a fee above 0; FREE listings must not
    * carry one. Violations are field-level validation errors. */
+  private async requireActiveUser(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true },
+    });
+    if (user === null || user.status !== 'ACTIVE') {
+      throw new ConflictException({
+        code: 'ACCOUNT_NOT_ACTIVE',
+        message: 'Your account is not active, so you cannot do that.',
+      });
+    }
+  }
+
   private validateFeeRules(lendingMode: string, optionalFee: number | null): void {
     if (lendingMode === 'FREE' && optionalFee !== null && optionalFee !== undefined) {
       throw new BadRequestException({

@@ -21,6 +21,7 @@ import ProfilePage from './pages/ProfilePage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
 import DeleteAccountPage from './pages/DeleteAccountPage';
 import PublicProfilePage from './pages/PublicProfilePage';
+import AdminPage from './pages/AdminPage';
 
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -98,6 +99,11 @@ function Header(): React.ReactElement {
               <Link className="hover:text-cyan-800" to="/bookings">
                 My bookings
               </Link>
+              {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
+                <Link className="hover:text-cyan-800" to="/admin">
+                  Admin
+                </Link>
+              ) : null}
             </>
           ) : null}
         </nav>
@@ -153,6 +159,11 @@ function Header(): React.ReactElement {
             <Link className="shrink-0 hover:text-cyan-800" to="/bookings">
               My bookings
             </Link>
+            {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
+              <Link className="shrink-0 hover:text-cyan-800" to="/admin">
+                Admin
+              </Link>
+            ) : null}
             <Link className="shrink-0 hover:text-cyan-800" to="/listings/new">
               Create a listing
             </Link>
@@ -206,6 +217,7 @@ export default function App(): React.ReactElement {
               <Route path="/profile/password" element={<ChangePasswordPage />} />
               <Route path="/profile/delete" element={<DeleteAccountPage />} />
               <Route path="/users/:id" element={<PublicProfilePage />} />
+              <Route path="/admin" element={<AdminPage />} />
               <Route
                 path="*"
                 element={

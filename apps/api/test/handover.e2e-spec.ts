@@ -156,9 +156,27 @@ describe('handover, return and disputes e2e', () => {
     });
     await ctx.prisma.booking.deleteMany({ where: { listingId: { in: ids } } });
     await ctx.prisma.listing.deleteMany({ where: { id: { in: ids } } });
-    // Users are shared by every test in this file (registered in
-    // beforeAll), so only the final cleanup removes them.
-    if (deleteUsers) await cleanupTestUsers(ctx.prisma, HANDOVER_TEST_PREFIX);
+    // Attachments reference their uploader with onDelete: Restrict, and
+    // the polymorphic target has no database foreign key, so an evidence
+    // row can outlive its booking and then block user deletion forever
+    // (three such orphans accumulated in the dev database during the
+    // Phase 8 gates runs). Before the final user cleanup, remove every
+    // attachment uploaded by a test user of this spec (and its file).
+    if (deleteUsers) {
+      const orphaned = await ctx.prisma.attachment.findMany({
+        where: { uploader: { email: { startsWith: HANDOVER_TEST_PREFIX } } },
+        select: { storageKey: true },
+      });
+      for (const row of orphaned) {
+        await rm(join(process.cwd(), 'uploads', row.storageKey), { force: true }).catch(
+          () => undefined,
+        );
+      }
+      await ctx.prisma.attachment.deleteMany({
+        where: { uploader: { email: { startsWith: HANDOVER_TEST_PREFIX } } },
+      });
+      await cleanupTestUsers(ctx.prisma, HANDOVER_TEST_PREFIX);
+    }
   }
 
   async function createPublishedListing(client: TestClient): Promise<{ id: string; slug: string }> {

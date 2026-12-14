@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ApiError, usersApi, API_BASE_URL, type PublicUser } from '../lib/api';
+import {
+  ApiError,
+  reviewsApi,
+  usersApi,
+  API_BASE_URL,
+  type PublicReviews,
+  type PublicUser,
+} from '../lib/api';
 
 /** A user's public profile (blueprint §12.6): only public fields.
  * Suspended and deletion-pending accounts are hidden (404). */
 export default function PublicProfilePage(): React.ReactElement {
   const { id } = useParams<{ id: string }>();
   const [profile, setProfile] = useState<PublicUser | null>(null);
+  const [reviews, setReviews] = useState<PublicReviews | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -22,6 +30,15 @@ export default function PublicProfilePage(): React.ReactElement {
         if (cancelled) return;
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
         else setFailed(true);
+      });
+    void reviewsApi
+      .listForUser(id)
+      .then((result) => {
+        if (!cancelled) setReviews(result);
+      })
+      .catch(() => {
+        // Reviews are secondary: the profile still renders
+        // without them.
       });
     return () => {
       cancelled = true;
@@ -89,6 +106,45 @@ export default function PublicProfilePage(): React.ReactElement {
               </Link>{' '}
               to see what members are lending.
             </p>
+          </div>
+        ) : null}
+        {profile !== null && reviews !== null ? (
+          <div className="mx-auto mt-6 max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+            <h2 className="text-lg font-semibold">Reviews</h2>
+            {reviews.averageRating !== null ? (
+              <p className="mt-2 text-sm text-slate-700">
+                <span className="font-semibold">{reviews.averageRating.toFixed(1)} out of 5</span>{' '}
+                from {reviews.reviewCount} approved{' '}
+                {reviews.reviewCount === 1 ? 'review' : 'reviews'}
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">
+                {reviews.reviewCount === 0
+                  ? 'No reviews yet.'
+                  : `${reviews.reviewCount} approved ${reviews.reviewCount === 1 ? 'review' : 'reviews'} so far — an average appears once there are at least 3.`}
+              </p>
+            )}
+            {reviews.reviews.length > 0 ? (
+              <ul className="mt-4 space-y-4">
+                {reviews.reviews.map((review) => (
+                  <li
+                    key={review.id}
+                    className="border-t border-slate-100 pt-4 first:border-t-0 first:pt-0"
+                  >
+                    <p className="text-sm">
+                      <span className="font-semibold">{review.rating} out of 5</span>
+                      {' · '}
+                      {review.reviewerDisplayName}
+                      {' · '}
+                      {new Date(review.createdAt).toLocaleDateString()}
+                    </p>
+                    {review.comment !== null ? (
+                      <p className="mt-1 text-sm text-slate-700">{review.comment}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : null}
       </div>

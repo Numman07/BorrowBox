@@ -130,8 +130,8 @@ export class AuthService {
 
   /**
    * Returns null on any failure (unknown email, wrong password,
-   * non-active account) — the controller answers with one generic
-   * 401 for all of them.
+   * suspended or deletion-pending account) — the controller
+   * answers with one generic 401 for all of them.
    */
   async login(
     dto: LoginDto,
@@ -144,7 +144,11 @@ export class AuthService {
     }
     const matches = await this.passwords.verify(dto.password, user.passwordHash);
     if (!matches) return null;
-    if (user.status !== 'ACTIVE') return null;
+    // Phase 8 (blueprint §6): LIMITED users can log in and
+    // browse/read, but cannot write (every write path checks
+    // ACTIVE separately). Only SUSPENDED and DELETION_PENDING
+    // accounts cannot log in at all.
+    if (user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') return null;
     const session = await this.sessions.create(user.id, meta);
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
     return { user: toPrivateUser(user, profile), session };
@@ -163,7 +167,9 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: rotated.session.userId },
     });
-    if (user === null || user.status !== 'ACTIVE') {
+    // Phase 8: as in login, only SUSPENDED and DELETION_PENDING
+    // lose the session; LIMITED keeps refreshing.
+    if (user === null || user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') {
       await this.sessions.revoke(rotated.session.id);
       return null;
     }
@@ -176,7 +182,9 @@ export class AuthService {
    * (blueprint §11.6 — no email-existence oracle). */
   async forgotPassword(dto: ForgotPasswordDto): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
-    if (user === null || user.status !== 'ACTIVE') return;
+    // Phase 8: LIMITED users can still reset their password
+    // (they can log in); SUSPENDED and DELETION_PENDING cannot.
+    if (user === null || user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') return;
     try {
       const rawToken = this.tokens.generate();
       await this.prisma.passwordResetToken.updateMany({

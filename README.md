@@ -483,16 +483,72 @@ notification or all. Full detail in
   lists, filters and deep-links to bookings; the booking
   detail page links to the conversation.
 
-## Quality gates (all verified in Phase 7)
+## Trust, reporting & admin (Phase 8)
+
+After a booking completes, each participant may review the
+other once (never themselves). Reviews start `PENDING` and
+stay invisible until a moderator or admin approves them; a
+rejected review is hidden but retained. The public average
+appears only once there are at least 3 approved reviews, so
+a single 5-star review never looks like a reputation. Anyone
+with an account can report a user, listing, booking, message
+or review (never themselves, never a report or dispute); a
+second open report for the same target is 409. Report
+evidence reuses the Phase 6 pipeline (JPEG/PNG/WebP, ≤5 MB,
+magic bytes, EXIF stripped, max 8, private to the reporter
+and staff).
+
+The admin area (`/admin`, `/api/v1/admin`) is the moderation
+console: a live dashboard, the report queue, user management,
+listing moderation, dispute resolution, review moderation,
+category management and the audit log. Moderators handle
+reports, listings, disputes, reviews and warnings; only
+admins change user status/role, manage categories or read
+the audit log. Every staff action writes exactly one audit
+row in the same transaction, with the actor and the reason —
+high-impact actions refuse to run without one. `LIMITED`
+means "can log in and read, cannot write"; `SUSPENDED`
+means "cannot log in, sessions revoked at once". A staff
+member cannot change their own or another admin's status or
+role. Disputes resolve to one of five documented outcomes;
+`NO_VIOLATION` restores the booking's pre-dispute status
+from the `DISPUTED` event, and both participants are
+notified. Full detail in `docs/trust/reviews.md`,
+`docs/trust/reports.md` and `docs/trust/admin.md`. The seed
+never creates staff users; on a local database promote one
+with `npm run make-moderator -- <email> [MODERATOR|ADMIN]`
+(`scripts/make-moderator.mjs`, same guards as the seed).
+
+- `POST /bookings/:id/reviews` (participant only, booking
+  must be `COMPLETED`, rating 1–5, 201), `GET
+/users/:id/reviews` (public, approved only, `{ userId,
+reviews, reviewCount, averageRating }`).
+- `POST /reports` (201), `POST /reports/:id/evidence`
+  (reporter only, while `OPEN`/`IN_REVIEW`, 201), `GET
+/reports/:id/evidence/:attachmentId` (reporter or staff,
+  private).
+- `GET /admin/dashboard`, `GET/PATCH /admin/reports`, `POST
+/admin/users/:id/warn`, `GET/PATCH /admin/users/:id/status`,
+  `GET/PATCH /admin/users/:id/role`, `GET/PATCH
+/admin/listings/:id/moderation`, `GET/PATCH
+/admin/disputes/:id`, `GET/PATCH /admin/reviews`,
+  `GET/POST/PATCH /admin/categories`, `GET
+/admin/audit-logs` — scope split per `docs/trust/admin.md`.
+- The completed booking detail page shows the review form;
+  public profiles show the review card; `/admin` has
+  dashboard, reports, disputes, users, listings, reviews,
+  categories and audit sections.
+
+## Quality gates (all verified in Phase 8)
 
 ```bash
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 30 suites, 307 tests, all pass
+npm test            # Jest + Supertest — 34 suites, 351 tests, all pass
 npm run test:db     # database integration — 6 suites, 39 tests, all pass
-npm run test:web    # Vitest + Testing Library — 12 files, 53 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 14 passed, 14 skipped by design
+npm run test:web    # Vitest + Testing Library — 15 files, 64 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 17 passed, 17 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
@@ -584,7 +640,7 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 7)
+## Known limitations (Phase 8)
 
 - Message sending is rate-limited per user **per process, in
   memory** (20 sends per 5 minutes). Two API instances would
@@ -600,9 +656,21 @@ lockfile with development dependencies omitted.
   notification list does not ask for them and there is no enum
   type for them.
 - Moderators and admins can read conversations at the service
-  level, but their admin UI lands in Phase 8. Dispute
-  resolution is Phase 8; a DISPUTED booking has no exit until
-  then.
+  level, and their admin UI landed in Phase 8 (dashboard,
+  reports, disputes, users, listings, reviews, categories,
+  audit log). Dispute resolution landed in Phase 8 too: every
+  outcome moves the booking to its documented terminal state.
+- Suspending a user does not hide their PUBLISHED listings —
+  a moderator must hide each listing individually (no cascade
+  in the blueprint). An admin cannot change their own status
+  or role, or another admin's (a second admin is needed outside
+  the endpoint scope). The Admin page has no restore-to-ACTIVE,
+  role-change, category-rename or audit-filter UI yet (the API
+  supports all four), and it gates the Listings tab to admins
+  while the API lets moderators list and moderate listings.
+- `scripts/**` is excluded from ESLint: the type-aware rules
+  crash on plain `.mjs` files (the `make-moderator` helper and
+  the screenshot scripts live there).
 - The evidence upload button still shows "Please wait…" while
   disabled with no file chosen (the shared `SubmitButton` has
   no `disabled` prop; the busy state is used instead). Cosmetic;
@@ -626,15 +694,14 @@ lockfile with development dependencies omitted.
   them directly and nothing special is needed. Full workaround
   commands: `docs/database/migrations.md`. If the Prisma version
   changes, the cache must be re-seeded for the new engine commit.
-- Listings, bookings and handover/return are done; messaging,
-  reviews and admin APIs arrive in Phases 7–8. Dispute
-  resolution arrives in Phase 8 — a DISPUTED booking has no
-  way out yet. Evidence has no delete endpoint yet. Booking
-  writes have no dedicated rate limit yet (same as listing
-  writes); no idempotency key on booking creation (the
-  frontend disables double-submit, and approval is protected by
-  the transaction + exclusion constraint). No notifications yet
-  — the BookingEvent timeline is the audit trail (Phase 7).
+- Listings, bookings, handover/return, messaging, reviews,
+  admin and dispute resolution are done (Phases 3–8).
+  Evidence (booking and report) still has no delete endpoint.
+  Booking, review, report and admin writes have no dedicated
+  rate limit yet (same as listing writes); no idempotency key
+  on booking creation (the frontend disables double-submit,
+  and approval is protected by the transaction + exclusion
+  constraint). Notifications are in-app only (Phase 7).
 - **CORP broke every listing photo (found from the evidence
   screenshots, 2026-12-13 ~01:32 Dhaka):** Helmet's default
   `Cross-Origin-Resource-Policy: same-origin` made the browser
@@ -668,9 +735,9 @@ lockfile with development dependencies omitted.
   `borrowbox_ci` role against a throwaway PostgreSQL service
   container with test-only credentials. The workflow has not yet
   run on GitHub Actions. The full command order was reproduced
-  locally with the exact CI role and database names during Phase 7
-  (13 Dec 2026): all gates passed, 307 + 39 + 53 tests and a
-  Playwright journey of 14 passed / 14 skipped by design, no
+  locally with the exact CI role and database names during Phase 8
+  (13 Dec 2026): all gates passed, 351 + 39 + 64 tests and a
+  Playwright journey of 17 passed / 17 skipped by design, no
   forced-exit or open-handle warnings with
   `--detectOpenHandles`. The workflow seeds the
   CI test database twice: once before the API tests (the
@@ -707,5 +774,5 @@ lockfile with development dependencies omitted.
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
 **Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**,
 **Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, **Phase 6 Handover & Return ✓**,
-**Phase 7 Communication ✓**, Phase 8 Trust & Admin, Phase 9 UX Hardening,
+**Phase 7 Communication ✓**, **Phase 8 Trust & Admin ✓**, Phase 9 UX Hardening,
 Phase 10 QA & Release.

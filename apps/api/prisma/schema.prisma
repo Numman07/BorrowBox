@@ -118,7 +118,8 @@ enum BookingEventType {
   EXPIRED
 }
 
-/// Blueprint §5.6 notification kinds.
+/// Blueprint §5.6 notification kinds, plus ACCOUNT_WARNING
+/// (Phase 8 moderation: a warning to a user, no status change).
 enum NotificationType {
   BOOKING_REQUESTED
   BOOKING_APPROVED
@@ -127,6 +128,7 @@ enum NotificationType {
   RETURN_REQUESTED
   BOOKING_COMPLETED
   DISPUTE_UPDATED
+  ACCOUNT_WARNING
 }
 
 /// Blueprint §5.8 report categories.
@@ -183,6 +185,9 @@ enum TargetType {
   REVIEW
   REPORT
   DISPUTE
+  // Phase 8: audit rows about category management. Reports
+  // cannot target a category (see REPORTABLE_TARGET_TYPES).
+  CATEGORY
 }
 
 // ---------------------------------------------------------------------------

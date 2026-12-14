@@ -88,6 +88,9 @@ export const BOOKINGS_TEST_PREFIX = 'bookings-e2e-';
 export const HANDOVER_TEST_PREFIX = 'handover-e2e-';
 export const MESSAGES_TEST_PREFIX = 'messages-e2e-';
 export const NOTIFICATIONS_TEST_PREFIX = 'notifications-e2e-';
+export const REVIEWS_TEST_PREFIX = 'reviews-e2e-';
+export const REPORTS_TEST_PREFIX = 'reports-e2e-';
+export const ADMIN_TEST_PREFIX = 'admin-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
   return `${prefix}${randomUUID()}@borrowbox.local`;
@@ -333,6 +336,23 @@ export class TestClient {
     let req = request(this.server)
       .post(`/api/v1/bookings/${bookingId}/evidence`)
       .set('Cookie', this.cookieHeader());
+    if (opts.csrf !== false) {
+      const token = this.csrfToken();
+      if (token !== undefined) req = req.set('X-CSRF-Token', token);
+    }
+    const res = await req.attach('image', buffer, filename);
+    this.storeCookies(res);
+    return toTestResponse(res);
+  }
+
+  /** Attach an image file to any upload endpoint (Phase 8: report evidence). */
+  async attachFile(
+    path: string,
+    buffer: Buffer,
+    filename: string,
+    opts: { csrf?: boolean } = {},
+  ): Promise<TestResponse> {
+    let req = request(this.server).post(path).set('Cookie', this.cookieHeader());
     if (opts.csrf !== false) {
       const token = this.csrfToken();
       if (token !== undefined) req = req.set('X-CSRF-Token', token);

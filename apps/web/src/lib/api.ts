@@ -578,7 +578,8 @@ export type NotificationType =
   | 'PICKUP_REMINDER'
   | 'RETURN_REQUESTED'
   | 'BOOKING_COMPLETED'
-  | 'DISPUTE_UPDATED';
+  | 'DISPUTE_UPDATED'
+  | 'ACCOUNT_WARNING';
 
 export interface NotificationItem {
   id: string;
@@ -612,6 +613,252 @@ export const notificationsApi = {
   },
   markAllRead(): Promise<{ marked: number }> {
     return json('/api/v1/notifications/read-all', 'POST', {});
+  },
+};
+
+export interface Review {
+  id: string;
+  bookingId: string;
+  reviewerId: string;
+  reviewerDisplayName: string;
+  revieweeId: string;
+  rating: number;
+  comment: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface PublicReviews {
+  userId: string;
+  reviews: Review[];
+  reviewCount: number;
+  averageRating: number | null;
+}
+
+export const reviewsApi = {
+  submit(bookingId: string, rating: number, comment?: string): Promise<Review> {
+    return json(`/api/v1/bookings/${encodeURIComponent(bookingId)}/reviews`, 'POST', {
+      rating,
+      ...(comment !== undefined ? { comment } : {}),
+    });
+  },
+  listForUser(userId: string): Promise<PublicReviews> {
+    return apiFetch<PublicReviews>(`/api/v1/users/${encodeURIComponent(userId)}/reviews`).then(
+      (r) => r.body,
+    );
+  },
+};
+
+export interface AdminDashboard {
+  users: { total: number; byStatus: Record<string, number>; moderators: number; admins: number };
+  listings: { total: number; byStatus: Record<string, number> };
+  bookings: { total: number; byStatus: Record<string, number> };
+  reports: { open: number; inReview: number; total: number };
+  disputes: { open: number; inReview: number; total: number };
+  reviews: { pending: number; total: number };
+  recentReports: {
+    id: string;
+    targetType: string;
+    reason: string;
+    status: string;
+    createdAt: string;
+  }[];
+  recentDisputes: {
+    id: string;
+    bookingId: string;
+    reason: string;
+    status: string;
+    createdAt: string;
+  }[];
+}
+
+export interface AdminReport {
+  id: string;
+  reporterId: string;
+  reporterDisplayName: string;
+  targetType: string;
+  targetId: string;
+  reason: string;
+  description: string;
+  status: string;
+  assignedToId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface AdminListing {
+  id: string;
+  title: string;
+  slug: string;
+  status: string;
+  ownerDisplayName: string;
+  categoryName: string;
+  createdAt: string;
+}
+
+export interface AdminDispute {
+  id: string;
+  bookingId: string;
+  listingTitle: string;
+  openedByDisplayName: string;
+  reason: string;
+  description: string | null;
+  status: string;
+  resolution: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminReview {
+  id: string;
+  bookingId: string;
+  listingTitle: string;
+  reviewerDisplayName: string;
+  revieweeDisplayName: string;
+  rating: number;
+  comment: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export interface AdminCategory {
+  id: string;
+  name: string;
+  slug: string;
+  listingCount: number;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  actorId: string | null;
+  actorDisplayName: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  metadataJson: unknown;
+  createdAt: string;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export const adminApi = {
+  dashboard(): Promise<AdminDashboard> {
+    return apiFetch<AdminDashboard>('/api/v1/admin/dashboard').then((r) => r.body);
+  },
+  listReports(
+    params: Record<string, string | number | undefined>,
+  ): Promise<Paginated<AdminReport>> {
+    return apiFetch<Paginated<AdminReport>>(`/api/v1/admin/reports${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  updateReport(
+    id: string,
+    body: { status: string; assignedToId?: string | null; note?: string },
+  ): Promise<{ id: string; status: string; assignedToId: string | null }> {
+    return json(`/api/v1/admin/reports/${encodeURIComponent(id)}`, 'PATCH', body);
+  },
+  listUsers(params: Record<string, string | number | undefined>): Promise<Paginated<AdminUser>> {
+    return apiFetch<Paginated<AdminUser>>(`/api/v1/admin/users${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  updateUserStatus(
+    id: string,
+    status: string,
+    reason: string,
+  ): Promise<{ id: string; status: string }> {
+    return json(`/api/v1/admin/users/${encodeURIComponent(id)}/status`, 'PATCH', {
+      status,
+      reason,
+    });
+  },
+  updateUserRole(id: string, role: string, reason: string): Promise<{ id: string; role: string }> {
+    return json(`/api/v1/admin/users/${encodeURIComponent(id)}/role`, 'PATCH', { role, reason });
+  },
+  warnUser(id: string, reason: string): Promise<{ id: string; warned: boolean }> {
+    return json(`/api/v1/admin/users/${encodeURIComponent(id)}/warn`, 'POST', { reason });
+  },
+  listListings(
+    params: Record<string, string | number | undefined>,
+  ): Promise<Paginated<AdminListing>> {
+    return apiFetch<Paginated<AdminListing>>(`/api/v1/admin/listings${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  moderateListing(
+    id: string,
+    action: 'HIDE' | 'RESTORE' | 'REMOVE',
+    reason: string,
+  ): Promise<{ id: string; status: string }> {
+    return json(`/api/v1/admin/listings/${encodeURIComponent(id)}/moderation`, 'PATCH', {
+      action,
+      reason,
+    });
+  },
+  listDisputes(
+    params: Record<string, string | number | undefined>,
+  ): Promise<Paginated<AdminDispute>> {
+    return apiFetch<Paginated<AdminDispute>>(`/api/v1/admin/disputes${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  resolveDispute(
+    id: string,
+    resolution: string,
+    resolutionNote: string,
+  ): Promise<{ id: string; status: string; resolution: string }> {
+    return json(`/api/v1/admin/disputes/${encodeURIComponent(id)}`, 'PATCH', {
+      resolution,
+      resolutionNote,
+    });
+  },
+  listPendingReviews(
+    params: Record<string, string | number | undefined>,
+  ): Promise<Paginated<AdminReview>> {
+    return apiFetch<Paginated<AdminReview>>(`/api/v1/admin/reviews${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  moderateReview(
+    id: string,
+    status: string,
+    reason?: string,
+  ): Promise<{ id: string; status: string }> {
+    return json(`/api/v1/admin/reviews/${encodeURIComponent(id)}`, 'PATCH', {
+      status,
+      ...(reason !== undefined ? { reason } : {}),
+    });
+  },
+  listCategories(): Promise<AdminCategory[]> {
+    return apiFetch<AdminCategory[]>('/api/v1/admin/categories').then((r) => r.body);
+  },
+  createCategory(name: string, slug: string): Promise<AdminCategory> {
+    return json('/api/v1/admin/categories', 'POST', { name, slug });
+  },
+  updateCategory(id: string, name: string): Promise<AdminCategory> {
+    return json(`/api/v1/admin/categories/${encodeURIComponent(id)}`, 'PATCH', { name });
+  },
+  listAuditLogs(
+    params: Record<string, string | number | undefined>,
+  ): Promise<Paginated<AdminAuditLog>> {
+    return apiFetch<Paginated<AdminAuditLog>>(`/api/v1/admin/audit-logs${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
   },
 };
 

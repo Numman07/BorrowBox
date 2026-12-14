@@ -76,9 +76,10 @@ export class SessionService {
   }
 
   /** Validate a raw session token. Returns null for an unknown,
-   * revoked or expired token, and for a user who is no longer
-   * ACTIVE (suspended, limited-out or deletion-pending accounts
-   * lose their sessions immediately). */
+   * revoked or expired token, and for a user who is SUSPENDED
+   * or DELETION_PENDING (those accounts lose their sessions
+   * immediately). LIMITED users keep their sessions: they can
+   * log in and read, but write paths check ACTIVE separately. */
   async validate(rawToken: string): Promise<{ session: Session; user: SessionUser } | null> {
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: this.tokens.hash(rawToken) },
@@ -87,7 +88,12 @@ export class SessionService {
     if (session === null) return null;
     if (session.revokedAt !== null) return null;
     if (session.expiresAt.getTime() <= Date.now()) return null;
-    if (session.user.status !== 'ACTIVE') return null;
+    // Phase 8 (blueprint §6): SUSPENDED and DELETION_PENDING
+    // accounts lose their sessions immediately. LIMITED accounts
+    // keep theirs — they can log in and read, but every write
+    // path checks ACTIVE separately (requireActiveUser).
+    if (session.user.status === 'SUSPENDED' || session.user.status === 'DELETION_PENDING')
+      return null;
     return { session, user: session.user };
   }
 

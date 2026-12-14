@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError, bookingsApi, listingImageSrc, type Booking } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
+import ReviewForm from '../components/ReviewForm';
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: 'Pending',
@@ -708,6 +709,11 @@ export default function BookingDetailPage(): React.ReactElement {
           )}
         </aside>
       </div>
+      {isParticipant && booking.status === 'COMPLETED' ? (
+        <div className="mt-8 max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <ReviewForm bookingId={booking.id} />
+        </div>
+      ) : null}
     </div>
   );
 }

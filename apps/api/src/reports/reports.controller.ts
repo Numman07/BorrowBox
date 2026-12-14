@@ -1,0 +1,68 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { CsrfGuard } from '../auth/csrf.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
+import type { SessionUser } from '../auth/session.service';
+import { CreateReportDto } from './dto/create-report.dto';
+import { ReportsService } from './reports.service';
+
+/**
+ * Reports (blueprint §5.8, §11.4). Any active user can report a
+ * user, listing, message, booking or review they can see.
+ * Evidence photos are private: the reporter and staff only.
+ */
+@Controller('reports')
+@UseGuards(SessionAuthGuard, CsrfGuard)
+export class ReportsController {
+  constructor(private readonly reportsService: ReportsService) {}
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async createReport(@CurrentUser() user: SessionUser, @Body() dto: CreateReportDto) {
+    return this.reportsService.createReport(user.id, user.role, dto);
+  }
+
+  @Post(':id/evidence')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FileInterceptor('image'))
+  async uploadEvidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+  ) {
+    return this.reportsService.uploadEvidence(user.id, id, file);
+  }
+
+  @Get(':id/evidence/:attachmentId')
+  async getEvidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const file = await this.reportsService.getEvidenceFile(user.id, user.role, id, attachmentId);
+    if (file === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Evidence not found.' });
+    }
+    const buffer = await this.reportsService.readEvidenceFile(file.path);
+    // Private evidence is reporter/staff-only: never let a
+    // shared cache store it.
+    res.type(file.mime).set('Cache-Control', 'private, no-store').send(buffer);
+  }
+}
