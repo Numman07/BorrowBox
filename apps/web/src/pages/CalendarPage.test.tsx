@@ -47,6 +47,7 @@ function makeBooking(overrides: Partial<Booking> = {}): Booking {
     approvedAt: isoAt(-1),
     cancelledAt: null,
     completedAt: null,
+    returnedAt: null,
     createdAt: isoAt(-2),
     updatedAt: isoAt(-1),
     ...overrides,
@@ -121,6 +122,49 @@ describe('CalendarPage', () => {
         new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date()),
       ),
     ).toBeNull();
+  });
+
+  it('hides post-return disputes but shows live disputes', async () => {
+    mockList.mockImplementation((params: unknown) => {
+      const role = (params as { role: string }).role;
+      if (role !== 'borrowed') return Promise.resolve(paged([]));
+      return Promise.resolve(
+        paged([
+          makeBooking({
+            id: 'booking-returned-dispute',
+            listing: {
+              id: 'listing-4',
+              slug: 'returned-drill',
+              title: 'Returned Drill Case',
+              includedAccessories: null,
+              images: [],
+            },
+            status: 'DISPUTED',
+            returnedAt: isoAt(-1),
+            completedAt: isoAt(-1),
+          }),
+          makeBooking({
+            id: 'booking-live-dispute',
+            listing: {
+              id: 'listing-5',
+              slug: 'held-camera',
+              title: 'Held Camera Case',
+              includedAccessories: null,
+              images: [],
+            },
+            status: 'DISPUTED',
+            returnedAt: null,
+          }),
+        ]),
+      );
+    });
+    render(
+      <MemoryRouter>
+        <CalendarPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(screen.getAllByText('Held Camera Case').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Returned Drill Case')).toBeNull();
   });
 
   it('shows an error state when bookings cannot load', async () => {

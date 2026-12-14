@@ -48,6 +48,16 @@ Phase 5 added no migration: the booking engine uses the
 Phase 2 `bookings`/`booking_events` tables and the Phase 4
 full-text index as they are.
 
+Later phases added migrations up to 15 in total. The latest,
+`20261214230000_add_booking_returned_at` (independent-review
+regression fix), adds `bookings.returned_at`, backfills it
+from the owner-confirmed return record or the original
+`completed_at` for legacy completed/disputed rows, and scopes
+the overlap exclusion constraint to bookings with
+`returned_at IS NULL` so a post-return dispute never blocks
+dates while a live dispute still does. All earlier migrations
+are unchanged.
+
 ## Hand-edited SQL in the migration
 
 Prisma cannot express CHECK constraints or exclusion constraints,

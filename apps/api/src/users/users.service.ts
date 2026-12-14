@@ -23,6 +23,7 @@ import {
   type PublicUserResponse,
 } from './user-serializers';
 import { toListingSummary, type ListingSummaryResponse } from '../listings/listing-serializers';
+import { lockUserPair } from '../common/user-pair-lock';
 
 import {
   declaredMatchesDetected,
@@ -245,23 +246,31 @@ export class UsersService {
         message: 'You cannot block yourself.',
       });
     }
-    const target = await this.prisma.user.findUnique({
-      where: { id: targetId },
-      select: { role: true, status: true },
-    });
-    if (target === null || target.status === 'DELETION_PENDING') {
-      throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
-    }
-    if (target.role !== 'USER') {
-      throw new ForbiddenException({
-        code: 'FORBIDDEN',
-        message: 'Staff accounts cannot be blocked. Please report the account instead.',
+    // Serialize with booking requests and messages for this
+    // pair (see user-pair-lock.ts): whichever operation takes
+    // the pair lock first wins, and the other re-reads the
+    // block state afterwards. The target is revalidated inside
+    // the lock so a role/status change cannot slip past.
+    await this.prisma.$transaction(async (tx) => {
+      await lockUserPair(tx, userId, targetId);
+      const target = await tx.user.findUnique({
+        where: { id: targetId },
+        select: { role: true, status: true },
       });
-    }
-    await this.prisma.userBlock.upsert({
-      where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
-      update: {},
-      create: { blockerId: userId, blockedId: targetId },
+      if (target === null || target.status === 'DELETION_PENDING') {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
+      }
+      if (target.role !== 'USER') {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'Staff accounts cannot be blocked. Please report the account instead.',
+        });
+      }
+      await tx.userBlock.upsert({
+        where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
+        update: {},
+        create: { blockerId: userId, blockedId: targetId },
+      });
     });
     return { userId: targetId, blocked: true };
   }
@@ -270,8 +279,11 @@ export class UsersService {
     userId: string,
     targetId: string,
   ): Promise<{ userId: string; blocked: boolean }> {
-    await this.prisma.userBlock.deleteMany({
-      where: { blockerId: userId, blockedId: targetId },
+    await this.prisma.$transaction(async (tx) => {
+      await lockUserPair(tx, userId, targetId);
+      await tx.userBlock.deleteMany({
+        where: { blockerId: userId, blockedId: targetId },
+      });
     });
     return { userId: targetId, blocked: false };
   }

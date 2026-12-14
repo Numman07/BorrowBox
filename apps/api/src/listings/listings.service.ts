@@ -156,7 +156,7 @@ export class ListingsService {
       AND (${
         from === undefined || to === undefined
           ? Prisma.sql`TRUE`
-          : Prisma.sql`NOT EXISTS (SELECT 1 FROM "bookings" bk WHERE bk."listing_id" = l."id" AND bk."status"::text IN (${Prisma.join(CONFIRMED_BOOKING_STATUSES)}) AND bk."start_at" < ${to} AND bk."end_at" > ${from})`
+          : Prisma.sql`NOT EXISTS (SELECT 1 FROM "bookings" bk WHERE bk."listing_id" = l."id" AND bk."status"::text IN (${Prisma.join(CONFIRMED_BOOKING_STATUSES)}) AND bk."returned_at" IS NULL AND bk."start_at" < ${to} AND bk."end_at" > ${from})`
       })
     `;
     const orderBy =
@@ -809,6 +809,7 @@ export class ListingsService {
         where: {
           listingId,
           status: { in: CONFIRMED_BOOKING_STATUSES },
+          returnedAt: null,
           startAt: { lt: blocks[blocks.length - 1].endAt },
           endAt: { gt: blocks[0].startAt },
         },
@@ -840,6 +841,7 @@ export class ListingsService {
           where: {
             listingId,
             status: { in: CONFIRMED_BOOKING_STATUSES },
+            returnedAt: null,
             startAt: { lt: blocks[blocks.length - 1].endAt },
             endAt: { gt: blocks[0].startAt },
           },
@@ -907,6 +909,8 @@ export class ListingsService {
         where: {
           listingId: visible.listing.id,
           status: { in: CONFIRMED_BOOKING_STATUSES },
+          // Post-return disputes do not occupy dates.
+          returnedAt: null,
         },
         orderBy: { startAt: 'asc' },
         select: { startAt: true, endAt: true },
@@ -947,7 +951,10 @@ export class ListingsService {
   ): Promise<boolean> {
     return client.booking
       .count({
-        where: { listingId, status: { in: TERMS_LOCKED_BOOKING_STATUSES } },
+        // A post-return dispute no longer locks the terms: the
+        // booking is finished and any later approved booking
+        // locks them on its own.
+        where: { listingId, status: { in: TERMS_LOCKED_BOOKING_STATUSES }, returnedAt: null },
       })
       .then((count) => count > 0);
   }

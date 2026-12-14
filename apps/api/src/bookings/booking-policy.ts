@@ -32,11 +32,16 @@ export const BOOKING_TRANSITIONS: Readonly<Record<BookingStatus, readonly Bookin
   REJECTED: [],
   CANCELLED: [],
   EXPIRED: [],
-  COMPLETED: [],
+  COMPLETED: ['dispute'],
 };
 
-/** Statuses that block a listing's dates (blueprint §5.4, Phase 2
- * exclusion constraint). PENDING does not block; DISPUTED does. */
+/** Statuses that can block a listing's dates (blueprint §5.4,
+ * Phase 2 exclusion constraint). PENDING does not block. A
+ * DISPUTED booking blocks only while the item is still held
+ * (returnedAt is null); a post-return dispute is a case about a
+ * returned item and never reacquires its old reservation. Every
+ * date-blocking query must therefore also require
+ * returnedAt: null, exactly like the exclusion constraint. */
 export const CONFIRMED_BOOKING_STATUSES: BookingStatus[] = [
   'APPROVED',
   'READY_FOR_PICKUP',
@@ -58,6 +63,9 @@ export function allowedActor(
   if (action === 'request-return') return 'borrower';
   if (action === 'confirm-return') return 'owner';
   if (action === 'dispute') return 'either';
+  // COMPLETED is terminal for the lifecycle, but a participant
+  // may still open a post-return dispute inside the window
+  // below; isDisputableBooking enforces that window.
   // cancel: PENDING by the borrower only (the owner rejects
   // instead); APPROVED and READY_FOR_PICKUP by either
   // participant. (READY_FOR_PICKUP cancel arrived with
@@ -69,4 +77,61 @@ export function allowedActor(
 
 export function canTransition(status: BookingStatus, action: BookingAction): boolean {
   return BOOKING_TRANSITIONS[status].includes(action);
+}
+
+/** States from which a dispute may be opened while the booking
+ * is live. COMPLETED is handled separately below. */
+export const LIVE_DISPUTABLE_STATUSES: BookingStatus[] = [
+  'APPROVED',
+  'READY_FOR_PICKUP',
+  'ACTIVE',
+  'RETURN_REQUESTED',
+];
+
+/** Post-return dispute window: 7 days after the original return. */
+export const DISPUTE_AFTER_RETURN_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface DisputableBooking {
+  status: string;
+  returnedAt: Date | null;
+  completedAt: Date | null;
+}
+
+/**
+ * The immutable start of the post-return dispute window: the
+ * earliest recorded return/completion time. returnedAt is the
+ * durable marker; completedAt is the legacy fallback for rows
+ * completed before returnedAt existed. Taking the earliest of
+ * the two means a later staff resolution can never restart the
+ * window, even on legacy rows whose completedAt was rewritten.
+ */
+export function disputeWindowStart(booking: {
+  returnedAt: Date | null;
+  completedAt: Date | null;
+}): Date | null {
+  const times = [booking.returnedAt, booking.completedAt]
+    .filter((value): value is Date => value !== null)
+    .map((value) => value.getTime());
+  return times.length === 0 ? null : new Date(Math.min(...times));
+}
+
+export function disputeDeadline(booking: {
+  returnedAt: Date | null;
+  completedAt: Date | null;
+}): Date | null {
+  const start = disputeWindowStart(booking);
+  return start === null ? null : new Date(start.getTime() + DISPUTE_AFTER_RETURN_MS);
+}
+
+/**
+ * Either participant may dispute a live booking, or a completed
+ * booking up to and including exactly 7 days after the original
+ * return (blueprint §4.3: damage is often found on inspection
+ * after the return is confirmed).
+ */
+export function isDisputableBooking(booking: DisputableBooking, now: number = Date.now()): boolean {
+  if (LIVE_DISPUTABLE_STATUSES.includes(booking.status as BookingStatus)) return true;
+  if (booking.status !== 'COMPLETED') return false;
+  const deadline = disputeDeadline(booking);
+  return deadline !== null && now <= deadline.getTime();
 }

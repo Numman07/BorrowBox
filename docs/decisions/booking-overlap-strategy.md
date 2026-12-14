@@ -65,30 +65,42 @@ CREATEDB privilege is required.
 The `WHERE` clause lists the statuses that mean "this item is
 spoken for":
 
-| Status           | Blocks? | Why                                                                                                                                                                                     |
-| ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PENDING          | No      | Several people may request the same dates; the owner picks one.                                                                                                                         |
-| APPROVED         | Yes     | The owner committed the item.                                                                                                                                                           |
-| READY_FOR_PICKUP | Yes     | Handover is imminent; the dates must stay held.                                                                                                                                         |
-| ACTIVE           | Yes     | The item is out with the borrower.                                                                                                                                                      |
-| RETURN_REQUESTED | Yes     | Still out — the return is requested, not completed. Returning to PENDING-like availability here would create a gap where the item is double-booked while still in the borrower's hands. |
-| COMPLETED        | No      | The item is back; the dates are free again.                                                                                                                                             |
-| REJECTED         | No      | The request was refused; it never held the item.                                                                                                                                        |
-| CANCELLED        | No      | The hold is released; dates are free again.                                                                                                                                             |
-| EXPIRED          | No      | The request lapsed without approval.                                                                                                                                                    |
-| DISPUTED         | **Yes** | See below.                                                                                                                                                                              |
+| Status           | Blocks?             | Why                                                                                                                                                                                     |
+| ---------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PENDING          | No                  | Several people may request the same dates; the owner picks one.                                                                                                                         |
+| APPROVED         | Yes                 | The owner committed the item.                                                                                                                                                           |
+| READY_FOR_PICKUP | Yes                 | Handover is imminent; the dates must stay held.                                                                                                                                         |
+| ACTIVE           | Yes                 | The item is out with the borrower.                                                                                                                                                      |
+| RETURN_REQUESTED | Yes                 | Still out — the return is requested, not completed. Returning to PENDING-like availability here would create a gap where the item is double-booked while still in the borrower's hands. |
+| COMPLETED        | No                  | The item is back; the dates are free again.                                                                                                                                             |
+| REJECTED         | No                  | The request was refused; it never held the item.                                                                                                                                        |
+| CANCELLED        | No                  | The hold is released; dates are free again.                                                                                                                                             |
+| EXPIRED          | No                  | The request lapsed without approval.                                                                                                                                                    |
+| DISPUTED         | **Yes, while held** | See below.                                                                                                                                                                              |
 
-### DISPUTED blocks dates — deliberately
+### DISPUTED blocks dates only while the item is held
 
-A disputed booking is an unresolved conflict about an item that is
-(or was) out on loan. Until the dispute resolves to COMPLETED or
-CANCELLED, the item's whereabouts and condition are contested, so
-the dates stay held. Releasing them would let a second borrower
-book an item whose return is uncertain. This is a product decision,
-not an accident: if a dispute is resolved in the borrower's favour
-the booking moves to COMPLETED and the dates free up; if it is
-cancelled, the same. The behaviour is covered by a test
-("treats DISPUTED bookings as still holding the dates").
+A dispute opened before the return (`returned_at IS NULL`) is an
+unresolved conflict about an item that is out on loan. Until it
+resolves to COMPLETED or CANCELLED, the item's whereabouts and
+condition are contested, so the dates stay held. Releasing them
+would let a second borrower book an item whose return is
+uncertain.
+
+A dispute opened after the return is different: the item is
+physically back (`returned_at` is set), so the case must not
+reacquire its old reservation. Since migration
+`20261214230000_add_booking_returned_at`, the exclusion
+constraint predicate is the confirmed statuses **and**
+`returned_at IS NULL`, and every application date-blocking
+query (overlap checks, availability, search, calendar, terms
+lock) applies the same condition. This was an independent-
+review regression: an early return was rebooked, the original
+owner then disputed damage within 7 days, and the old
+constraint made the dispute fail with a 500. Both orders and
+the concurrent case are covered by tests, as is the database
+rule that a live dispute still blocks and a post-return dispute
+does not.
 
 ## What the constraint does not do
 

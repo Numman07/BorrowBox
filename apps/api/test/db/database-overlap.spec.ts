@@ -189,6 +189,23 @@ describe('Booking overlap protection', () => {
     expect(isOverlapRejection(caught)).toBe(true);
   });
 
+  it('does not let a post-return dispute block new dates', async () => {
+    const { ownerId, borrowerId, listingId } = await setupListing(prisma);
+    // Returned early, then disputed: the case must not reacquire
+    // the old reservation (returnedAt is the durable marker).
+    const returned = await createBooking(prisma, listingId, ownerId, borrowerId, START, END);
+    await prisma.booking.update({
+      where: { id: returned.id },
+      data: { status: 'DISPUTED', returnedAt: MID, completedAt: MID },
+    });
+    const fresh = await createBooking(prisma, listingId, ownerId, borrowerId, START, END);
+    await approve(prisma, fresh.id);
+    expect((await prisma.booking.findUnique({ where: { id: fresh.id } }))?.status).toBe('APPROVED');
+    expect((await prisma.booking.findUnique({ where: { id: returned.id } }))?.status).toBe(
+      'DISPUTED',
+    );
+  });
+
   it('does not let a completed booking block new dates', async () => {
     const { ownerId, borrowerId, listingId } = await setupListing(prisma);
     await createBooking(prisma, listingId, ownerId, borrowerId, START, END, 'COMPLETED');

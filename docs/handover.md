@@ -1,9 +1,11 @@
 # BorrowBox final handoff report (blueprint §27)
 
 Local verification only: Phases 0–10, two independent-review
-correction rounds and the overnight final review are complete
+correction rounds, the overnight final review and the
+14 Dec 2026 regression-fix round (post-return dispute dates,
+immutable dispute deadline, block/request race) are complete
 on this machine. Nothing is deployed, published or pushed;
-final independent review is pending.
+independent re-review of the corrected package is pending.
 
 ## Implemented features
 
@@ -117,17 +119,25 @@ npm run lint && npm run format:check && npm run typecheck
 
 ## Test evidence
 
-Verified locally 14 Dec 2026, three complete regression
-rounds on fresh isolated databases, each round: Prisma
-generate/validate, lint, format check, typecheck, both
-builds, fresh migration deploy + status, seed twice, API
-suite, database suite, web suite, Playwright both projects,
-health and Swagger smoke, application database unchanged by
-the test runs. Results every round: **API 424/424 (38
-suites), database 39/39, web 92/92, Playwright 39 passed /
-21 skipped** (skips are project-specific scenarios that run
-on their intended desktop/mobile project). Hosted CI has
-not run; deployment has not happened.
+Verified locally 14 Dec 2026: three complete regression
+rounds on fresh isolated databases before the final review
+(API 424/424, database 39/39, web 92/92, Playwright 39
+passed / 21 skipped), then the regression-fix round after
+independent review held approval over three new failing
+tests. That round reproduced all three failures on the
+reviewed candidate first, then verified the fixes with a
+full fresh-database round (Prisma generate/validate, lint,
+format check, typecheck, both builds, fresh migration
+deploy + status, seed twice, API/database/web suites,
+Playwright both projects, health and Swagger smoke),
+raw npm entry points on distinct empty application/test
+databases, and populated Phase 2 and reviewed Phase 10
+upgrades with `returned_at` backfill checks. Results:
+**API 437/437 (39 suites), database 40/40, web 93/93,
+Playwright 39 passed / 21 skipped** (skips are
+project-specific scenarios that run on their intended
+desktop/mobile project). Hosted CI has not run; deployment
+has not happened.
 
 ## Security
 

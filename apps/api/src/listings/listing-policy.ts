@@ -36,7 +36,9 @@ export const TERMS_LOCKED_BOOKING_STATUSES: BookingStatus[] = [
 ];
 
 /** Booked date ranges block availability (same set as the
- * database exclusion constraint's blocking states). */
+ * database exclusion constraint's blocking states). Queries
+ * using this set must also require returnedAt: null, so a
+ * post-return dispute never blocks dates or locks terms. */
 export const CONFIRMED_BOOKING_STATUSES: BookingStatus[] = TERMS_LOCKED_BOOKING_STATUSES;
 
 /** Listing fields that are booking terms and lock on approval. */

@@ -68,9 +68,11 @@ stop-word tuning — Bangla terms match as exact tokens only.
 The date filter excludes listings whose availability blocks or
 confirmed bookings overlap the requested half-open `[from, to)`
 range; adjacent ranges are allowed. Availability blocks are
-advisory until Phase 5; confirmed bookings are the Phase 2
-exclusion constraint's states (approved or later, including
-DISPUTED). The response is `{ items, page, limit, total,
+advisory until Phase 5; confirmed bookings are the exclusion
+constraint's states (approved or later, including a DISPUTED
+booking that still holds the item — a post-return dispute
+with `returnedAt` set never hides a listing). The response is
+`{ items, page, limit, total,
 totalPages }`.
 
 Sorting: an explicit `sort` wins; otherwise `q` sorts by relevance

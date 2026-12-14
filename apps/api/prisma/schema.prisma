@@ -475,6 +475,14 @@ model Booking {
   approvedAt     DateTime?     @map("approved_at") @db.Timestamptz(3)
   cancelledAt    DateTime?     @map("cancelled_at") @db.Timestamptz(3)
   completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
+  /// Durable physical-return marker, set once when the owner
+  /// confirms the return (or backfilled from the return record /
+  /// original completion). A DISPUTED booking with returnedAt set
+  /// is a post-return case: it no longer holds the item or blocks
+  /// the listing's dates, and the 7-day dispute window is measured
+  /// from this immutable time. Live disputes have returnedAt null
+  /// and still block dates.
+  returnedAt     DateTime?     @map("returned_at") @db.Timestamptz(3)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 

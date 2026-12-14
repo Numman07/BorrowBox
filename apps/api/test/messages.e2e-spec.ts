@@ -470,4 +470,30 @@ describe('booking messages e2e', () => {
     const after = await sendOk(borrower, booking.id, 'Unblocked again.');
     expect(after.body).toBe('Unblocked again.');
   });
+
+  test('a message racing a block either lands first or is refused, never both', async () => {
+    const booking = await createBooking();
+    const [sendRes, blockRes] = await Promise.all([
+      borrower.post(`/api/v1/bookings/${booking.id}/messages`, { body: 'Racing the block.' }),
+      owner.post(`/api/v1/users/${borrowerId}/block`, {}),
+    ]);
+    try {
+      expect(blockRes.status).toBe(200);
+      const stored = await ctx.prisma.message.count({
+        where: { conversation: { bookingId: booking.id }, body: 'Racing the block.' },
+      });
+      if (sendRes.status === 201) {
+        // The send won the pair lock and committed first.
+        expect(stored).toBe(1);
+      } else {
+        // The block committed first; the final recheck refused
+        // the send and left no message behind.
+        expect(sendRes.status).toBe(403);
+        expect(sendRes.body.code).toBe('BLOCKED');
+        expect(stored).toBe(0);
+      }
+    } finally {
+      await owner.delete(`/api/v1/users/${borrowerId}/block`, {});
+    }
+  });
 });

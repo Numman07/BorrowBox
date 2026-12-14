@@ -737,6 +737,7 @@ export async function seed(): Promise<void> {
         approvedAt: booking.approvedAt ?? null,
         cancelledAt: booking.cancelledAt ?? null,
         completedAt: booking.completedAt ?? null,
+        returnedAt: booking.completedAt ?? null,
       },
       create: {
         id: booking.id,
@@ -751,6 +752,7 @@ export async function seed(): Promise<void> {
         approvedAt: booking.approvedAt ?? null,
         cancelledAt: booking.cancelledAt ?? null,
         completedAt: booking.completedAt ?? null,
+        returnedAt: booking.completedAt ?? null,
       },
     });
   }

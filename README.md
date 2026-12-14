@@ -18,8 +18,8 @@ and return.
 > verified, and so are owner-managed listings: real PostgreSQL
 > full-text search, categories, publish/pause/archive/delete,
 > booking-terms lock, availability blocks and local image upload
-> with re-encoding and EXIF stripping — **424 API unit/e2e +
-> 39 database integration tests, 92 frontend tests and
+> with re-encoding and EXIF stripping — **437 API unit/e2e +
+> 40 database integration tests, 93 frontend tests and
 > Playwright browser journeys (39 passed, 21 skipped by
 > design: each skipped scenario runs on its intended
 > desktop/mobile project)**. Bookings with
@@ -599,9 +599,9 @@ reviews, reviewCount, averageRating }`).
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 38 suites, 424 tests, all pass
-npm run test:db     # database integration — 6 suites, 39 tests, all pass
-npm run test:web    # Vitest + Testing Library — 92 tests, all pass
+npm test            # Jest + Supertest — 39 suites, 437 tests, all pass
+npm run test:db     # database integration — 6 suites, 40 tests, all pass
+npm run test:web    # Vitest + Testing Library — 93 tests, all pass
 npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 39 passed, 21 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
@@ -683,7 +683,7 @@ share one database and truncate between tests.
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 24 tables (18 entities + 4 auth tables + saved items + user blocks); `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                             |
 | `test/db/database-integrity.spec.ts` (10 tests)   | Duplicate email rejected case-insensitively; duplicate slugs/names; rating 0/6 rejected, 1/5 accepted; one review per reviewer per booking; self-review rejected; end ≤ start rejected (booking + availability block); owner = borrower rejected; booking owner ≠ listing owner rejected (trigger, including a disguised self-booking); negative fee rejected; FK violation; one profile/handover/return/conversation per booking/user |
-| `test/db/database-overlap.spec.ts` (8 tests)      | Multiple PENDING coexist; second overlapping approval rejected by the exclusion constraint; adjacent ranges both approve; same dates on different listings OK; rejected/cancelled don't block; cancelling an approval frees dates; READY_FOR_PICKUP, RETURN_REQUESTED and DISPUTED block; COMPLETED doesn't block                                                                                                                      |
+| `test/db/database-overlap.spec.ts` (9 tests)      | Multiple PENDING coexist; second overlapping approval rejected by the exclusion constraint; adjacent ranges both approve; same dates on different listings OK; rejected/cancelled don't block; cancelling an approval frees dates; READY_FOR_PICKUP, RETURN_REQUESTED and live DISPUTED block; COMPLETED and post-return DISPUTED don't block                                                                                          |
 | `test/db/database-concurrency.spec.ts` (1 test)   | Two independent transactions approving overlapping bookings concurrently — exactly one succeeds, the other fails with the exclusion constraint (or, rarely, a PostgreSQL deadlock abort, which preserves the same 1 APPROVED + 1 PENDING invariant and is accepted by the test — see `docs/database/schema.md` / the test comment), DB left with 1 APPROVED + 1 PENDING                                                                |
 | `test/db/database-seed.spec.ts` (7 tests)         | Old 40-event history repaired to 38, unrelated history retained, edited event protected. Repeating a fresh seed keeps counts stable. seed refuses `NODE_ENV=production` and a missing `NODE_ENV`; seed refuses a non-local database URL; seeded data passes the three integrity checks (no mismatched owners, no out-of-order dates, no repeated transition) and every booking's last event matches its current status                 |
 | `test/db/database-history.spec.ts` (5 tests)      | Soft-deleted listing keeps its bookings; hard-delete of a listing/user with bookings rejected (Restrict); audit log survives actor deletion (actorId null); booking delete cascades only its events                                                                                                                                                                                                                                    |

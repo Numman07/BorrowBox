@@ -994,6 +994,7 @@ export class AdminService {
           message: 'The booking for this dispute is not disputed.',
         });
       }
+      const resolvedAt = new Date();
       const next = await tx.dispute.update({
         where: { id },
         data: {
@@ -1003,16 +1004,26 @@ export class AdminService {
           // participants see only the generic summary below.
           resolutionNote: dto.resolutionNote,
           resolvedById: adminId,
-          resolvedAt: new Date(),
+          resolvedAt,
         },
       });
+      // The original return/completion time is immutable: a
+      // post-return case resolved to COMPLETED keeps the stored
+      // completedAt/returnedAt, so the 7-day dispute window is
+      // never restarted by a staff decision. Completion times
+      // are only initialized when this decision really completes
+      // a booking that had not finished (a live dispute). The
+      // moderation instant lives on the dispute row (resolvedAt).
       await tx.booking.update({
         where: { id: dispute.bookingId },
         data: {
           status: targetStatus,
           ...(targetStatus === 'COMPLETED'
-            ? { completedAt: new Date() }
-            : { cancelledAt: new Date() }),
+            ? {
+                completedAt: inside.completedAt ?? resolvedAt,
+                returnedAt: inside.returnedAt ?? inside.completedAt ?? resolvedAt,
+              }
+            : { cancelledAt: inside.cancelledAt ?? resolvedAt }),
         },
       });
       // Participant-facing summary: the generic resolution label,

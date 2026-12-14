@@ -36,6 +36,7 @@ function makeBooking(id: string, status: string): Booking {
     approvedAt: null,
     cancelledAt: null,
     completedAt: null,
+    returnedAt: null,
     createdAt: '2026-12-13T00:00:00.000Z',
     updatedAt: '2026-12-13T00:00:00.000Z',
   };

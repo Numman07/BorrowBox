@@ -247,14 +247,23 @@ export default function BookingDetailPage(): React.ReactElement {
   const canConfirmPickup = isBorrower && booking.status === 'READY_FOR_PICKUP';
   const canRequestReturn = isBorrower && booking.status === 'ACTIVE';
   const canConfirmReturn = isOwner && booking.status === 'RETURN_REQUESTED';
-  // Completed bookings stay disputable for 7 days after return
-  // (blueprint §4.3); the API enforces the same window.
+  // Completed bookings stay disputable for exactly 7 days after
+  // the original return (blueprint §4.3); the API enforces the
+  // same window from the earliest of returnedAt/completedAt, so
+  // a staff resolution can never restart it.
+  const disputeWindowStart = [booking.returnedAt, booking.completedAt]
+    .filter((value): value is string => value !== null)
+    .map((value) => new Date(value).getTime())
+    .reduce<number | null>(
+      (earliest, time) => (earliest === null ? time : Math.min(earliest, time)),
+      null,
+    );
   const canDispute =
     isParticipant &&
     (['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED'].includes(booking.status) ||
       (booking.status === 'COMPLETED' &&
-        booking.completedAt !== null &&
-        renderedAt - new Date(booking.completedAt).getTime() <= 7 * 24 * 60 * 60 * 1000));
+        disputeWindowStart !== null &&
+        renderedAt - disputeWindowStart <= 7 * 24 * 60 * 60 * 1000));
   const canUploadEvidence =
     isParticipant &&
     ['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED', 'DISPUTED'].includes(

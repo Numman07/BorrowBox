@@ -42,19 +42,27 @@ status, `allowedActor` names who may perform each action, `canTransition` answer
 never sends a target status — every transition is an explicit
 service method (blueprint §14).
 
-| Current                                 | Permitted next                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------- |
-| PENDING                                 | APPROVED (owner), REJECTED (owner), CANCELLED (borrower), EXPIRED (system)  |
-| APPROVED                                | READY_FOR_PICKUP (owner), CANCELLED (either), DISPUTED (either)             |
-| READY_FOR_PICKUP                        | ACTIVE via confirm-pickup (borrower), CANCELLED (either), DISPUTED (either) |
-| ACTIVE                                  | RETURN_REQUESTED (borrower), DISPUTED (either)                              |
-| RETURN_REQUESTED                        | COMPLETED via confirm-return (owner), DISPUTED (either)                     |
-| DISPUTED                                | nothing in normal use; resolution in Phase 8                                |
-| REJECTED, CANCELLED, EXPIRED, COMPLETED | terminal                                                                    |
+| Current                      | Permitted next                                                              |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| PENDING                      | APPROVED (owner), REJECTED (owner), CANCELLED (borrower), EXPIRED (system)  |
+| APPROVED                     | READY_FOR_PICKUP (owner), CANCELLED (either), DISPUTED (either)             |
+| READY_FOR_PICKUP             | ACTIVE via confirm-pickup (borrower), CANCELLED (either), DISPUTED (either) |
+| ACTIVE                       | RETURN_REQUESTED (borrower), DISPUTED (either)                              |
+| RETURN_REQUESTED             | COMPLETED via confirm-return (owner), DISPUTED (either)                     |
+| DISPUTED                     | COMPLETED or CANCELLED via staff resolution                                 |
+| COMPLETED                    | DISPUTED (either participant, within 7 days of the original return)         |
+| REJECTED, CANCELLED, EXPIRED | terminal                                                                    |
 
-`DISPUTED` blocks the listing's dates (Phase 2 exclusion
-constraint) and can only be resolved through authorized
-resolution in Phase 8.
+A dispute opened while the item is still held
+(`returnedAt` is null) blocks the listing's dates through the
+exclusion constraint. A dispute opened after the return is a
+post-return case: `returnedAt` is set, the case stays visible
+to participants and staff with evidence access, but it never
+reacquires the old reservation, blocks dates, or locks listing
+terms. The 7-day window runs from the earliest of
+`returnedAt`/`completedAt` (the original return; legacy rows
+without `returnedAt` fall back to `completedAt`), is inclusive
+at exactly 7 days, and staff resolution never restarts it.
 
 ## Request rules
 
@@ -72,12 +80,27 @@ Checked in `BookingsService.requestBooking`, in this order:
    invalid ranges return 400 `VALIDATION_ERROR` with field
    details. Half-open `[startAt, endAt)` in UTC; the frontend
    sends noon UTC for the picked dates.
-5. Overlap with a confirmed booking (APPROVED, READY_FOR_PICKUP,
-   ACTIVE, RETURN_REQUESTED, DISPUTED) returns 409
+5. Overlap with a confirmed booking that still holds the item
+   (APPROVED, READY_FOR_PICKUP, ACTIVE, RETURN_REQUESTED, or
+   DISPUTED with `returnedAt` null) returns 409
    `BOOKING_CONFLICT`. Overlapping PENDING requests are allowed
    by design; adjacent intervals are allowed by the half-open
    rule. Overlap with an availability block returns 409
    `AVAILABILITY_CONFLICT`.
+
+Member blocks are rechecked at the final eligibility decision:
+the request transaction takes the listing row lock first, then
+a deterministic per-pair advisory lock
+(`apps/api/src/common/user-pair-lock.ts`) that block/unblock
+and message sending also take, and re-reads both block
+directions before creating anything. A block that commits
+while a request queues on the listing therefore still refuses
+the request (owner-blocked: hidden-listing 404;
+borrower-blocked: 409 `BLOCKED`) with no booking, event or
+notification; an unblock that commits first lets it through;
+a request that committed first stands. The identical-retry
+dedupe runs before the block recheck, so a legitimate retry
+returns the existing booking instead of creating a second one.
 
 A successful request creates the booking and exactly one
 REQUESTED event (actor = borrower, note = the optional request

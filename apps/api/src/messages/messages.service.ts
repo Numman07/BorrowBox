@@ -9,6 +9,7 @@ import {
 import type { Prisma, UserRole } from '@prisma/client';
 import { RateLimitStore } from '../auth/rate-limit.store';
 import { PrismaService } from '../database/prisma.service';
+import { lockUserPair } from '../common/user-pair-lock';
 
 export interface MessageResponse {
   id: string;
@@ -228,6 +229,28 @@ export class MessagesService {
       );
     }
     const created = await this.prisma.$transaction(async (tx) => {
+      // Same pair serialization as booking requests: a block
+      // committed while this send was being prepared must stop
+      // the message, and a send that wins the lock stands.
+      await lockUserPair(tx, userId, otherId);
+      const currentBlock = await tx.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: otherId, blockedId: userId },
+            { blockerId: userId, blockedId: otherId },
+          ],
+        },
+        select: { blockerId: true },
+      });
+      if (currentBlock !== null) {
+        throw new ForbiddenException({
+          code: 'BLOCKED',
+          message:
+            currentBlock.blockerId === userId
+              ? 'You have blocked this member. Unblock them to send a message.'
+              : 'You cannot message this member.',
+        });
+      }
       const conversation = await tx.conversation.upsert({
         where: { bookingId },
         update: {},

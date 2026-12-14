@@ -1,4 +1,10 @@
-import { allowedActor, BOOKING_TRANSITIONS, canTransition } from './booking-policy';
+import {
+  allowedActor,
+  BOOKING_TRANSITIONS,
+  canTransition,
+  disputeDeadline,
+  isDisputableBooking,
+} from './booking-policy';
 
 describe('booking policy', () => {
   it('allows the Phase 5 transitions from PENDING', () => {
@@ -16,11 +22,17 @@ describe('booking policy', () => {
   });
 
   it('keeps terminal states terminal', () => {
-    for (const status of ['REJECTED', 'CANCELLED', 'EXPIRED', 'COMPLETED'] as const) {
+    for (const status of ['REJECTED', 'CANCELLED', 'EXPIRED'] as const) {
       expect(BOOKING_TRANSITIONS[status]).toEqual([]);
       expect(canTransition(status, 'cancel')).toBe(false);
       expect(canTransition(status, 'approve')).toBe(false);
     }
+    // COMPLETED is terminal for the lifecycle; only the
+    // post-return dispute case may still be opened (window
+    // enforced by isDisputableBooking).
+    expect(BOOKING_TRANSITIONS.COMPLETED).toEqual(['dispute']);
+    expect(canTransition('COMPLETED', 'cancel')).toBe(false);
+    expect(canTransition('COMPLETED', 'approve')).toBe(false);
   });
 
   it('lets DISPUTED bookings move only through authorized resolution', () => {
@@ -68,6 +80,39 @@ describe('booking policy', () => {
     }
     expect(allowedActor('dispute', 'PENDING')).toBeNull();
     expect(allowedActor('dispute', 'DISPUTED')).toBeNull();
-    expect(allowedActor('dispute', 'COMPLETED')).toBeNull();
+    expect(allowedActor('dispute', 'COMPLETED')).toBe('either');
+  });
+  it('measures the post-return dispute window from the original return', () => {
+    const returnedAt = new Date('2026-12-14T10:00:00.000Z');
+    const deadline = returnedAt.getTime() + 7 * 24 * 60 * 60 * 1000;
+    const booking = { status: 'COMPLETED', returnedAt, completedAt: returnedAt };
+    expect(disputeDeadline(booking)?.getTime()).toBe(deadline);
+    // Just before, exactly at, and immediately after expiry.
+    expect(isDisputableBooking(booking, deadline - 1000)).toBe(true);
+    expect(isDisputableBooking(booking, deadline)).toBe(true);
+    expect(isDisputableBooking(booking, deadline + 1000)).toBe(false);
+    // A later rewritten completedAt (legacy staff resolution)
+    // cannot restart the window.
+    const rewritten = {
+      status: 'COMPLETED',
+      returnedAt,
+      completedAt: new Date(deadline + 24 * 60 * 60 * 1000),
+    };
+    expect(disputeDeadline(rewritten)?.getTime()).toBe(deadline);
+    expect(isDisputableBooking(rewritten, deadline + 1000)).toBe(false);
+    // Legacy fallback: no returnedAt, original completedAt rules.
+    const legacy = { status: 'COMPLETED', returnedAt: null, completedAt: returnedAt };
+    expect(isDisputableBooking(legacy, deadline)).toBe(true);
+    expect(isDisputableBooking(legacy, deadline + 1)).toBe(false);
+    // No return/completion time: closed. Live states: open.
+    expect(
+      isDisputableBooking({ status: 'COMPLETED', returnedAt: null, completedAt: null }, deadline),
+    ).toBe(false);
+    expect(
+      isDisputableBooking({ status: 'ACTIVE', returnedAt: null, completedAt: null }, deadline),
+    ).toBe(true);
+    expect(
+      isDisputableBooking({ status: 'DISPUTED', returnedAt, completedAt: returnedAt }, deadline),
+    ).toBe(false);
   });
 });

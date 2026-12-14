@@ -82,6 +82,7 @@ interface E2EBookingBody {
   approvedAt: string | null;
   cancelledAt: string | null;
   completedAt: string | null;
+  returnedAt: string | null;
   createdAt: string;
   listing: {
     id: string;
@@ -302,6 +303,196 @@ describe('handover, return and disputes e2e', () => {
   afterEach(async () => {
     await cleanupBookings();
   });
+
+  it('accepts a damage report after early return and rebooking', async () => {
+    const item = await createPublishedListing(owner);
+    const first = await requestBookingOk(borrower, item.id);
+    await driveToReturnRequested(first.id);
+    expect((await owner.post(`/api/v1/bookings/${first.id}/confirm-return`, {})).status).toBe(200);
+    const next = await requestBookingOk(other, item.id);
+    await approveBookingOk(next.id);
+    const response = await owner.post(`/api/v1/bookings/${first.id}/disputes`, {
+      reason: 'Damage discovered during inspection after early return',
+    });
+    expect((await getBooking(owner, next.id)).status).toBe('APPROVED');
+    expect(response.status).toBe(201);
+    expect(await ctx.prisma.dispute.count({ where: { bookingId: first.id } })).toBe(1);
+  }, 30000);
+
+  it('keeps the original return time when a later case is resolved', async () => {
+    const item = await createPublishedListing(owner);
+    const first = await requestBookingOk(borrower, item.id);
+    await driveToReturnRequested(first.id);
+    expect((await owner.post(`/api/v1/bookings/${first.id}/confirm-return`, {})).status).toBe(200);
+    const where = { id: first.id };
+    const original = (await ctx.prisma.booking.findUniqueOrThrow({ where })).completedAt;
+    expect(original).not.toBeNull();
+    const r = await owner.post(`/api/v1/bookings/${first.id}/disputes`, {
+      reason: 'Scratch after return',
+    });
+    expect(r.status).toBe(201);
+    const d = await ctx.prisma.dispute.findFirstOrThrow({ where: { bookingId: first.id } });
+    const staffId = ((await other.get('/api/v1/users/me')).body as { id: string }).id;
+    await ctx.prisma.user.update({ where: { id: staffId }, data: { role: 'MODERATOR' } });
+    try {
+      const decision = await other.patch(`/api/v1/admin/disputes/${d.id}`, {
+        resolution: 'NO_VIOLATION',
+        bookingOutcome: 'COMPLETED',
+        resolutionNote: 'Wear was documented on pickup.',
+      });
+      expect(decision.status).toBe(200);
+      expect((await ctx.prisma.booking.findUniqueOrThrow({ where })).completedAt).toEqual(original);
+    } finally {
+      await ctx.prisma.user.update({ where: { id: staffId }, data: { role: 'USER' } });
+    }
+  }, 30000);
+
+  it('rechecks a member block after waiting for the listing lock', async () => {
+    const item = await createPublishedListing(owner);
+    let pending!: ReturnType<typeof borrower.post>;
+    await ctx.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM listings WHERE id = ${item.id}::uuid FOR UPDATE`;
+        pending = borrower.post(`/api/v1/listings/${item.id}/bookings`, validRequestBody());
+        let waiting = false;
+        for (let i = 0; i < 100; i++) {
+          const rows = await ctx.prisma.$queryRaw<{ waiting: boolean }[]>`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+            AND wait_event_type = 'Lock' AND query ILIKE '%listings%') AS waiting`;
+          if (rows[0].waiting) {
+            waiting = true;
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        expect(waiting).toBe(true);
+        expect((await owner.post(`/api/v1/users/${borrowerId}/block`, {})).status).toBe(200);
+      },
+      { timeout: 15000 },
+    );
+    try {
+      expect((await pending).status).toBe(404);
+      expect(await ctx.prisma.booking.count({ where: { listingId: item.id } })).toBe(0);
+    } finally {
+      await owner.delete(`/api/v1/users/${borrowerId}/block`, {});
+    }
+  }, 30000);
+
+  it('lets a later booking be approved after a post-return dispute opens', async () => {
+    const item = await createPublishedListing(owner);
+    const first = await requestBookingOk(borrower, item.id);
+    await driveToReturnRequested(first.id);
+    expect((await owner.post(`/api/v1/bookings/${first.id}/confirm-return`, {})).status).toBe(200);
+    const dispute = await owner.post(`/api/v1/bookings/${first.id}/disputes`, {
+      reason: 'Damage discovered during inspection after early return',
+    });
+    expect(dispute.status).toBe(201);
+    const disputed = asBooking(dispute);
+    expect(disputed.status).toBe('DISPUTED');
+    expect(disputed.returnedAt).not.toBeNull();
+    expect(disputed.disputes).toHaveLength(1);
+    expect(disputed.disputes[0].status).toBe('OPEN');
+    // Evidence stays available to participants on the open
+    // post-return case, and both participants were notified.
+    expect((await owner.attachEvidence(first.id, PNG_1X1, 'damage.png')).status).toBe(201);
+    expect(
+      await ctx.prisma.notification.count({
+        where: { type: 'DISPUTE_UPDATED', targetType: 'BOOKING', targetId: first.id },
+      }),
+    ).toBe(2);
+    // The returned item can be booked again for the same dates;
+    // only the later booking occupies the availability ranges.
+    const next = await requestBookingOk(other, item.id);
+    await approveBookingOk(next.id);
+    expect((await getBooking(owner, next.id)).status).toBe('APPROVED');
+    const availability = await owner.get(`/api/v1/listings/${item.id}/availability`);
+    expect(availability.status).toBe(200);
+    const ranges = (availability.body as unknown as { bookedRanges: unknown[] }).bookedRanges;
+    expect(ranges).toEqual([{ startAt: next.startAt, endAt: next.endAt }]);
+    expect(await ctx.prisma.dispute.count({ where: { bookingId: first.id } })).toBe(1);
+  }, 30000);
+
+  it('accepts a post-return dispute and a later approval concurrently', async () => {
+    const item = await createPublishedListing(owner);
+    const first = await requestBookingOk(borrower, item.id);
+    await driveToReturnRequested(first.id);
+    expect((await owner.post(`/api/v1/bookings/${first.id}/confirm-return`, {})).status).toBe(200);
+    const next = await requestBookingOk(other, item.id);
+    const [dispute, approval] = await Promise.all([
+      owner.post(`/api/v1/bookings/${first.id}/disputes`, {
+        reason: 'Damage discovered during inspection after early return',
+      }),
+      owner.post(`/api/v1/bookings/${next.id}/approve`, {}),
+    ]);
+    expect(dispute.status).toBe(201);
+    expect(approval.status).toBe(200);
+    expect((await getBooking(owner, next.id)).status).toBe('APPROVED');
+    expect(await ctx.prisma.dispute.count({ where: { bookingId: first.id } })).toBe(1);
+    expect(
+      await ctx.prisma.bookingEvent.count({
+        where: { bookingId: first.id, eventType: 'DISPUTED' },
+      }),
+    ).toBe(1);
+  }, 30000);
+
+  it('keeps repeat post-return complaints inside the original window', async () => {
+    const item = await createPublishedListing(owner);
+    const first = await requestBookingOk(borrower, item.id);
+    await driveToReturnRequested(first.id);
+    expect((await owner.post(`/api/v1/bookings/${first.id}/confirm-return`, {})).status).toBe(200);
+    // The return happened six days ago; the case is opened and
+    // resolved inside the window, then a repeat complaint is
+    // still accepted because the window never restarted.
+    const returnedAt = new Date(Date.now() - 6 * 24 * 60 * 60 * 1000);
+    await ctx.prisma.booking.update({
+      where: { id: first.id },
+      data: { returnedAt, completedAt: returnedAt },
+    });
+    await ctx.prisma.returnRecord.update({
+      where: { bookingId: first.id },
+      data: { ownerConfirmedAt: returnedAt },
+    });
+    const staffId = ((await other.get('/api/v1/users/me')).body as { id: string }).id;
+    await ctx.prisma.user.update({ where: { id: staffId }, data: { role: 'MODERATOR' } });
+    try {
+      for (const reason of ['Scratch after return', 'Second scratch found later']) {
+        const opened = await owner.post(`/api/v1/bookings/${first.id}/disputes`, { reason });
+        expect(opened.status).toBe(201);
+        const dispute = await ctx.prisma.dispute.findFirstOrThrow({
+          where: { bookingId: first.id, status: 'OPEN' },
+        });
+        const decision = await other.patch(`/api/v1/admin/disputes/${dispute.id}`, {
+          resolution: 'NO_VIOLATION',
+          bookingOutcome: 'COMPLETED',
+          resolutionNote: 'Wear was documented on pickup.',
+        });
+        expect(decision.status).toBe(200);
+        const stored = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: first.id } });
+        expect(stored.status).toBe('COMPLETED');
+        expect(stored.completedAt).toEqual(returnedAt);
+        expect(stored.returnedAt).toEqual(returnedAt);
+        expect(
+          await ctx.prisma.auditLog.count({
+            where: { action: 'DISPUTE_RESOLVED', targetId: dispute.id },
+          }),
+        ).toBe(1);
+      }
+      // Once the original seven days have passed, repeated
+      // decisions cannot reopen the window.
+      const expiredAt = new Date(Date.now() - (7 * 24 * 60 * 60 + 1) * 1000);
+      await ctx.prisma.booking.update({
+        where: { id: first.id },
+        data: { returnedAt: expiredAt, completedAt: expiredAt },
+      });
+      const late = await owner.post(`/api/v1/bookings/${first.id}/disputes`, {
+        reason: 'Too late',
+      });
+      expect(late.status).toBe(409);
+      expect(await ctx.prisma.dispute.count({ where: { bookingId: first.id } })).toBe(2);
+    } finally {
+      await ctx.prisma.user.update({ where: { id: staffId }, data: { role: 'USER' } });
+    }
+  }, 30000);
 
   describe('the full handover and return lifecycle', () => {
     it('approves, marks ready, collects, requests and confirms the return', async () => {

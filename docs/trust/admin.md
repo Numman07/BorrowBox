@@ -87,7 +87,11 @@ transaction (both rows locked), the `DISPUTE_RESOLVED` event
 is written with the resolution note, both participants get a
 `DISPUTE_UPDATED` notification naming the outcome, and one
 audit row is written. A second resolve is 409
-`DISPUTE_ALREADY_RESOLVED`.
+`DISPUTE_ALREADY_RESOLVED`. Resolution preserves the original
+`returnedAt`/`completedAt` (completion is only initialised
+when the decision completes a booking that had not finished);
+the moderation time lives on the dispute row, so a decision
+can never restart the 7-day post-return dispute window.
 
 | Resolution                           | Booking becomes                           | Meaning                                                                                                                                                                   |
 | ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

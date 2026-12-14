@@ -51,8 +51,9 @@ free note goes on the COLLECTED / COMPLETED event.
 
 `request-return` creates the `ReturnRecord` with the
 borrower's request timestamp and condition notes.
-`confirm-return` sets the owner's confirmation timestamp and
-`completedAt`, and writes exactly **one** COMPLETED event
+`confirm-return` sets the owner's confirmation timestamp,
+`completedAt` and the immutable `returnedAt` marker to the
+same instant, and writes exactly **one** COMPLETED event
 (RETURN_REQUESTED → COMPLETED). The seed's 38-event layout
 has one completion event per completed booking;
 `RETURN_CONFIRMED` exists only for the legacy 40-event demo
@@ -68,7 +69,17 @@ moves the booking to DISPUTED, and writes one DISPUTED event
 exactly one dispute and one event. A second sequential open
 fails on state (409 `BOOKING_STATUS_INVALID`), because the
 booking is already DISPUTED. While DISPUTED, every other
-lifecycle action returns 409; resolution is Phase 8.
+lifecycle action returns 409; staff resolution moves the
+booking to COMPLETED or CANCELLED.
+
+A dispute may also be opened from COMPLETED within exactly
+7 days of the original return. That post-return case keeps
+`returnedAt` set, so it does not block dates, availability,
+search, the calendar or listing terms, and a later booking for
+the released dates stands. Staff resolution preserves the
+original `returnedAt`/`completedAt`; only the dispute row
+records the moderation time, so repeat complaints share the
+original deadline.
 
 Opening a dispute is a safety action, so the service does not
 add its own account-status check: the session guard already
@@ -110,14 +121,15 @@ before the state check, so the wrong participant gets 403
 even when the booking is already in a state that forbids the
 action (Phase 5 precedent).
 
-| Current                                 | Permitted next (Phase 6)                                                    |
-| --------------------------------------- | --------------------------------------------------------------------------- |
-| APPROVED                                | READY_FOR_PICKUP (owner), CANCELLED (either), DISPUTED (either)             |
-| READY_FOR_PICKUP                        | ACTIVE via confirm-pickup (borrower), CANCELLED (either), DISPUTED (either) |
-| ACTIVE                                  | RETURN_REQUESTED (borrower), DISPUTED (either)                              |
-| RETURN_REQUESTED                        | COMPLETED via confirm-return (owner), DISPUTED (either)                     |
-| DISPUTED                                | nothing in normal use; resolution in Phase 8                                |
-| REJECTED, CANCELLED, EXPIRED, COMPLETED | terminal                                                                    |
+| Current                      | Permitted next (Phase 6)                                                    |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| APPROVED                     | READY_FOR_PICKUP (owner), CANCELLED (either), DISPUTED (either)             |
+| READY_FOR_PICKUP             | ACTIVE via confirm-pickup (borrower), CANCELLED (either), DISPUTED (either) |
+| ACTIVE                       | RETURN_REQUESTED (borrower), DISPUTED (either)                              |
+| RETURN_REQUESTED             | COMPLETED via confirm-return (owner), DISPUTED (either)                     |
+| DISPUTED                     | COMPLETED or CANCELLED via staff resolution                                 |
+| COMPLETED                    | DISPUTED (either participant, within 7 days of the original return)         |
+| REJECTED, CANCELLED, EXPIRED | terminal                                                                    |
 
 ## Serializers and privacy
 

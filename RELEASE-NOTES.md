@@ -1,5 +1,40 @@
 # BorrowBox — release notes
 
+## Regression fixes after independent review (14 Dec 2026)
+
+Independent review held final approval over three new failing
+tests. All three were reproduced on the reviewed candidate,
+then fixed without redesign or unrelated features:
+
+- A dispute opened after an early return no longer reacquires
+  the old reservation. `bookings.returned_at` (migration
+  `20261214230000_add_booking_returned_at`, backfilled from the
+  return record or original completion) marks the physical
+  return; the overlap exclusion constraint and every
+  date-blocking query now require `returned_at IS NULL`, so a
+  post-return case stays visible with evidence access while a
+  later booking stands. Live disputes still block dates.
+- Staff resolution preserves the original return/completion
+  time; the moderation timestamp lives on the dispute row.
+  The 7-day post-return window runs from the earliest of
+  `returnedAt`/`completedAt`, inclusive at exactly 7 days, in
+  both API and UI, and repeat decisions cannot extend it.
+- Block/unblock, the final booking-request eligibility
+  decision and message sending serialize on a deterministic
+  per-pair advisory lock. A block committed while a request
+  queues on the listing now refuses it (404 owner-blocked,
+  409 `BLOCKED` borrower-blocked) with nothing created; an
+  unblock that commits first lets it through.
+
+Verified locally on fresh isolated databases: **API 437/437
+(39 suites), database 40/40, web 93/93, Playwright 39 passed
+/ 21 skipped by design**, plus lint, format, typecheck, both
+builds, migration status, raw npm entry points on distinct
+empty application/test databases, and populated Phase 2 and
+reviewed Phase 10 upgrades. Local verification only — not
+independent approval, hosted CI, deployment or publication.
+Nothing was pushed to GitHub.
+
 ## Final follow-up and overnight review (14 Dec 2026)
 
 The follow-up independent review of the corrected package and

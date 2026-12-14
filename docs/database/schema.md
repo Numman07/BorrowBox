@@ -78,8 +78,9 @@ accepts an arbitrary status from a client. The state machine is: PENDING → APP
 CANCELLED / EXPIRED; APPROVED → READY_FOR_PICKUP / CANCELLED /
 DISPUTED; READY_FOR_PICKUP → ACTIVE / DISPUTED / CANCELLED; ACTIVE →
 RETURN_REQUESTED / DISPUTED; RETURN_REQUESTED → COMPLETED /
-DISPUTED; DISPUTED → COMPLETED / CANCELLED. REJECTED, CANCELLED,
-EXPIRED and COMPLETED are terminal.
+DISPUTED; DISPUTED → COMPLETED / CANCELLED; COMPLETED →
+DISPUTED within 7 days of the original return (a post-return
+case). REJECTED, CANCELLED and EXPIRED are terminal.
 
 ## Entities
 
@@ -155,7 +156,10 @@ approving (409 `AVAILABILITY_CONFLICT` when blocked).
 history is preserved), `startAt`, `endAt`, `period` (generated
 `tstzrange`, see below), `status` (default PENDING),
 `requestMessage?` (1000), `approvedAt?`, `cancelledAt?`,
-`completedAt?`, `createdAt`, `updatedAt`.
+`completedAt?`, `returnedAt?` (immutable physical-return
+marker; a DISPUTED booking with `returnedAt` set is a
+post-return case and does not block dates), `createdAt`,
+`updatedAt`.
 
 `period` is `tstzrange(start_at, end_at, '[)') GENERATED ALWAYS
 ... STORED`. It is the half-open interval the overlap exclusion

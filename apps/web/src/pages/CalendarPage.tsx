@@ -23,7 +23,9 @@ function dayKey(date: Date): string {
  * day from its start day through the day before its end day
  * (half-open interval, matching the booking rules); a same-day
  * booking occupies its start day. Cancelled, rejected and
- * expired bookings are history, not calendar entries.
+ * expired bookings are history, not calendar entries, and a
+ * post-return dispute (returnedAt set) is a case about a
+ * returned item, not calendar occupancy.
  */
 export default function CalendarPage(): React.ReactElement {
   const { user } = useAuth();
@@ -64,6 +66,7 @@ export default function CalendarPage(): React.ReactElement {
     const map = new Map<string, CalendarBooking[]>();
     for (const booking of bookings) {
       if (['CANCELLED', 'REJECTED', 'EXPIRED'].includes(booking.status)) continue;
+      if (booking.status === 'DISPUTED' && booking.returnedAt !== null) continue;
       const start = new Date(booking.startAt);
       const end = new Date(booking.endAt);
       const day = new Date(start.getFullYear(), start.getMonth(), start.getDate());

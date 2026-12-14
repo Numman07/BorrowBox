@@ -101,6 +101,8 @@ export interface BookingSummaryResponse {
   approvedAt: string | null;
   cancelledAt: string | null;
   completedAt: string | null;
+  /** Immutable physical-return time; null while the item is held. */
+  returnedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -164,6 +166,7 @@ function toBookingSummary(booking: BookingWithRelations | BookingListItem): Book
     approvedAt: booking.approvedAt?.toISOString() ?? null,
     cancelledAt: booking.cancelledAt?.toISOString() ?? null,
     completedAt: booking.completedAt?.toISOString() ?? null,
+    returnedAt: booking.returnedAt?.toISOString() ?? null,
     createdAt: booking.createdAt.toISOString(),
     updatedAt: booking.updatedAt.toISOString(),
   };

@@ -468,6 +468,7 @@ export interface Booking {
   approvedAt: string | null;
   cancelledAt: string | null;
   completedAt: string | null;
+  returnedAt: string | null;
   createdAt: string;
   updatedAt: string;
   events?: BookingEvent[];

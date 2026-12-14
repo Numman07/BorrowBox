@@ -231,6 +231,15 @@ export class BookingSummaryResponseDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   completedAt!: string | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'Immutable physical-return time. Null while the item is held; a DISPUTED booking with returnedAt set is a post-return case and does not block dates.',
+  })
+  returnedAt!: string | null;
+
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 

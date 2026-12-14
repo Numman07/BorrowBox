@@ -42,8 +42,11 @@ on title edits.
 
 ## Booking-terms lock
 
-Once a booking is APPROVED or later (APPROVED, READY_FOR_PICKUP,
-ACTIVE, RETURN_REQUESTED, DISPUTED), the agreed terms are locked:
+Once a booking is APPROVED or later and still holds the item
+(APPROVED, READY_FOR_PICKUP, ACTIVE, RETURN_REQUESTED, or
+DISPUTED with `returnedAt` null), the agreed terms are locked.
+A post-return dispute alone does not lock terms; a later
+approved booking locks them on its own:
 `pickupArea`, `rules`, `optionalFee`, `lendingMode`,
 `includedAccessories`. A PENDING booking does not lock. The lock
 compares values, not presence: resubmitting the stored values

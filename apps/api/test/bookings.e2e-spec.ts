@@ -1081,5 +1081,69 @@ describe('bookings e2e', () => {
       const ok = await requestBooking(borrower, listing.id);
       expect(ok.status).toBe(201);
     });
+
+    it('rechecks a borrower block after waiting for the listing lock', async () => {
+      const listing = await createPublishedListing(owner);
+      const notificationsBefore = await ctx.prisma.notification.count({
+        where: { userId: ownerId, type: 'BOOKING_REQUESTED' },
+      });
+      const holder = await holdListingLock(listing.id);
+      try {
+        const requestPromise = requestBooking(borrower, listing.id);
+        await waitForLockWaiters(ctx.prisma, 1);
+        // The borrower blocks the owner while their own request
+        // is queued; the final eligibility decision must see it.
+        expect((await borrower.post(`/api/v1/users/${ownerId}/block`, {})).status).toBe(200);
+        holder.release();
+        const refused = await requestPromise;
+        expect(refused.status).toBe(409);
+        expect(refused.body.code).toBe('BLOCKED');
+        expect(await ctx.prisma.booking.count({ where: { listingId: listing.id } })).toBe(0);
+        expect(
+          await ctx.prisma.bookingEvent.count({ where: { booking: { listingId: listing.id } } }),
+        ).toBe(0);
+        expect(
+          await ctx.prisma.notification.count({
+            where: { userId: ownerId, type: 'BOOKING_REQUESTED' },
+          }),
+        ).toBe(notificationsBefore);
+      } finally {
+        holder.release();
+        await holder.done;
+        await borrower.delete(`/api/v1/users/${ownerId}/block`, {});
+      }
+    });
+
+    it('sees an unblock that commits while the request is queued', async () => {
+      const listing = await createPublishedListing(owner);
+      const holder = await holdListingLock(listing.id);
+      try {
+        const requestPromise = requestBooking(borrower, listing.id);
+        await waitForLockWaiters(ctx.prisma, 1);
+        expect((await owner.post(`/api/v1/users/${borrowerId}/block`, {})).status).toBe(200);
+        expect((await owner.delete(`/api/v1/users/${borrowerId}/block`, {})).status).toBe(200);
+        holder.release();
+        const created = await requestPromise;
+        expect(created.status).toBe(201);
+        expect(await ctx.prisma.booking.count({ where: { listingId: listing.id } })).toBe(1);
+      } finally {
+        holder.release();
+        await holder.done;
+        await owner.delete(`/api/v1/users/${borrowerId}/block`, {});
+      }
+    });
+
+    it('keeps a request that committed before the block', async () => {
+      const listing = await createPublishedListing(owner);
+      const created = await requestBookingOk(borrower, listing.id);
+      expect((await owner.post(`/api/v1/users/${borrowerId}/block`, {})).status).toBe(200);
+      try {
+        const stored = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: created.id } });
+        expect(stored.status).toBe('PENDING');
+        expect(await countEvents(created.id, 'REQUESTED')).toBe(1);
+      } finally {
+        await owner.delete(`/api/v1/users/${borrowerId}/block`, {});
+      }
+    });
   });
 });

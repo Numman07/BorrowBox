@@ -9,7 +9,12 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma, type BookingStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
-import { allowedActor, CONFIRMED_BOOKING_STATUSES, type BookingAction } from './booking-policy';
+import {
+  allowedActor,
+  CONFIRMED_BOOKING_STATUSES,
+  isDisputableBooking,
+  type BookingAction,
+} from './booking-policy';
 import {
   BOOKING_INCLUDE,
   toBookingDetail,
@@ -28,6 +33,7 @@ import {
   type UploadedImageFile,
 } from '../storage/image-validation';
 import { NotificationsService } from '../notifications/notifications.service';
+import { lockUserPair } from '../common/user-pair-lock';
 import {
   InvalidImageError,
   processListingImage,
@@ -57,31 +63,9 @@ const EVIDENCE_STATUSES: string[] = [
   'DISPUTED',
 ];
 
-/** States from which either participant may open a dispute
- * (blueprint §5.8). A DISPUTED booking already has an open
- * dispute; terminal bookings are closed — except COMPLETED,
- * which stays disputable for a short window after return
- * (blueprint §4.3: "while the booking is active or shortly
- * after return"), because damage is often found on inspection
- * after the return is confirmed. */
-const DISPUTABLE_STATUSES: string[] = [
-  'APPROVED',
-  'READY_FOR_PICKUP',
-  'ACTIVE',
-  'RETURN_REQUESTED',
-];
-
-/** Post-return dispute window: 7 days after completion. */
-const DISPUTE_AFTER_COMPLETION_MS = 7 * 24 * 60 * 60 * 1000;
-
-function isDisputable(booking: { status: string; completedAt: Date | null }): boolean {
-  if (DISPUTABLE_STATUSES.includes(booking.status)) return true;
-  return (
-    booking.status === 'COMPLETED' &&
-    booking.completedAt !== null &&
-    Date.now() - booking.completedAt.getTime() <= DISPUTE_AFTER_COMPLETION_MS
-  );
-}
+/** Dispute eligibility (live states, plus COMPLETED for exactly
+ * 7 days after the original return) lives in booking-policy.ts
+ * as isDisputableBooking, so the window rule has one home. */
 
 /** At most 8 evidence photos per booking — the same bound as
  * listing images (blueprint §12.4). */
@@ -370,6 +354,34 @@ export class BookingsService {
         throw new ConflictException({
           code: 'ACCOUNT_NOT_ACTIVE',
           message: 'This listing belongs to an account that is not active.',
+        });
+      }
+      // Regression fix (independent review): the block check
+      // above ran before waiting for the listing lock, so a
+      // block committed while this request queued was invisible
+      // and the request was still created. Serialize with
+      // block/unblock on the participant pair (listing lock
+      // first, pair lock second — see user-pair-lock.ts) and
+      // re-read both block directions before creating anything.
+      // A losing request leaves no booking, event or
+      // notification, and keeps the same privacy responses.
+      await lockUserPair(tx, userId, current.ownerId);
+      const currentBlocks = await tx.userBlock.findMany({
+        where: {
+          OR: [
+            { blockerId: current.ownerId, blockedId: userId },
+            { blockerId: userId, blockedId: current.ownerId },
+          ],
+        },
+        select: { blockerId: true },
+      });
+      if (currentBlocks.some((block) => block.blockerId === current.ownerId)) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Listing not found.' });
+      }
+      if (currentBlocks.length > 0) {
+        throw new ConflictException({
+          code: 'BLOCKED',
+          message: 'You have blocked this member. Unblock them before requesting a booking.',
         });
       }
       if (startAt <= new Date()) {
@@ -912,6 +924,10 @@ export class BookingsService {
       });
     }
     const note = dto.note ? dto.note : null;
+    // One immutable return instant for the booking, its durable
+    // returnedAt marker and the return record, so the dispute
+    // deadline and the date-blocking predicate never disagree.
+    const returnedAt = new Date();
     return this.runTransition(
       userId,
       id,
@@ -919,12 +935,12 @@ export class BookingsService {
       ['RETURN_REQUESTED'],
       'COMPLETED',
       'confirmed as returned',
-      { completedAt: new Date() },
+      { completedAt: returnedAt, returnedAt },
       async (tx, inside) => {
         await tx.returnRecord.upsert({
           where: { bookingId: id },
-          update: { ownerConfirmedAt: new Date() },
-          create: { bookingId: id, ownerConfirmedAt: new Date() },
+          update: { ownerConfirmedAt: returnedAt },
+          create: { bookingId: id, ownerConfirmedAt: returnedAt },
         });
         await tx.bookingEvent.create({
           data: {
@@ -959,9 +975,13 @@ export class BookingsService {
 
   // -- Disputes (Phase 6, blueprint §5.8) -------------------------
 
-  /** Either participant opens a dispute on a live booking. The
-   * booking moves to DISPUTED and stays blocked until a
-   * moderator resolves it (Phase 8). Opening a dispute is a
+  /** Either participant opens a dispute on a live booking, or
+   * on a completed booking within 7 days of the original
+   * return. The booking moves to DISPUTED until a moderator
+   * resolves it (Phase 8); a live dispute still blocks the
+   * listing's dates, while a post-return dispute (returnedAt
+   * set) is only a case and never reacquires the old
+   * reservation. Opening a dispute is a
    * safety action, so it is allowed even for a non-ACTIVE
    * participant — the dispute itself is what a moderator
    * reviews. A second open dispute on the same booking is a
@@ -973,7 +993,7 @@ export class BookingsService {
     dto: OpenDisputeDto,
   ): Promise<BookingDetailResponse> {
     const booking = await this.loadBookingForActor(userId, id, 'dispute');
-    if (!isDisputable(booking)) {
+    if (!isDisputableBooking(booking)) {
       throw new ConflictException({
         code: 'BOOKING_STATUS_INVALID',
         message: `A ${booking.status.toLowerCase()} booking cannot be disputed.`,
@@ -984,7 +1004,7 @@ export class BookingsService {
         tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`,
       );
       const inside = await tx.booking.findUniqueOrThrow({ where: { id } });
-      if (!isDisputable(inside)) {
+      if (!isDisputableBooking(inside)) {
         throw new ConflictException({
           code: 'BOOKING_STATUS_INVALID',
           message: `A ${inside.status.toLowerCase()} booking cannot be disputed.`,
@@ -1359,6 +1379,9 @@ export class BookingsService {
       where: {
         listingId,
         status: { in: CONFIRMED_BOOKING_STATUSES },
+        // A post-return dispute (returnedAt set) is a case, not
+        // possession: it never blocks dates again.
+        returnedAt: null,
         ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
         startAt: { lt: endAt },
         endAt: { gt: startAt },
@@ -1385,6 +1408,9 @@ export class BookingsService {
       where: {
         listingId,
         status: { in: CONFIRMED_BOOKING_STATUSES },
+        // A post-return dispute (returnedAt set) is a case, not
+        // possession: it never blocks dates again.
+        returnedAt: null,
         ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
         startAt: { lt: endAt },
         endAt: { gt: startAt },
