@@ -521,11 +521,15 @@ describe('bookings e2e', () => {
       }
     });
 
-    it('returns 404 for Phase 6 actions that do not exist yet', async () => {
+    it('returns 409 (not 404) for a Phase 6 action in the wrong state', async () => {
+      // Phase 6 implemented ready-for-pickup: the route exists,
+      // so a PENDING booking is a state error, not a missing
+      // route. Full handover coverage lives in handover.e2e-spec.
       const listing = await createPublishedListing(owner);
       const booking = await requestBookingOk(borrower, listing.id);
       const res = await owner.post(`/api/v1/bookings/${booking.id}/ready-for-pickup`, {});
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('BOOKING_STATUS_INVALID');
     });
   });
 

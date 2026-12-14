@@ -2,7 +2,9 @@ import 'reflect-metadata';
 import { BookingsController, ListingBookingsController } from './bookings.controller';
 import { BookingDecisionDto } from './dto/booking-decision.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { HandoverNotesDto } from './dto/handover-notes.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
+import { OpenDisputeDto } from './dto/open-dispute.dto';
 
 /**
  * Regression test for the Phase 3 DTO bug: DTOs used as @Body() or
@@ -46,5 +48,25 @@ describe('booking DTO metadata', () => {
       'requestBooking',
     ) as unknown[];
     expect(paramTypes[2]).toBe(CreateBookingDto);
+  });
+
+  it('keeps HandoverNotesDto as the @Body() parameter type of the handover steps', () => {
+    for (const method of ['readyForPickup', 'confirmPickup', 'requestReturn', 'confirmReturn']) {
+      const paramTypes = Reflect.getMetadata(
+        'design:paramtypes',
+        BookingsController.prototype,
+        method,
+      ) as unknown[];
+      expect(paramTypes[2]).toBe(HandoverNotesDto);
+    }
+  });
+
+  it('keeps OpenDisputeDto as the @Body() parameter type of openDispute', () => {
+    const paramTypes = Reflect.getMetadata(
+      'design:paramtypes',
+      BookingsController.prototype,
+      'openDispute',
+    ) as unknown[];
+    expect(paramTypes[2]).toBe(OpenDisputeDto);
   });
 });

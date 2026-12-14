@@ -60,6 +60,13 @@ export default function BookingDetailPage(): React.ReactElement {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [reason, setReason] = useState('');
+  const [conditionNotes, setConditionNotes] = useState('');
+  const [note, setNote] = useState('');
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeDescription, setDisputeDescription] = useState('');
+  const [showDisputeForm, setShowDisputeForm] = useState(false);
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
@@ -83,20 +90,56 @@ export default function BookingDetailPage(): React.ReactElement {
     };
   }, [id]);
 
-  async function runAction(action: 'approve' | 'reject' | 'cancel'): Promise<void> {
+  async function runAction(
+    action:
+      | 'approve'
+      | 'reject'
+      | 'cancel'
+      | 'ready-for-pickup'
+      | 'confirm-pickup'
+      | 'request-return'
+      | 'confirm-return',
+  ): Promise<void> {
     if (booking === null) return;
     setActionError(null);
     setBusyAction(action);
     try {
-      const trimmed = reason.trim();
+      const trimmedReason = reason.trim();
+      const trimmedNotes = conditionNotes.trim();
+      const trimmedNote = note.trim();
       const updated =
         action === 'approve'
           ? await bookingsApi.approve(booking.id)
           : action === 'reject'
-            ? await bookingsApi.reject(booking.id, trimmed === '' ? undefined : trimmed)
-            : await bookingsApi.cancel(booking.id, trimmed === '' ? undefined : trimmed);
+            ? await bookingsApi.reject(booking.id, trimmedReason === '' ? undefined : trimmedReason)
+            : action === 'cancel'
+              ? await bookingsApi.cancel(
+                  booking.id,
+                  trimmedReason === '' ? undefined : trimmedReason,
+                )
+              : action === 'ready-for-pickup'
+                ? await bookingsApi.readyForPickup(
+                    booking.id,
+                    trimmedNotes === '' ? undefined : trimmedNotes,
+                  )
+                : action === 'confirm-pickup'
+                  ? await bookingsApi.confirmPickup(
+                      booking.id,
+                      trimmedNote === '' ? undefined : trimmedNote,
+                    )
+                  : action === 'request-return'
+                    ? await bookingsApi.requestReturn(
+                        booking.id,
+                        trimmedNotes === '' ? undefined : trimmedNotes,
+                      )
+                    : await bookingsApi.confirmReturn(
+                        booking.id,
+                        trimmedNote === '' ? undefined : trimmedNote,
+                      );
       setBooking(updated);
       setReason('');
+      setConditionNotes('');
+      setNote('');
     } catch (err: unknown) {
       setActionError(
         err instanceof ApiError ? err.message : 'That did not work. Please try again.',
@@ -109,6 +152,59 @@ export default function BookingDetailPage(): React.ReactElement {
   function onActionSubmit(event: FormEvent, action: 'reject' | 'cancel'): void {
     event.preventDefault();
     void runAction(action);
+  }
+
+  function onHandoverSubmit(
+    event: FormEvent,
+    action: 'ready-for-pickup' | 'confirm-pickup' | 'request-return' | 'confirm-return',
+  ): void {
+    event.preventDefault();
+    void runAction(action);
+  }
+
+  async function onDisputeSubmit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (booking === null) return;
+    setActionError(null);
+    setBusyAction('dispute');
+    try {
+      const updated = await bookingsApi.openDispute(
+        booking.id,
+        disputeReason.trim(),
+        disputeDescription.trim() === '' ? undefined : disputeDescription.trim(),
+      );
+      setBooking(updated);
+      setDisputeReason('');
+      setDisputeDescription('');
+      setShowDisputeForm(false);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'That did not work. Please try again.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function onEvidenceSubmit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (booking === null || evidenceFile === null) return;
+    setEvidenceError(null);
+    setBusyAction('evidence');
+    try {
+      const added = await bookingsApi.uploadEvidence(booking.id, evidenceFile);
+      setBooking({
+        ...booking,
+        evidence: [...(booking.evidence ?? []), added],
+      });
+      setEvidenceFile(null);
+    } catch (err: unknown) {
+      setEvidenceError(
+        err instanceof ApiError ? err.message : 'That did not work. Please try again.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   if (status === 'loading') {
@@ -146,11 +242,34 @@ export default function BookingDetailPage(): React.ReactElement {
 
   const isOwner = user !== null && user.id === booking.owner.id;
   const isBorrower = user !== null && user.id === booking.borrower.id;
+  const isParticipant = isOwner || isBorrower;
   const canApprove = isOwner && booking.status === 'PENDING';
   const canReject = isOwner && booking.status === 'PENDING';
   const canCancel =
     (isBorrower && booking.status === 'PENDING') ||
-    ((isOwner || isBorrower) && booking.status === 'APPROVED');
+    ((isOwner || isBorrower) &&
+      (booking.status === 'APPROVED' || booking.status === 'READY_FOR_PICKUP'));
+  const canReady = isOwner && booking.status === 'APPROVED';
+  const canConfirmPickup = isBorrower && booking.status === 'READY_FOR_PICKUP';
+  const canRequestReturn = isBorrower && booking.status === 'ACTIVE';
+  const canConfirmReturn = isOwner && booking.status === 'RETURN_REQUESTED';
+  const canDispute =
+    isParticipant &&
+    ['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED'].includes(booking.status);
+  const canUploadEvidence =
+    isParticipant &&
+    ['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED', 'DISPUTED'].includes(
+      booking.status,
+    );
+  const hasActions =
+    canApprove ||
+    canReject ||
+    canCancel ||
+    canReady ||
+    canConfirmPickup ||
+    canRequestReturn ||
+    canConfirmReturn ||
+    canDispute;
   const mainImage = booking.listing.images[0];
 
   return (
@@ -252,10 +371,146 @@ export default function BookingDetailPage(): React.ReactElement {
               ))}
             </ol>
           </div>
+
+          {booking.handover !== null && booking.handover !== undefined ? (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold">Handover checklist</h2>
+              <dl className="mt-3 space-y-2 text-sm">
+                {booking.listing.includedAccessories !== null ? (
+                  <div className="flex gap-2">
+                    <dt className="font-medium text-slate-700">Included accessories</dt>
+                    <dd>{booking.listing.includedAccessories}</dd>
+                  </div>
+                ) : null}
+                <div className="flex gap-2">
+                  <dt className="font-medium text-slate-700">Owner ready</dt>
+                  <dd>
+                    {booking.handover.ownerConfirmedAt !== null
+                      ? formatDateTime(booking.handover.ownerConfirmedAt)
+                      : 'Not yet'}
+                  </dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="font-medium text-slate-700">Borrower collected</dt>
+                  <dd>
+                    {booking.handover.borrowerConfirmedAt !== null
+                      ? formatDateTime(booking.handover.borrowerConfirmedAt)
+                      : 'Not yet'}
+                  </dd>
+                </div>
+                {booking.handover.conditionNotes !== null ? (
+                  <div className="flex gap-2">
+                    <dt className="font-medium text-slate-700">Condition notes</dt>
+                    <dd>{booking.handover.conditionNotes}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </div>
+          ) : null}
+
+          {booking.returnRecord !== null && booking.returnRecord !== undefined ? (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold">Return</h2>
+              <dl className="mt-3 space-y-2 text-sm">
+                <div className="flex gap-2">
+                  <dt className="font-medium text-slate-700">Return requested</dt>
+                  <dd>
+                    {booking.returnRecord.borrowerRequestedAt !== null
+                      ? formatDateTime(booking.returnRecord.borrowerRequestedAt)
+                      : 'Not yet'}
+                  </dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="font-medium text-slate-700">Return confirmed</dt>
+                  <dd>
+                    {booking.returnRecord.ownerConfirmedAt !== null
+                      ? formatDateTime(booking.returnRecord.ownerConfirmedAt)
+                      : 'Not yet'}
+                  </dd>
+                </div>
+                {booking.returnRecord.conditionNotes !== null ? (
+                  <div className="flex gap-2">
+                    <dt className="font-medium text-slate-700">Condition notes</dt>
+                    <dd>{booking.returnRecord.conditionNotes}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </div>
+          ) : null}
+
+          {(booking.disputes ?? []).length > 0 ? (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold">Disputes</h2>
+              <ul className="mt-3 space-y-3">
+                {(booking.disputes ?? []).map((dispute) => (
+                  <li key={dispute.id} className="border-l-2 border-amber-600 pl-3 text-sm">
+                    <p className="font-medium">
+                      {dispute.reason} · {dispute.status === 'OPEN' ? 'Open' : dispute.status}
+                    </p>
+                    <p className="text-slate-600">
+                      Opened by {dispute.openedBy.displayName} · {formatDateTime(dispute.createdAt)}
+                    </p>
+                    {dispute.description !== null ? (
+                      <p className="mt-1 text-slate-700">{dispute.description}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm text-slate-600">
+                A disputed booking stays blocked until a moderator resolves it.
+              </p>
+            </div>
+          ) : null}
+
+          {isParticipant ? (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold">Evidence photos</h2>
+              {(booking.evidence ?? []).length === 0 ? (
+                <p className="mt-2 text-sm text-slate-600">
+                  No evidence photos yet. Photos are private — only you and the other participant
+                  can see them.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {(booking.evidence ?? []).map((item) => (
+                    <li key={item.id} className="text-sm">
+                      <a
+                        href={listingImageSrc(item.url)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-cyan-700 hover:underline"
+                      >
+                        Evidence photo
+                      </a>{' '}
+                      <span className="text-slate-600">
+                        · {Math.round(item.sizeBytes / 1024)} KB · {formatDateTime(item.createdAt)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canUploadEvidence ? (
+                <form onSubmit={(event) => void onEvidenceSubmit(event)} className="mt-4 space-y-3">
+                  <Field label="Add an evidence photo (JPEG, PNG or WebP, up to 5 MB)">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(event) => setEvidenceFile(event.target.files?.[0] ?? null)}
+                      className={inputClassName}
+                    />
+                  </Field>
+                  {evidenceError !== null ? <Alert kind="error">{evidenceError}</Alert> : null}
+                  <SubmitButton busy={busyAction === 'evidence' || evidenceFile === null}>
+                    Upload evidence
+                  </SubmitButton>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <aside className="space-y-4">
-          {canApprove || canReject || canCancel ? (
+          {hasActions ? (
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="text-base font-semibold">Actions</h2>
               {actionError !== null ? (
@@ -293,6 +548,80 @@ export default function BookingDetailPage(): React.ReactElement {
                   <SubmitButton busy={busyAction === 'reject'}>Reject request</SubmitButton>
                 </form>
               ) : null}
+              {canReady ? (
+                <form
+                  onSubmit={(event) => onHandoverSubmit(event, 'ready-for-pickup')}
+                  className="mt-4 space-y-3"
+                >
+                  <Field label="Condition notes (optional)">
+                    <input
+                      type="text"
+                      value={conditionNotes}
+                      onChange={(event) => setConditionNotes(event.target.value)}
+                      maxLength={1000}
+                      placeholder="Condition of the item at handover."
+                      className={inputClassName}
+                    />
+                  </Field>
+                  <SubmitButton busy={busyAction === 'ready-for-pickup'}>
+                    Mark ready for pickup
+                  </SubmitButton>
+                </form>
+              ) : null}
+              {canConfirmPickup ? (
+                <form
+                  onSubmit={(event) => onHandoverSubmit(event, 'confirm-pickup')}
+                  className="mt-4 space-y-3"
+                >
+                  <Field label="Note (optional)">
+                    <input
+                      type="text"
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                      maxLength={1000}
+                      placeholder="Anything to note about the pickup."
+                      className={inputClassName}
+                    />
+                  </Field>
+                  <SubmitButton busy={busyAction === 'confirm-pickup'}>Confirm pickup</SubmitButton>
+                </form>
+              ) : null}
+              {canRequestReturn ? (
+                <form
+                  onSubmit={(event) => onHandoverSubmit(event, 'request-return')}
+                  className="mt-4 space-y-3"
+                >
+                  <Field label="Condition notes (optional)">
+                    <input
+                      type="text"
+                      value={conditionNotes}
+                      onChange={(event) => setConditionNotes(event.target.value)}
+                      maxLength={1000}
+                      placeholder="Condition of the item on return."
+                      className={inputClassName}
+                    />
+                  </Field>
+                  <SubmitButton busy={busyAction === 'request-return'}>Request return</SubmitButton>
+                </form>
+              ) : null}
+              {canConfirmReturn ? (
+                <form
+                  onSubmit={(event) => onHandoverSubmit(event, 'confirm-return')}
+                  className="mt-4 space-y-3"
+                >
+                  <Field label="Note (optional)">
+                    <input
+                      type="text"
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                      maxLength={1000}
+                      placeholder="Anything to note about the return."
+                      className={inputClassName}
+                    />
+                  </Field>
+                  <SubmitButton busy={busyAction === 'confirm-return'}>Confirm return</SubmitButton>
+                </form>
+              ) : null}
               {canCancel ? (
                 <form
                   onSubmit={(event) => onActionSubmit(event, 'cancel')}
@@ -311,6 +640,52 @@ export default function BookingDetailPage(): React.ReactElement {
                   <SubmitButton busy={busyAction === 'cancel'}>Cancel booking</SubmitButton>
                 </form>
               ) : null}
+              {canDispute ? (
+                <div className="mt-4">
+                  {showDisputeForm ? (
+                    <form onSubmit={(event) => void onDisputeSubmit(event)} className="space-y-3">
+                      <Field label="Reason for the dispute (required)">
+                        <input
+                          type="text"
+                          value={disputeReason}
+                          onChange={(event) => setDisputeReason(event.target.value)}
+                          maxLength={500}
+                          placeholder="What went wrong?"
+                          className={inputClassName}
+                        />
+                      </Field>
+                      <Field label="Details (optional)">
+                        <textarea
+                          value={disputeDescription}
+                          onChange={(event) => setDisputeDescription(event.target.value)}
+                          maxLength={2000}
+                          rows={3}
+                          placeholder="Describe what happened."
+                          className={inputClassName}
+                        />
+                      </Field>
+                      <SubmitButton busy={busyAction === 'dispute'}>Open dispute</SubmitButton>
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => setShowDisputeForm(false)}
+                        className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:bg-slate-100"
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => setShowDisputeForm(true)}
+                      className="w-full rounded-lg border border-amber-600 px-4 py-2 text-sm font-semibold text-amber-700 hover:bg-amber-50 disabled:bg-slate-100"
+                    >
+                      Open a dispute
+                    </button>
+                  )}
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -318,7 +693,9 @@ export default function BookingDetailPage(): React.ReactElement {
               <p className="mt-2 text-sm text-slate-600">
                 {booking.status === 'PENDING'
                   ? 'Waiting for the owner to approve or reject this request.'
-                  : `This booking is ${STATUS_LABELS[booking.status]?.toLowerCase() ?? booking.status.toLowerCase()}. No actions are available right now.`}
+                  : booking.status === 'DISPUTED'
+                    ? 'This booking is disputed. It stays blocked until a moderator resolves it.'
+                    : `This booking is ${STATUS_LABELS[booking.status]?.toLowerCase() ?? booking.status.toLowerCase()}. No actions are available right now.`}
               </p>
             </div>
           )}

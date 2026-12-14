@@ -86,7 +86,7 @@ async function loggedInContext(browser: Browser, user: SeededUser): Promise<Brow
 }
 
 async function cleanupTestData(): Promise<void> {
-  const emails = [owner?.email, borrower?.email].filter(Boolean) as string[];
+  const emails = [owner?.email, borrower?.email].filter(Boolean);
   if (emails.length === 0) return;
   const listings = await prisma.listing.findMany({
     where: { owner: { email: { in: emails } } },

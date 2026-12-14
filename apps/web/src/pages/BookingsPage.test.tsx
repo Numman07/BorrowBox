@@ -20,7 +20,13 @@ vi.mock('../lib/api', async (importOriginal) => {
 function makeBooking(id: string, status: string): Booking {
   return {
     id,
-    listing: { id: 'listing-1', slug: 'test-drill', title: 'Test Drill', images: [] },
+    listing: {
+      id: 'listing-1',
+      slug: 'test-drill',
+      title: 'Test Drill',
+      includedAccessories: null,
+      images: [],
+    },
     owner: { id: 'owner-1', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null },
     borrower: { id: 'user-2', displayName: 'Tanvir', approximateArea: null, avatarUrl: null },
     startAt: '2026-12-20T12:00:00.000Z',

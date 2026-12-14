@@ -42,9 +42,32 @@ describe('booking policy', () => {
     expect(allowedActor('cancel', 'APPROVED')).toBe('either');
   });
 
+  it('gives READY_FOR_PICKUP cancellation to either participant (Phase 6)', () => {
+    expect(allowedActor('cancel', 'READY_FOR_PICKUP')).toBe('either');
+  });
+
   it('forbids cancellation from other states', () => {
-    expect(allowedActor('cancel', 'READY_FOR_PICKUP')).toBeNull();
     expect(allowedActor('cancel', 'ACTIVE')).toBeNull();
     expect(allowedActor('cancel', 'COMPLETED')).toBeNull();
+  });
+
+  it('gives the handover steps to the right participant', () => {
+    expect(allowedActor('ready-for-pickup', 'APPROVED')).toBe('owner');
+    expect(allowedActor('ready-for-pickup', 'PENDING')).toBeNull();
+    expect(allowedActor('confirm-pickup', 'READY_FOR_PICKUP')).toBe('borrower');
+    expect(allowedActor('confirm-pickup', 'APPROVED')).toBeNull();
+    expect(allowedActor('request-return', 'ACTIVE')).toBe('borrower');
+    expect(allowedActor('request-return', 'READY_FOR_PICKUP')).toBeNull();
+    expect(allowedActor('confirm-return', 'RETURN_REQUESTED')).toBe('owner');
+    expect(allowedActor('confirm-return', 'ACTIVE')).toBeNull();
+  });
+
+  it('lets either participant open a dispute from a live state', () => {
+    for (const status of ['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED'] as const) {
+      expect(allowedActor('dispute', status)).toBe('either');
+    }
+    expect(allowedActor('dispute', 'PENDING')).toBeNull();
+    expect(allowedActor('dispute', 'DISPUTED')).toBeNull();
+    expect(allowedActor('dispute', 'COMPLETED')).toBeNull();
   });
 });

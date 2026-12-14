@@ -8,9 +8,9 @@ import type { BookingStatus } from '@prisma/client';
  *
  * Phase 5 implements: request (create), approve, reject, cancel
  * (PENDING by the borrower, APPROVED by either participant) and
- * expiry (system). READY_FOR_PICKUP, confirm-pickup,
- * request-return, confirm-return and disputes are Phase 6;
- * DISPUTED resolution is Phase 8.
+ * expiry (system). Phase 6 implements READY_FOR_PICKUP,
+ * confirm-pickup, request-return, confirm-return, cancel from
+ * READY_FOR_PICKUP and disputes; DISPUTED resolution is Phase 8.
  */
 export type BookingAction =
   | 'approve'
@@ -45,20 +45,25 @@ export const CONFIRMED_BOOKING_STATUSES: BookingStatus[] = [
   'DISPUTED',
 ];
 
-/** Who may perform each Phase 5 action. 'either' means either
+/** Who may perform each action. 'either' means either
  * participant (owner or borrower). */
 export function allowedActor(
-  action: 'approve' | 'reject' | 'cancel',
+  action: BookingAction,
   status: BookingStatus,
 ): 'owner' | 'borrower' | 'either' | null {
   if (!BOOKING_TRANSITIONS[status].includes(action)) return null;
   if (action === 'approve' || action === 'reject') return 'owner';
-  // cancel in Phase 5: PENDING by the borrower only (the owner
-  // rejects instead); APPROVED by either participant. The
-  // READY_FOR_PICKUP cancel in the transition map arrives with
-  // Phase 6, so it is not an allowed actor yet.
+  if (action === 'ready-for-pickup') return 'owner';
+  if (action === 'confirm-pickup') return 'borrower';
+  if (action === 'request-return') return 'borrower';
+  if (action === 'confirm-return') return 'owner';
+  if (action === 'dispute') return 'either';
+  // cancel: PENDING by the borrower only (the owner rejects
+  // instead); APPROVED and READY_FOR_PICKUP by either
+  // participant. (READY_FOR_PICKUP cancel arrived with
+  // Phase 6; Phase 5 deliberately did not allow it yet.)
   if (status === 'PENDING') return 'borrower';
-  if (status === 'APPROVED') return 'either';
+  if (status === 'APPROVED' || status === 'READY_FOR_PICKUP') return 'either';
   return null;
 }
 

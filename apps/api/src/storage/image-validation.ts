@@ -74,3 +74,13 @@ export function isSafeListingImageKey(key: string): boolean {
 export function isSafeSeedImageKey(key: string): boolean {
   return /^seed-assets\/[A-Za-z0-9._-]+\.svg$/.test(key);
 }
+
+/** Private evidence storage keys are always
+ * `evidence/<uuid>.<ext>`. Only this shape is ever accepted, so a
+ * path traversal through a storage key is impossible. Evidence
+ * is never served by the public listing-image route. */
+export function isSafeEvidenceKey(key: string): boolean {
+  return /^evidence\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/.test(
+    key,
+  );
+}

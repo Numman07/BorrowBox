@@ -16,10 +16,13 @@ and return.
 > verified, and so are owner-managed listings: real PostgreSQL
 > full-text search, categories, publish/pause/archive/delete,
 > booking-terms lock, availability blocks and local image upload
-> with re-encoding and EXIF stripping — **224 API unit/e2e +
-> 38 database integration tests, 20 frontend tests and a
-> 5-project Playwright browser journey**. Bookings, messaging
-> and admin APIs arrive in Phases 5–10 per the blueprint.
+> with re-encoding and EXIF stripping — **288 API unit/e2e +
+> 39 database integration tests, 38 frontend tests and an
+> 11-pass Playwright browser journey**. Bookings with
+> approval/rejection/cancellation/expiry and the full
+> handover/return/dispute flow are done too. Messaging,
+> reviews and admin APIs arrive in Phases 7–10 per the
+> blueprint.
 
 ## Stack
 
@@ -417,16 +420,47 @@ Full detail in `docs/bookings/bookings.md`.
   current user may take in this state), and the real request
   form on `/listings/:slug` for logged-in non-owners.
 
-## Quality gates (all verified in Phase 5)
+## Handover, return and disputes (Phase 6)
+
+Approval creates a handover checklist; the owner marks the
+item ready, the borrower confirms collection (only then does
+the booking become ACTIVE), the borrower requests a return,
+and the owner inspects and confirms it — completing the
+booking with exactly one COMPLETED event. Either participant
+can open a dispute on a live booking, which blocks it until
+a moderator resolves it (Phase 8). Private evidence photos
+support both the handover and the dispute. Full detail in
+`docs/bookings/handover.md`.
+
+- `POST /bookings/:id/ready-for-pickup|confirm-pickup|request-return|confirm-return`
+  (owner / borrower / borrower / owner, each in its own
+  state only, with optional condition notes), `POST
+/bookings/:id/disputes` (either participant, reason
+  required), `POST /bookings/:id/evidence` and `GET
+/bookings/:id/evidence/:attachmentId` (participants only).
+  Cancel now also works from READY_FOR_PICKUP, by either
+  participant.
+- Every transition writes exactly one `BookingEvent` in the
+  same transaction as the state change, and records the actor
+  and timestamps on the `Handover` / `ReturnRecord` rows.
+  Wrong actor → 403, stranger → 404, wrong order or repeated
+  confirmation → 409 with no new event.
+- Evidence is validated like a listing image (magic bytes,
+  sharp re-encode, EXIF stripped, ≤5 MB, at most 8 per
+  booking) but stored under `UPLOAD_DIR/evidence/` and served
+  only to participants (`private, no-store`), never through
+  the public image route.
+
+## Quality gates (all verified in Phase 6)
 
 ```bash
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 26 suites, 265 tests, all pass
-npm run test:db     # database integration — 6 suites, 38 tests, all pass
-npm run test:web    # Vitest + Testing Library — 9 files, 32 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 8 passed, 8 skipped by design
+npm test            # Jest + Supertest — 27 suites, 288 tests, all pass
+npm run test:db     # database integration — 6 suites, 39 tests, all pass
+npm run test:web    # Vitest + Testing Library — 9 files, 38 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 11 passed, 11 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
@@ -518,7 +552,7 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 5)
+## Known limitations (Phase 6)
 
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
@@ -539,10 +573,12 @@ lockfile with development dependencies omitted.
   them directly and nothing special is needed. Full workaround
   commands: `docs/database/migrations.md`. If the Prisma version
   changes, the cache must be re-seeded for the new engine commit.
-- Listings and bookings are done; messaging, reviews and admin
-  APIs arrive in Phases 7–8, handover/return in Phase 6.
-  Booking writes have no dedicated rate limit yet (same as
-  listing writes); no idempotency key on booking creation (the
+- Listings, bookings and handover/return are done; messaging,
+  reviews and admin APIs arrive in Phases 7–8. Dispute
+  resolution arrives in Phase 8 — a DISPUTED booking has no
+  way out yet. Evidence has no delete endpoint yet. Booking
+  writes have no dedicated rate limit yet (same as listing
+  writes); no idempotency key on booking creation (the
   frontend disables double-submit, and approval is protected by
   the transaction + exclusion constraint). No notifications yet
   — the BookingEvent timeline is the audit trail (Phase 7).
@@ -579,9 +615,9 @@ lockfile with development dependencies omitted.
   `borrowbox_ci` role against a throwaway PostgreSQL service
   container with test-only credentials. The workflow has not yet
   run on GitHub Actions. The full command order was reproduced
-  locally with the exact CI role and database names during Phase 5
-  (13 Dec 2026): all gates passed, 265 + 38 + 32 tests and a
-  Playwright journey of 8 passed / 8 skipped by design, no
+  locally with the exact CI role and database names during Phase 6
+  (13 Dec 2026): all gates passed, 288 + 39 + 38 tests and a
+  Playwright journey of 11 passed / 11 skipped by design, no
   forced-exit or open-handle warnings with
   `--detectOpenHandles`. The workflow seeds the
   CI test database twice: once before the API tests (the
@@ -617,6 +653,7 @@ lockfile with development dependencies omitted.
 
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
 **Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**,
-**Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, Phase 6 Handover & Return,
+**Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, **Phase 6 Handover & Return ✓**,
+Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
 Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
 Phase 10 QA & Release.

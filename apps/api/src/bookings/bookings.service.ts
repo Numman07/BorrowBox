@@ -9,16 +9,26 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
-import { allowedActor, CONFIRMED_BOOKING_STATUSES } from './booking-policy';
+import { allowedActor, CONFIRMED_BOOKING_STATUSES, type BookingAction } from './booking-policy';
 import {
   BOOKING_INCLUDE,
   toBookingDetail,
   toBookingSummary,
   type BookingDetailResponse,
   type BookingSummaryResponse,
+  type EvidenceResponse,
 } from './booking-serializers';
 import type { BookingDecisionDto } from './dto/booking-decision.dto';
 import type { CreateBookingDto } from './dto/create-booking.dto';
+import type { HandoverNotesDto } from './dto/handover-notes.dto';
+import type { OpenDisputeDto } from './dto/open-dispute.dto';
+import { detectImageType } from '../storage/image-validation';
+import {
+  InvalidImageError,
+  processListingImage,
+  type ProcessedImage,
+} from '../storage/image-processing';
+import { StorageService } from '../storage/storage.service';
 
 export interface PaginatedBookings {
   items: BookingSummaryResponse[];
@@ -29,6 +39,32 @@ export interface PaginatedBookings {
 }
 
 const NOT_FOUND = { code: 'NOT_FOUND', message: 'Booking not found.' };
+
+/** States in which the booking is live enough for private
+ * evidence (handover photos, dispute evidence). A PENDING
+ * request has nothing to photograph yet; terminal bookings
+ * keep their history read-only. */
+const EVIDENCE_STATUSES: string[] = [
+  'APPROVED',
+  'READY_FOR_PICKUP',
+  'ACTIVE',
+  'RETURN_REQUESTED',
+  'DISPUTED',
+];
+
+/** States from which either participant may open a dispute
+ * (blueprint §5.8). A DISPUTED booking already has an open
+ * dispute; terminal bookings are closed. */
+const DISPUTABLE_STATUSES: string[] = [
+  'APPROVED',
+  'READY_FOR_PICKUP',
+  'ACTIVE',
+  'RETURN_REQUESTED',
+];
+
+/** At most 8 evidence photos per booking — the same bound as
+ * listing images (blueprint §12.4). */
+const MAX_EVIDENCE_PER_BOOKING = 8;
 
 function isOverlapRejection(error: unknown): boolean {
   // The GiST exclusion constraint (23P01) or, rarely, a PostgreSQL
@@ -55,6 +91,7 @@ export class BookingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    private readonly storage: StorageService,
   ) {}
 
   // -- Reads -------------------------------------------------------
@@ -129,7 +166,12 @@ export class BookingsService {
           })
         : booking;
     if (fresh === null) throw new NotFoundException(NOT_FOUND);
-    return toBookingDetail(fresh);
+    const evidence = await this.prisma.attachment.findMany({
+      where: { targetType: 'BOOKING', targetId: id },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, mimeType: true, sizeBytes: true, createdAt: true },
+    });
+    return toBookingDetail(fresh, evidence);
   }
 
   // -- Request -----------------------------------------------------
@@ -317,6 +359,15 @@ export class BookingsService {
           where: { id },
           data: { status: 'APPROVED', approvedAt: new Date() },
         });
+        // Approval creates the handover checklist (blueprint
+        // §5.5): the owner marks ready on it, the borrower
+        // confirms collection on it. Upsert, so an approval
+        // retried after a partial write never duplicates it.
+        await tx.handover.upsert({
+          where: { bookingId: id },
+          update: {},
+          create: { bookingId: id },
+        });
         await tx.bookingEvent.create({
           data: {
             bookingId: id,
@@ -433,6 +484,354 @@ export class BookingsService {
     return this.getBookingDetail(userId, id);
   }
 
+  // -- Handover and return (Phase 6, blueprint §5.5) -------------
+
+  /** Owner marks an APPROVED booking ready for pickup. Records
+   * the owner's confirmation and optional condition notes on
+   * the handover checklist created at approval. */
+  async readyForPickup(
+    userId: string,
+    id: string,
+    dto: HandoverNotesDto,
+  ): Promise<BookingDetailResponse> {
+    const booking = await this.loadBookingForActor(userId, id, 'ready-for-pickup');
+    await this.requireActiveUser(userId);
+    if (booking.status !== 'APPROVED') {
+      throw new ConflictException({
+        code: 'BOOKING_STATUS_INVALID',
+        message: `A ${booking.status.toLowerCase()} booking cannot be marked ready for pickup.`,
+      });
+    }
+    const conditionNotes = dto.conditionNotes ? dto.conditionNotes : null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.booking.update({ where: { id }, data: { status: 'READY_FOR_PICKUP' } });
+      await tx.handover.upsert({
+        where: { bookingId: id },
+        update: { ownerConfirmedAt: new Date(), conditionNotes },
+        create: { bookingId: id, ownerConfirmedAt: new Date(), conditionNotes },
+      });
+      await tx.bookingEvent.create({
+        data: {
+          bookingId: id,
+          actorId: userId,
+          eventType: 'READY_FOR_PICKUP',
+          fromStatus: 'APPROVED',
+          toStatus: 'READY_FOR_PICKUP',
+          note: conditionNotes,
+        },
+      });
+    });
+    return this.getBookingDetail(userId, id);
+  }
+
+  /** Borrower confirms collection. Only then does the booking
+   * become ACTIVE (blueprint §5.5). */
+  async confirmPickup(
+    userId: string,
+    id: string,
+    dto: HandoverNotesDto,
+  ): Promise<BookingDetailResponse> {
+    const booking = await this.loadBookingForActor(userId, id, 'confirm-pickup');
+    await this.requireActiveUser(userId);
+    if (booking.status !== 'READY_FOR_PICKUP') {
+      throw new ConflictException({
+        code: 'BOOKING_STATUS_INVALID',
+        message: `A ${booking.status.toLowerCase()} booking cannot be collected yet.`,
+      });
+    }
+    const note = dto.note ? dto.note : null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.booking.update({ where: { id }, data: { status: 'ACTIVE' } });
+      await tx.handover.upsert({
+        where: { bookingId: id },
+        update: { borrowerConfirmedAt: new Date() },
+        create: { bookingId: id, borrowerConfirmedAt: new Date() },
+      });
+      await tx.bookingEvent.create({
+        data: {
+          bookingId: id,
+          actorId: userId,
+          eventType: 'COLLECTED',
+          fromStatus: 'READY_FOR_PICKUP',
+          toStatus: 'ACTIVE',
+          note,
+        },
+      });
+    });
+    return this.getBookingDetail(userId, id);
+  }
+
+  /** Borrower requests a return. Creates the ReturnRecord with
+   * the borrower's condition notes. */
+  async requestReturn(
+    userId: string,
+    id: string,
+    dto: HandoverNotesDto,
+  ): Promise<BookingDetailResponse> {
+    const booking = await this.loadBookingForActor(userId, id, 'request-return');
+    await this.requireActiveUser(userId);
+    if (booking.status !== 'ACTIVE') {
+      throw new ConflictException({
+        code: 'BOOKING_STATUS_INVALID',
+        message: `A ${booking.status.toLowerCase()} booking cannot be returned yet.`,
+      });
+    }
+    const conditionNotes = dto.conditionNotes ? dto.conditionNotes : null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.booking.update({ where: { id }, data: { status: 'RETURN_REQUESTED' } });
+      await tx.returnRecord.upsert({
+        where: { bookingId: id },
+        update: { borrowerRequestedAt: new Date(), conditionNotes },
+        create: { bookingId: id, borrowerRequestedAt: new Date(), conditionNotes },
+      });
+      await tx.bookingEvent.create({
+        data: {
+          bookingId: id,
+          actorId: userId,
+          eventType: 'RETURN_REQUESTED',
+          fromStatus: 'ACTIVE',
+          toStatus: 'RETURN_REQUESTED',
+          note: conditionNotes,
+        },
+      });
+    });
+    return this.getBookingDetail(userId, id);
+  }
+
+  /** Owner inspects and confirms the return. This completes the
+   * booking with exactly one COMPLETED event — the seed's
+   * 38-event layout; RETURN_CONFIRMED exists only for the
+   * legacy 40-event demo data (see seed.ts). */
+  async confirmReturn(
+    userId: string,
+    id: string,
+    dto: HandoverNotesDto,
+  ): Promise<BookingDetailResponse> {
+    const booking = await this.loadBookingForActor(userId, id, 'confirm-return');
+    await this.requireActiveUser(userId);
+    if (booking.status !== 'RETURN_REQUESTED') {
+      throw new ConflictException({
+        code: 'BOOKING_STATUS_INVALID',
+        message: `A ${booking.status.toLowerCase()} booking cannot be confirmed as returned.`,
+      });
+    }
+    const note = dto.note ? dto.note : null;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.booking.update({
+        where: { id },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+      await tx.returnRecord.upsert({
+        where: { bookingId: id },
+        update: { ownerConfirmedAt: new Date() },
+        create: { bookingId: id, ownerConfirmedAt: new Date() },
+      });
+      await tx.bookingEvent.create({
+        data: {
+          bookingId: id,
+          actorId: userId,
+          eventType: 'COMPLETED',
+          fromStatus: 'RETURN_REQUESTED',
+          toStatus: 'COMPLETED',
+          note,
+        },
+      });
+    });
+    return this.getBookingDetail(userId, id);
+  }
+
+  // -- Disputes (Phase 6, blueprint §5.8) -------------------------
+
+  /** Either participant opens a dispute on a live booking. The
+   * booking moves to DISPUTED and stays blocked until a
+   * moderator resolves it (Phase 8). Opening a dispute is a
+   * safety action, so it is allowed even for a non-ACTIVE
+   * participant — the dispute itself is what a moderator
+   * reviews. A second open dispute on the same booking is a
+   * 409; the booking row is locked inside the transaction so
+   * two simultaneous opens cannot both succeed. */
+  async openDispute(
+    userId: string,
+    id: string,
+    dto: OpenDisputeDto,
+  ): Promise<BookingDetailResponse> {
+    const booking = await this.loadBookingForActor(userId, id, 'dispute');
+    if (!DISPUTABLE_STATUSES.includes(booking.status)) {
+      throw new ConflictException({
+        code: 'BOOKING_STATUS_INVALID',
+        message: `A ${booking.status.toLowerCase()} booking cannot be disputed.`,
+      });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const inside = await tx.booking.findUniqueOrThrow({ where: { id } });
+      if (!DISPUTABLE_STATUSES.includes(inside.status)) {
+        throw new ConflictException({
+          code: 'BOOKING_STATUS_INVALID',
+          message: `A ${inside.status.toLowerCase()} booking cannot be disputed.`,
+        });
+      }
+      const open = await tx.dispute.findFirst({
+        where: { bookingId: id, status: { in: ['OPEN', 'IN_REVIEW'] } },
+      });
+      if (open !== null) {
+        throw new ConflictException({
+          code: 'DISPUTE_ALREADY_OPEN',
+          message: 'This booking already has an open dispute.',
+        });
+      }
+      await tx.dispute.create({
+        data: {
+          bookingId: id,
+          openedById: userId,
+          reason: dto.reason,
+          description: dto.description ?? null,
+        },
+      });
+      await tx.booking.update({ where: { id }, data: { status: 'DISPUTED' } });
+      await tx.bookingEvent.create({
+        data: {
+          bookingId: id,
+          actorId: userId,
+          eventType: 'DISPUTED',
+          fromStatus: inside.status,
+          toStatus: 'DISPUTED',
+          note: dto.reason,
+        },
+      });
+    });
+    return this.getBookingDetail(userId, id);
+  }
+
+  // -- Private evidence (Phase 6, blueprint §5.5, §12.4) ----------
+
+  /** Attach a photo as private evidence to a live booking
+   * (handover photos, dispute evidence). Validated like a
+   * listing image — magic bytes, re-encode, EXIF stripped —
+   * but stored under UPLOAD_DIR/evidence/ and served only to
+   * participants, never through the public image route. */
+  async uploadEvidence(
+    userId: string,
+    id: string,
+    file: { buffer: Buffer; size: number } | undefined,
+  ): Promise<EvidenceResponse> {
+    const booking = await this.loadBookingForParticipant(userId, id);
+    if (!EVIDENCE_STATUSES.includes(booking.status)) {
+      throw new ConflictException({
+        code: 'BOOKING_STATUS_INVALID',
+        message: 'Evidence can only be added while the booking is being handed over or disputed.',
+      });
+    }
+    if (file === undefined) {
+      throw new BadRequestException({
+        code: 'BAD_REQUEST',
+        message: 'No image file was uploaded.',
+      });
+    }
+    const maxBytes = this.config.get('MAX_UPLOAD_BYTES', { infer: true });
+    if (file.size > maxBytes) {
+      throw new BadRequestException({
+        code: 'FILE_TOO_LARGE',
+        message: `Image must be at most ${Math.round(maxBytes / 1024 / 1024)} MB.`,
+      });
+    }
+    const detected = detectImageType(file.buffer);
+    if (detected === null) {
+      throw new BadRequestException({
+        code: 'INVALID_IMAGE',
+        message: 'Image must be a JPEG, PNG or WebP image.',
+      });
+    }
+    let processed: ProcessedImage;
+    try {
+      processed = await processListingImage(file.buffer, detected);
+    } catch (error) {
+      if (error instanceof InvalidImageError) {
+        throw new BadRequestException({ code: 'INVALID_IMAGE', message: error.message });
+      }
+      throw error;
+    }
+    const existingCount = await this.prisma.attachment.count({
+      where: { targetType: 'BOOKING', targetId: id },
+    });
+    if (existingCount >= MAX_EVIDENCE_PER_BOOKING) {
+      throw new ConflictException({
+        code: 'EVIDENCE_LIMIT_REACHED',
+        message: `A booking can have at most ${MAX_EVIDENCE_PER_BOOKING} evidence photos.`,
+      });
+    }
+    // Write the file first; if the row insert then fails (for
+    // example a racing upload filled the last slot), the orphan
+    // file is removed again so a failed upload leaves nothing.
+    const key = await this.storage.saveEvidenceImage(processed);
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        await Promise.resolve(
+          tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+        );
+        const countInside = await tx.attachment.count({
+          where: { targetType: 'BOOKING', targetId: id },
+        });
+        if (countInside >= MAX_EVIDENCE_PER_BOOKING) {
+          throw new ConflictException({
+            code: 'EVIDENCE_LIMIT_REACHED',
+            message: `A booking can have at most ${MAX_EVIDENCE_PER_BOOKING} evidence photos.`,
+          });
+        }
+        return tx.attachment.create({
+          data: {
+            uploaderId: userId,
+            targetType: 'BOOKING',
+            targetId: id,
+            storageKey: key,
+            mimeType: processed.mime,
+            sizeBytes: processed.buffer.length,
+          },
+        });
+      });
+      return {
+        id: created.id,
+        mimeType: created.mimeType,
+        sizeBytes: created.sizeBytes,
+        createdAt: created.createdAt.toISOString(),
+        url: `/api/v1/bookings/${id}/evidence/${created.id}`,
+      };
+    } catch (error) {
+      await this.storage.deleteEvidenceImage(key);
+      throw error;
+    }
+  }
+
+  /** Resolve an evidence file for download. Participants only:
+   * strangers get 404 from loadBookingForParticipant, and an
+   * attachment that is not this booking's evidence is null
+   * (also 404) — a crafted id can never leak another
+   * booking's, or another target type's, file. */
+  async getEvidenceFile(
+    userId: string,
+    bookingId: string,
+    attachmentId: string,
+  ): Promise<{ path: string; mime: string } | null> {
+    await this.loadBookingForParticipant(userId, bookingId);
+    const attachment = await this.prisma.attachment.findUnique({
+      where: { id: attachmentId },
+    });
+    if (
+      attachment === null ||
+      attachment.targetType !== 'BOOKING' ||
+      attachment.targetId !== bookingId
+    ) {
+      return null;
+    }
+    return this.storage.resolveEvidence(attachment.storageKey);
+  }
+
+  async readEvidenceFile(path: string): Promise<Buffer> {
+    return this.storage.readImageFile(path);
+  }
+
   // -- Expiry ------------------------------------------------------
 
   /** Expire every PENDING booking whose start has passed (optionally
@@ -497,12 +896,13 @@ export class BookingsService {
   }
 
   /** Load a booking for a decision action. Strangers get 404; the
-   * wrong participant gets 403 with an action-specific message. */
-  private async loadBookingForActor(
-    userId: string,
-    id: string,
-    action: 'approve' | 'reject' | 'cancel',
-  ) {
+   * wrong participant gets 403 with an action-specific message.
+   * The actor check runs before the state check, so the wrong
+   * participant gets 403 even when the booking is already in a
+   * state that forbids the action. Cancel and dispute accept
+   * either participant here; cancel refines the actor by state
+   * in cancelBooking. */
+  private async loadBookingForActor(userId: string, id: string, action: BookingAction) {
     const booking = await this.prisma.booking.findUnique({
       where: { id },
       include: { listing: { select: { id: true } } },
@@ -511,19 +911,50 @@ export class BookingsService {
     const isOwner = booking.ownerId === userId;
     const isBorrower = booking.borrowerId === userId;
     if (!isOwner && !isBorrower) throw new NotFoundException(NOT_FOUND);
-    if (action === 'approve' && !isOwner) {
+    if ((action === 'approve' || action === 'reject') && !isOwner) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'Only the owner can approve this booking.',
+        message:
+          action === 'approve'
+            ? 'Only the owner can approve this booking.'
+            : 'Only the owner can reject this booking.',
       });
     }
-    if (action === 'reject' && !isOwner) {
+    if ((action === 'ready-for-pickup' || action === 'confirm-return') && !isOwner) {
       throw new ForbiddenException({
         code: 'FORBIDDEN',
-        message: 'Only the owner can reject this booking.',
+        message:
+          action === 'ready-for-pickup'
+            ? 'Only the owner can mark this booking ready for pickup.'
+            : 'Only the owner can confirm this return.',
+      });
+    }
+    if ((action === 'confirm-pickup' || action === 'request-return') && !isBorrower) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message:
+          action === 'confirm-pickup'
+            ? 'Only the borrower can confirm pickup of this booking.'
+            : 'Only the borrower can request a return for this booking.',
       });
     }
     return booking;
+  }
+
+  /** Lifecycle actions need an ACTIVE actor (blueprint §6:
+   * suspended users cannot progress a booking). Defense in
+   * depth on top of the session guard, mirroring approve. */
+  private async requireActiveUser(userId: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true },
+    });
+    if (user === null || user.status !== 'ACTIVE') {
+      throw new ConflictException({
+        code: 'ACCOUNT_NOT_ACTIVE',
+        message: 'Your account is not active, so you cannot do that.',
+      });
+    }
   }
 
   private async hasBlockingBooking(

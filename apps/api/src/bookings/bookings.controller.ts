@@ -4,12 +4,18 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -17,7 +23,9 @@ import type { SessionUser } from '../auth/session.service';
 import { BookingsService } from './bookings.service';
 import { BookingDecisionDto } from './dto/booking-decision.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { HandoverNotesDto } from './dto/handover-notes.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
+import { OpenDisputeDto } from './dto/open-dispute.dto';
 
 @Controller('bookings')
 @UseGuards(SessionAuthGuard, CsrfGuard)
@@ -64,6 +72,84 @@ export class BookingsController {
     @Body() dto: BookingDecisionDto,
   ) {
     return this.bookingsService.cancelBooking(user.id, id, dto);
+  }
+
+  @Post(':id/ready-for-pickup')
+  @HttpCode(HttpStatus.OK)
+  async readyForPickup(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HandoverNotesDto,
+  ) {
+    return this.bookingsService.readyForPickup(user.id, id, dto);
+  }
+
+  @Post(':id/confirm-pickup')
+  @HttpCode(HttpStatus.OK)
+  async confirmPickup(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HandoverNotesDto,
+  ) {
+    return this.bookingsService.confirmPickup(user.id, id, dto);
+  }
+
+  @Post(':id/request-return')
+  @HttpCode(HttpStatus.OK)
+  async requestReturn(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HandoverNotesDto,
+  ) {
+    return this.bookingsService.requestReturn(user.id, id, dto);
+  }
+
+  @Post(':id/confirm-return')
+  @HttpCode(HttpStatus.OK)
+  async confirmReturn(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HandoverNotesDto,
+  ) {
+    return this.bookingsService.confirmReturn(user.id, id, dto);
+  }
+
+  @Post(':id/disputes')
+  @HttpCode(HttpStatus.CREATED)
+  async openDispute(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: OpenDisputeDto,
+  ) {
+    return this.bookingsService.openDispute(user.id, id, dto);
+  }
+
+  @Post(':id/evidence')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FileInterceptor('image'))
+  async uploadEvidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+  ) {
+    return this.bookingsService.uploadEvidence(user.id, id, file);
+  }
+
+  @Get(':id/evidence/:attachmentId')
+  async getEvidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const file = await this.bookingsService.getEvidenceFile(user.id, id, attachmentId);
+    if (file === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Evidence not found.' });
+    }
+    const buffer = await this.bookingsService.readEvidenceFile(file.path);
+    // Private evidence is participant-only: never let a shared
+    // cache store it.
+    res.type(file.mime).set('Cache-Control', 'private, no-store').send(buffer);
   }
 }
 

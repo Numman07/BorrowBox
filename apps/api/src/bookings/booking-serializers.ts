@@ -5,6 +5,12 @@ export const BOOKING_INCLUDE = {
   owner: { include: { profile: true } },
   borrower: { include: { profile: true } },
   events: { include: { actor: true }, orderBy: { createdAt: 'asc' } },
+  handover: true,
+  returnRecord: true,
+  disputes: {
+    include: { openedBy: true, resolvedBy: true },
+    orderBy: { createdAt: 'asc' },
+  },
 } as const;
 
 export type BookingWithRelations = Prisma.BookingGetPayload<{
@@ -43,12 +49,47 @@ export interface BookingEventResponse {
   createdAt: string;
 }
 
+export interface HandoverResponse {
+  ownerConfirmedAt: string | null;
+  borrowerConfirmedAt: string | null;
+  conditionNotes: string | null;
+}
+
+export interface ReturnRecordResponse {
+  borrowerRequestedAt: string | null;
+  ownerConfirmedAt: string | null;
+  conditionNotes: string | null;
+}
+
+export interface DisputeResponse {
+  id: string;
+  reason: string;
+  description: string | null;
+  status: string;
+  resolution: string | null;
+  openedBy: { id: string; displayName: string };
+  resolvedBy: { id: string; displayName: string } | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface EvidenceResponse {
+  id: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  url: string;
+}
+
 export interface BookingSummaryResponse {
   id: string;
   listing: {
     id: string;
     slug: string;
     title: string;
+    /** Included accessories, shown read-only in the handover
+     * checklist (blueprint §5.5). Never a price or location. */
+    includedAccessories: string | null;
     images: BookingImageSummary[];
   };
   owner: ParticipantSummary;
@@ -66,6 +107,14 @@ export interface BookingSummaryResponse {
 
 export interface BookingDetailResponse extends BookingSummaryResponse {
   events: BookingEventResponse[];
+  /** Null until approval creates the handover checklist. */
+  handover: HandoverResponse | null;
+  /** Null until the borrower requests a return. */
+  returnRecord: ReturnRecordResponse | null;
+  disputes: DisputeResponse[];
+  /** Private evidence attached to this booking (targetType
+   * BOOKING). Participants only; never on the list view. */
+  evidence: EvidenceResponse[];
 }
 
 function toParticipant(user: {
@@ -103,6 +152,7 @@ function toBookingSummary(booking: BookingWithRelations | BookingListItem): Book
       id: booking.listing.id,
       slug: booking.listing.slug,
       title: booking.listing.title,
+      includedAccessories: booking.listing.includedAccessories ?? null,
       images: toBookingImages(booking.listing),
     },
     owner: toParticipant(booking.owner),
@@ -119,7 +169,10 @@ function toBookingSummary(booking: BookingWithRelations | BookingListItem): Book
   };
 }
 
-export function toBookingDetail(booking: BookingWithRelations): BookingDetailResponse {
+export function toBookingDetail(
+  booking: BookingWithRelations,
+  evidence: Array<{ id: string; mimeType: string; sizeBytes: number; createdAt: Date }> = [],
+): BookingDetailResponse {
   return {
     ...toBookingSummary(booking),
     events: booking.events.map((event) => ({
@@ -131,6 +184,43 @@ export function toBookingDetail(booking: BookingWithRelations): BookingDetailRes
         event.actor === null ? null : { id: event.actor.id, displayName: event.actor.displayName },
       note: event.note,
       createdAt: event.createdAt.toISOString(),
+    })),
+    handover:
+      booking.handover === null
+        ? null
+        : {
+            ownerConfirmedAt: booking.handover.ownerConfirmedAt?.toISOString() ?? null,
+            borrowerConfirmedAt: booking.handover.borrowerConfirmedAt?.toISOString() ?? null,
+            conditionNotes: booking.handover.conditionNotes,
+          },
+    returnRecord:
+      booking.returnRecord === null
+        ? null
+        : {
+            borrowerRequestedAt: booking.returnRecord.borrowerRequestedAt?.toISOString() ?? null,
+            ownerConfirmedAt: booking.returnRecord.ownerConfirmedAt?.toISOString() ?? null,
+            conditionNotes: booking.returnRecord.conditionNotes,
+          },
+    disputes: booking.disputes.map((dispute) => ({
+      id: dispute.id,
+      reason: dispute.reason,
+      description: dispute.description,
+      status: dispute.status,
+      resolution: dispute.resolution,
+      openedBy: { id: dispute.openedBy.id, displayName: dispute.openedBy.displayName },
+      resolvedBy:
+        dispute.resolvedBy === null
+          ? null
+          : { id: dispute.resolvedBy.id, displayName: dispute.resolvedBy.displayName },
+      resolvedAt: dispute.resolvedAt?.toISOString() ?? null,
+      createdAt: dispute.createdAt.toISOString(),
+    })),
+    evidence: evidence.map((item) => ({
+      id: item.id,
+      mimeType: item.mimeType,
+      sizeBytes: item.sizeBytes,
+      createdAt: item.createdAt.toISOString(),
+      url: `/api/v1/bookings/${booking.id}/evidence/${item.id}`,
     })),
   };
 }

@@ -85,6 +85,7 @@ export const TEST_USER_PREFIX = 'auth-e2e-';
 export const USERS_TEST_PREFIX = 'users-e2e-';
 export const LISTINGS_TEST_PREFIX = 'listings-e2e-';
 export const BOOKINGS_TEST_PREFIX = 'bookings-e2e-';
+export const HANDOVER_TEST_PREFIX = 'handover-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
   return `${prefix}${randomUUID()}@borrowbox.local`;
@@ -317,6 +318,24 @@ export class TestClient {
       if (token !== undefined) req = req.set('X-CSRF-Token', token);
     }
     const res = await req.attach('avatar', buffer, filename);
+    this.storeCookies(res);
+    return toTestResponse(res);
+  }
+
+  async attachEvidence(
+    bookingId: string,
+    buffer: Buffer,
+    filename: string,
+    opts: { csrf?: boolean } = {},
+  ): Promise<TestResponse> {
+    let req = request(this.server)
+      .post(`/api/v1/bookings/${bookingId}/evidence`)
+      .set('Cookie', this.cookieHeader());
+    if (opts.csrf !== false) {
+      const token = this.csrfToken();
+      if (token !== undefined) req = req.set('X-CSRF-Token', token);
+    }
+    const res = await req.attach('image', buffer, filename);
     this.storeCookies(res);
     return toTestResponse(res);
   }

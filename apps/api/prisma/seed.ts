@@ -167,9 +167,16 @@ export async function seed(): Promise<void> {
   ] as const;
   const categoryBySlug = new Map<string, string>();
   for (const category of categories) {
+    // Repair the display name on re-seed: database tests create
+    // colliding-slug categories with a lowercase name (for example
+    // createCategory(prisma, 'tools') leaves name 'tools'), and the
+    // CI workflow re-seeds before the browser tests, which select the
+    // category by its canonical label ('Tools'). A no-op update here
+    // left the corrupted name in place and every listing-creation
+    // journey timed out waiting for the 'Tools' option.
     const row = await prisma.category.upsert({
       where: { slug: category.slug },
-      update: {},
+      update: { name: category.name },
       create: category,
     });
     categoryBySlug.set(category.slug, row.id);

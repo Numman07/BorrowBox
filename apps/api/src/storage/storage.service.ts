@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Env } from '../config/env.validation';
-import { isSafeListingImageKey, isSafeSeedImageKey, mimeForExtension } from './image-validation';
+import {
+  isSafeEvidenceKey,
+  isSafeListingImageKey,
+  isSafeSeedImageKey,
+  mimeForExtension,
+} from './image-validation';
 import type { ProcessedImage } from './image-processing';
 
 /**
@@ -24,6 +29,13 @@ export class StorageService {
 
   private listingsDir(): string {
     return join(this.config.get('UPLOAD_DIR', { infer: true }), 'listings');
+  }
+
+  /** Private evidence lives in its own directory, never under
+   * listings/, and is served only through the participant-only
+   * evidence route (never the public image route). */
+  private evidenceDir(): string {
+    return join(this.config.get('UPLOAD_DIR', { infer: true }), 'evidence');
   }
 
   /** Seed SVGs sit next to the Prisma schema, in src/ and dist/. */
@@ -47,6 +59,36 @@ export class StorageService {
     await rm(join(this.listingsDir(), key.slice('listings/'.length)), { force: true }).catch(
       () => undefined,
     );
+  }
+
+  /** Store a processed evidence image. Returns its storage key
+   * (`evidence/<uuid>.<ext>`). */
+  async saveEvidenceImage(image: ProcessedImage): Promise<string> {
+    const dir = this.evidenceDir();
+    await mkdir(dir, { recursive: true });
+    const key = `evidence/${randomUUID()}.${image.ext}`;
+    await writeFile(join(dir, key.slice('evidence/'.length)), image.buffer);
+    return key;
+  }
+
+  /** Remove a stored evidence image (best-effort, never fatal). */
+  async deleteEvidenceImage(key: string): Promise<void> {
+    if (!isSafeEvidenceKey(key)) return;
+    await rm(join(this.evidenceDir(), key.slice('evidence/'.length)), { force: true }).catch(
+      () => undefined,
+    );
+  }
+
+  /**
+   * Resolve an evidence storage key to a file on disk.
+   * Returns null for any key outside the evidence shape.
+   */
+  resolveEvidence(key: string): { path: string; mime: string } | null {
+    if (!isSafeEvidenceKey(key)) return null;
+    const ext = key.slice(key.lastIndexOf('.') + 1);
+    const mime = mimeForExtension(ext);
+    if (mime === null) return null;
+    return { path: join(this.evidenceDir(), key.slice('evidence/'.length)), mime };
   }
 
   /**

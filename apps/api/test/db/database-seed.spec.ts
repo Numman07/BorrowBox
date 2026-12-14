@@ -59,6 +59,34 @@ describe('Seed idempotency', () => {
     });
   });
 
+  it('repairs a colliding category display name left by another test suite', async () => {
+    process.env.DATABASE_URL = getTestDatabaseUrl();
+    process.env.NODE_ENV = 'test';
+    const { seed } = await import('../../prisma/seed');
+    await seed();
+    const before = await countAll(prisma);
+
+    // Database suites create categories by slug with the slug as the
+    // display name (createCategory(prisma, 'tools') leaves name
+    // 'tools'). The CI workflow re-seeds before the browser tests,
+    // which select the category by its canonical label ('Tools'), so a
+    // re-seed must restore the canonical display name instead of
+    // leaving the colliding row untouched.
+    await prisma.category.update({
+      where: { slug: 'tools' },
+      data: { name: 'tools' },
+    });
+    expect(await prisma.category.findUniqueOrThrow({ where: { slug: 'tools' } })).toMatchObject({
+      name: 'tools',
+    });
+
+    await seed();
+    expect(await prisma.category.findUniqueOrThrow({ where: { slug: 'tools' } })).toMatchObject({
+      name: 'Tools',
+    });
+    expect(await countAll(prisma)).toEqual(before);
+  });
+
   it('repairs the original 40-event seed twice and preserves unrelated history', async () => {
     process.env.DATABASE_URL = getTestDatabaseUrl();
     process.env.NODE_ENV = 'test';

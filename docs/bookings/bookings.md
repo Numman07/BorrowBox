@@ -15,36 +15,42 @@ come from Phase 4.
 
 All under `/api/v1`, session + CSRF required (guests get 401).
 
-| Method | Route                                                | Notes                                                                  |
-| ------ | ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| `POST` | `/listings/:id/bookings`                             | request a booking (blueprint §11.4)                                    |
-| `GET`  | `/bookings?role=borrowed\|lent&status=&page=&limit=` | my bookings; limit 1–50, default 20                                    |
-| `GET`  | `/bookings/:id`                                      | participants only; others get 404                                      |
-| `POST` | `/bookings/:id/approve`                              | owner only, PENDING only                                               |
-| `POST` | `/bookings/:id/reject`                               | owner only, PENDING only; optional `reason`                            |
-| `POST` | `/bookings/:id/cancel`                               | borrower (PENDING) or either participant (APPROVED); optional `reason` |
+| Method | Route                                                | Notes                                                                                    |
+| ------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `POST` | `/listings/:id/bookings`                             | request a booking (blueprint §11.4)                                                      |
+| `GET`  | `/bookings?role=borrowed\|lent&status=&page=&limit=` | my bookings; limit 1–50, default 20                                                      |
+| `GET`  | `/bookings/:id`                                      | participants only; others get 404                                                        |
+| `POST` | `/bookings/:id/approve`                              | owner only, PENDING only                                                                 |
+| `POST` | `/bookings/:id/reject`                               | owner only, PENDING only; optional `reason`                                              |
+| `POST` | `/bookings/:id/cancel`                               | borrower (PENDING) or either participant (APPROVED, READY_FOR_PICKUP); optional `reason` |
+| `POST` | `/bookings/:id/ready-for-pickup`                     | owner only, APPROVED only; optional `conditionNotes` (Phase 6)                           |
+| `POST` | `/bookings/:id/confirm-pickup`                       | borrower only, READY_FOR_PICKUP only; optional `note` (Phase 6)                          |
+| `POST` | `/bookings/:id/request-return`                       | borrower only, ACTIVE only; optional `conditionNotes` (Phase 6)                          |
+| `POST` | `/bookings/:id/confirm-return`                       | owner only, RETURN_REQUESTED only; optional `note` (Phase 6)                             |
+| `POST` | `/bookings/:id/disputes`                             | either participant, live states only; `reason` required (Phase 6)                        |
+| `POST` | `/bookings/:id/evidence`                             | multipart image, participant only, live states only (Phase 6)                            |
+| `GET`  | `/bookings/:id/evidence/:attachmentId`               | participant only, `private, no-store` (Phase 6)                                          |
 
-Phase 6 adds `ready-for-pickup`, `confirm-pickup`,
-`request-return` and `confirm-return`; `POST
-/bookings/:id/ready-for-pickup` currently returns 404, and the
-e2e spec asserts that so a missing Phase 6 action is never
-mistaken for a working one.
+The handover, return, dispute and evidence flows are
+documented in [`handover.md`](./handover.md).
 
 ## State machine
 
 `apps/api/src/bookings/booking-policy.ts` is the single source
 of truth: `BOOKING_TRANSITIONS` lists the permitted actions per
-status, `allowedActor` names who may perform each Phase 5
-action, `canTransition` answers the general question. A client
+status, `allowedActor` names who may perform each action, `canTransition` answers the general question. A client
 never sends a target status — every transition is an explicit
 service method (blueprint §14).
 
-| Current                                    | Permitted next (Phase 5)                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------- |
-| PENDING                                    | APPROVED (owner), REJECTED (owner), CANCELLED (borrower), EXPIRED (system)      |
-| APPROVED                                   | CANCELLED (either participant); READY_FOR_PICKUP and DISPUTED arrive in Phase 6 |
-| READY_FOR_PICKUP, ACTIVE, RETURN_REQUESTED | no Phase 5 action; Phase 6                                                      |
-| REJECTED, CANCELLED, EXPIRED, COMPLETED    | terminal                                                                        |
+| Current                                 | Permitted next                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| PENDING                                 | APPROVED (owner), REJECTED (owner), CANCELLED (borrower), EXPIRED (system)  |
+| APPROVED                                | READY_FOR_PICKUP (owner), CANCELLED (either), DISPUTED (either)             |
+| READY_FOR_PICKUP                        | ACTIVE via confirm-pickup (borrower), CANCELLED (either), DISPUTED (either) |
+| ACTIVE                                  | RETURN_REQUESTED (borrower), DISPUTED (either)                              |
+| RETURN_REQUESTED                        | COMPLETED via confirm-return (owner), DISPUTED (either)                     |
+| DISPUTED                                | nothing in normal use; resolution in Phase 8                                |
+| REJECTED, CANCELLED, EXPIRED, COMPLETED | terminal                                                                    |
 
 `DISPUTED` blocks the listing's dates (Phase 2 exclusion
 constraint) and can only be resolved through authorized
@@ -136,10 +142,11 @@ read or sweep. The response is correct either way.
 ## Serializers and privacy
 
 `booking-serializers.ts`: a booking returns its listing (id,
-slug, title, images), owner and borrower summaries (id,
+slug, title, includedAccessories, images), owner and borrower summaries (id,
 displayName, approximateArea, avatarUrl) and — on detail — the
-event timeline with actor names (null for system events).
-`replacementValue`, owner/borrower emails and any exact
+event timeline with actor names (null for system events), the
+handover checklist, the return record, open disputes and
+private evidence. `replacementValue`, owner/borrower emails and any exact
 address are never returned. Listing image URLs reuse the
 controlled Phase 4 image route.
 
@@ -155,14 +162,17 @@ controlled Phase 4 image route.
 - `/bookings/:id` — listing, participants, dates, event
   timeline, and only the actions the current user may take in
   this state (Approve / Reject with optional reason, Cancel
-  with optional reason). Other states show what is happening
+  with optional reason, the Phase 6 handover and return steps
+  with their note fields, and Open a dispute). The page also
+  shows the handover checklist, the return record, disputes
+  and private evidence. Other states show what is happening
   instead of a dead button.
 
 ## Tests
 
-- `booking-policy.spec.ts` (8): transitions, actors, terminal
-  states.
-- `booking-dto.spec.ts` (4): the Phase 3 DTO regression — the
+- `booking-policy.spec.ts` (11): transitions, actors, terminal
+  states, Phase 6 handover actors and dispute actors.
+- `booking-dto.spec.ts` (6): the Phase 3 DTO regression — the
   `@Body()`/`@Query()` parameter types are real value imports,
   so `design:paramtypes` is the DTO class.
 - `bookings.e2e-spec.ts` (29): request validation, self-booking,
@@ -172,11 +182,16 @@ controlled Phase 4 image route.
   block-after-request rollback, concurrent approvals through
   the real API (exactly one APPROVED, one PENDING, one event,
   409 `BOOKING_CONFLICT` for the loser — run three times),
-  expiry on read, expiry refusal on approve, sweep idempotence,
-  and 404 for the not-yet-built Phase 6 action.
-- Frontend Vitest (12 new): request form validation and
+  expiry on read, expiry refusal on approve, sweep idempotence.
+  The Phase 5 assertion that `ready-for-pickup` returns 404
+  now asserts 409 `BOOKING_STATUS_INVALID` instead — the
+  route exists since Phase 6, the state is wrong. Full
+  handover coverage lives in `handover.e2e-spec.ts` (18 tests;
+  see [`handover.md`](./handover.md)).
+- Frontend Vitest (12 new in Phase 5): request form validation and
   noon-UTC payload, detail-page actions per actor, bookings
-  list tabs.
+  list tabs. Phase 6 adds 6 more on the detail page (handover
+  steps, dispute form, evidence upload).
 - Playwright (3 new): two-user request → approve with reload,
   cancel path, mobile request without horizontal overflow.
   The spec seeds its lender/borrower with server-side sessions

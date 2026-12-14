@@ -400,12 +400,45 @@ export interface BookingEvent {
   createdAt: string;
 }
 
+export interface BookingHandover {
+  ownerConfirmedAt: string | null;
+  borrowerConfirmedAt: string | null;
+  conditionNotes: string | null;
+}
+
+export interface BookingReturnRecord {
+  borrowerRequestedAt: string | null;
+  ownerConfirmedAt: string | null;
+  conditionNotes: string | null;
+}
+
+export interface BookingDispute {
+  id: string;
+  reason: string;
+  description: string | null;
+  status: string;
+  resolution: string | null;
+  openedBy: { id: string; displayName: string };
+  resolvedBy: { id: string; displayName: string } | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface BookingEvidence {
+  id: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  url: string;
+}
+
 export interface Booking {
   id: string;
   listing: {
     id: string;
     slug: string;
     title: string;
+    includedAccessories: string | null;
     images: ListingImage[];
   };
   owner: BookingParticipant;
@@ -420,6 +453,10 @@ export interface Booking {
   createdAt: string;
   updatedAt: string;
   events?: BookingEvent[];
+  handover?: BookingHandover | null;
+  returnRecord?: BookingReturnRecord | null;
+  disputes?: BookingDispute[];
+  evidence?: BookingEvidence[];
 }
 
 export interface PaginatedBookings {
@@ -456,6 +493,52 @@ export const bookingsApi = {
   },
   cancel(id: string, reason?: string): Promise<Booking> {
     return json(`/api/v1/bookings/${encodeURIComponent(id)}/cancel`, 'POST', { reason });
+  },
+  readyForPickup(id: string, conditionNotes?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/ready-for-pickup`, 'POST', {
+      conditionNotes,
+    });
+  },
+  confirmPickup(id: string, note?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/confirm-pickup`, 'POST', { note });
+  },
+  requestReturn(id: string, conditionNotes?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/request-return`, 'POST', {
+      conditionNotes,
+    });
+  },
+  confirmReturn(id: string, note?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/confirm-return`, 'POST', { note });
+  },
+  openDispute(id: string, reason: string, description?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/disputes`, 'POST', {
+      reason,
+      description,
+    });
+  },
+  async uploadEvidence(id: string, file: File): Promise<BookingEvidence> {
+    await ensureCsrfCookie();
+    const token = readCookie('borrowbox_csrf');
+    const form = new FormData();
+    form.append('image', file);
+    const res = await fetch(`${API_BASE_URL}/api/v1/bookings/${encodeURIComponent(id)}/evidence`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { 'X-CSRF-Token': token } : {},
+      body: form,
+    });
+    const text = await res.text();
+    const body: unknown = text === '' ? null : (JSON.parse(text) as unknown);
+    if (!res.ok) {
+      const errorBody = (body ?? {}) as Record<string, unknown>;
+      throw new ApiError(
+        res.status,
+        typeof errorBody.code === 'string' ? errorBody.code : 'ERROR',
+        typeof errorBody.message === 'string' ? errorBody.message : 'Upload failed.',
+        Array.isArray(errorBody.details) ? (errorBody.details as FieldError[]) : [],
+      );
+    }
+    return body as BookingEvidence;
   },
 };
 
