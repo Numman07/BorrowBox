@@ -205,6 +205,184 @@ export const usersApi = {
   },
 };
 
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+}
+
+export interface ListingImage {
+  id: string;
+  url: string;
+  altText: string | null;
+  sortOrder: number;
+}
+
+export interface ListingOwner {
+  id: string;
+  displayName: string;
+  approximateArea: string | null;
+  avatarUrl: string | null;
+}
+
+export interface Listing {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  condition: string;
+  lendingMode: string;
+  optionalFee: string | null;
+  feeCurrency: string;
+  brand: string | null;
+  model: string | null;
+  includedAccessories: string | null;
+  pickupArea: string;
+  rules: string | null;
+  status: string;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  category: Category;
+  owner: ListingOwner;
+  images: ListingImage[];
+  replacementValue?: string | null;
+  bookingTermsLocked?: boolean;
+}
+
+export interface PaginatedListings {
+  items: Listing[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AvailabilityBlock {
+  id?: string;
+  startAt: string;
+  endAt: string;
+  reason?: string | null;
+}
+
+export interface Availability {
+  blocks: AvailabilityBlock[];
+  bookedRanges: Array<{ startAt: string; endAt: string }>;
+}
+
+export interface CreateListingInput {
+  title: string;
+  description: string;
+  categoryId: string;
+  condition: string;
+  lendingMode?: string;
+  optionalFee?: number;
+  feeCurrency?: string;
+  brand?: string;
+  model?: string;
+  replacementValue?: number;
+  includedAccessories?: string;
+  pickupArea: string;
+  rules?: string;
+}
+
+export type UpdateListingInput = Partial<CreateListingInput>;
+
+/** An API-relative image URL as an absolute URL for <img>. */
+export function listingImageSrc(url: string): string {
+  return `${API_BASE_URL}${url}`;
+}
+
+function buildQuery(params: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text === '' ? '' : `?${text}`;
+}
+
+export const listingsApi = {
+  listCategories(): Promise<{ categories: Category[] }> {
+    return apiFetch<{ categories: Category[] }>('/api/v1/categories').then((r) => r.body);
+  },
+  search(params: Record<string, string | number | undefined>): Promise<PaginatedListings> {
+    return apiFetch<PaginatedListings>(`/api/v1/listings${buildQuery(params)}`).then((r) => r.body);
+  },
+  getBySlug(slug: string): Promise<Listing> {
+    return apiFetch<Listing>(`/api/v1/listings/${encodeURIComponent(slug)}`).then((r) => r.body);
+  },
+  getMine(params: Record<string, string | number | undefined>): Promise<PaginatedListings> {
+    return apiFetch<PaginatedListings>(`/api/v1/listings/mine${buildQuery(params)}`).then(
+      (r) => r.body,
+    );
+  },
+  create(data: CreateListingInput): Promise<Listing> {
+    return json('/api/v1/listings', 'POST', data);
+  },
+  update(id: string, data: UpdateListingInput): Promise<Listing> {
+    return json(`/api/v1/listings/${encodeURIComponent(id)}`, 'PATCH', data);
+  },
+  publish(id: string): Promise<Listing> {
+    return json(`/api/v1/listings/${encodeURIComponent(id)}/publish`, 'POST', {});
+  },
+  pause(id: string): Promise<Listing> {
+    return json(`/api/v1/listings/${encodeURIComponent(id)}/pause`, 'POST', {});
+  },
+  archive(id: string): Promise<Listing> {
+    return json(`/api/v1/listings/${encodeURIComponent(id)}/archive`, 'POST', {});
+  },
+  remove(id: string): Promise<{ message: string }> {
+    return json(`/api/v1/listings/${encodeURIComponent(id)}`, 'DELETE', {});
+  },
+  getAvailability(id: string): Promise<Availability> {
+    return apiFetch<Availability>(`/api/v1/listings/${encodeURIComponent(id)}/availability`).then(
+      (r) => r.body,
+    );
+  },
+  replaceBlocks(
+    id: string,
+    blocks: Array<{ startAt: string; endAt: string; reason?: string }>,
+  ): Promise<{ blocks: AvailabilityBlock[] }> {
+    return json(`/api/v1/listings/${encodeURIComponent(id)}/availability-blocks`, 'PUT', {
+      blocks,
+    });
+  },
+  async uploadImage(id: string, file: File, altText?: string): Promise<ListingImage> {
+    await ensureCsrfCookie();
+    const token = readCookie('borrowbox_csrf');
+    const form = new FormData();
+    form.append('image', file);
+    if (altText !== undefined && altText !== '') form.append('altText', altText);
+    const res = await fetch(`${API_BASE_URL}/api/v1/listings/${encodeURIComponent(id)}/images`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { 'X-CSRF-Token': token } : {},
+      body: form,
+    });
+    const text = await res.text();
+    const body: unknown = text === '' ? null : (JSON.parse(text) as unknown);
+    if (!res.ok) {
+      const errorBody = (body ?? {}) as Record<string, unknown>;
+      throw new ApiError(
+        res.status,
+        typeof errorBody.code === 'string' ? errorBody.code : 'ERROR',
+        typeof errorBody.message === 'string' ? errorBody.message : 'Upload failed.',
+        Array.isArray(errorBody.details) ? (errorBody.details as FieldError[]) : [],
+      );
+    }
+    return body as ListingImage;
+  },
+  deleteImage(id: string, imageId: string): Promise<{ message: string }> {
+    return json(
+      `/api/v1/listings/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,
+      'DELETE',
+      {},
+    );
+  },
+};
+
 export async function checkApiHealth(): Promise<boolean> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/health/live`);

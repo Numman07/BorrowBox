@@ -79,6 +79,18 @@ jobs:
       - name: Apply migrations to the test database
         run: npm run prisma:migrate:deploy
 
+      - name: Seed the test database (demo data for API + browser tests)
+        # The listings API tests and the browser journeys assert the
+        # seeded categories and listings exist, so the CI test
+        # database is seeded exactly like a local development
+        # database. The seed is idempotent and synthetic-only, and
+        # it refuses any database whose name is not borrowbox or
+        # borrowbox_test. NODE_ENV=test is set for this step only:
+        # the seed refuses a missing NODE_ENV.
+        run: npm run db:seed
+        env:
+          NODE_ENV: test
+
       - name: Test (Jest + Supertest, API)
         run: npm test
 
@@ -97,10 +109,21 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      - name: Re-seed the test database for the browser journey
+        # The database integration tests truncate every table
+        # (truncateAll), so the demo data seeded above is gone by
+        # now. The browser journeys assert the seeded categories
+        # and listings exist, so seed again. Idempotent.
+        run: npm run db:seed
+        env:
+          NODE_ENV: test
+
       - name: Test (browser journey, real API + PostgreSQL)
         # Migrates, rebuilds both apps, then runs the Playwright
-        # journey (desktop full auth flow + mobile register flow)
-        # against the throwaway CI database. The API runs with the
-        # local mail provider so the journey can read the
-        # verification link from the outbox.
+        # journeys (desktop auth flow + mobile register flow +
+        # listings browse/create/publish flows) against the
+        # throwaway CI database, which the seed step above filled
+        # with demo data. The API runs with the local mail provider
+        # so the journey can read the verification link from the
+        # outbox.
         run: npm run test:e2e

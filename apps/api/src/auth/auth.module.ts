@@ -6,6 +6,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { CsrfCookieMiddleware } from './csrf-cookie.middleware';
 import { CsrfGuard } from './csrf.guard';
+import { OptionalSessionAuthGuard } from './optional-session-auth.guard';
 import { PasswordService } from './password.service';
 import { RateLimitGuard } from './rate-limit.guard';
 import { RateLimitStore } from './rate-limit.store';
@@ -32,6 +33,7 @@ import { TokenService } from './tokens.service';
     TokenService,
     SessionService,
     SessionAuthGuard,
+    OptionalSessionAuthGuard,
     CsrfGuard,
     RolesGuard,
     RateLimitStore,
@@ -43,6 +45,7 @@ import { TokenService } from './tokens.service';
     TokenService,
     SessionService,
     SessionAuthGuard,
+    OptionalSessionAuthGuard,
     CsrfGuard,
     RolesGuard,
     RateLimitStore,

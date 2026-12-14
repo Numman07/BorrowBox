@@ -1,0 +1,60 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * Phase 4 mobile journey (Pixel 7, 360px-class viewport):
+ * register, create a listing on a phone-sized screen, and check
+ * the browse page has no horizontal overflow.
+ *
+ * Registers once (auto-login); makes no login attempts, so it
+ * stays clear of the login rate limit the auth journey uses up.
+ */
+
+const PASSWORD = 'TestPassword123456';
+
+test('mobile: register and create a listing without horizontal overflow', async ({ page }) => {
+  test.skip(
+    test.info().project.name !== 'mobile',
+    'mobile journey runs on the mobile project only',
+  );
+  const stamp = Date.now();
+  const title = `Mobile Drill ${stamp}`;
+  const email = `playwright-listings-mobile-${stamp}@borrowbox.local`;
+
+  await page.goto('/register');
+  await page.getByLabel('Display name').fill('Mobile Lender');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password (at least 12 characters)').fill(PASSWORD);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+
+  await page.goto('/listings/new');
+  await page.getByLabel('Title').fill(title);
+  await page.getByLabel('Description').fill('A drill created from a phone.');
+  await page.getByLabel('Category').selectOption({ label: 'Tools' });
+  await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
+  await page.getByRole('button', { name: 'Create listing' }).click();
+  await expect(page.getByText('Listing created as a draft.')).toBeVisible();
+
+  // The draft survives a reload: the edit page still shows it.
+  await page.reload();
+  await expect(page.getByLabel('Title')).toHaveValue(title);
+
+  // And it is listed in My listings after the reload.
+  await page.goto('/my-listings');
+  await expect(page.getByRole('link', { name: title })).toBeVisible();
+
+  // No horizontal overflow on the edit page or the browse page.
+  for (const url of ['/listings/new', '/browse']) {
+    await page.goto(url);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  }
+  await page.goto(`/browse?q=${encodeURIComponent(title)}`);
+  await expect(page.getByText('No listings match your search')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+});

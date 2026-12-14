@@ -1,0 +1,190 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { CsrfGuard } from '../auth/csrf.guard';
+import { CurrentUser, OptionalCurrentUser } from '../auth/current-user.decorator';
+import { OptionalSessionAuthGuard } from '../auth/optional-session-auth.guard';
+import { SessionAuthGuard } from '../auth/session-auth.guard';
+import type { SessionUser } from '../auth/session.service';
+import { ListingsService } from './listings.service';
+import type { ListingAction } from './listing-policy';
+import { CreateListingDto } from './dto/create-listing.dto';
+import { UpdateListingDto } from './dto/update-listing.dto';
+import { MyListingsQueryDto, SearchListingsDto } from './dto/search-listings.dto';
+import { ReplaceAvailabilityBlocksDto } from './dto/availability-blocks.dto';
+import { UploadImageDto } from './dto/upload-image.dto';
+
+/**
+ * Listings endpoints (blueprint §11.3).
+ *
+ * Public reads: search, detail by slug, availability, image
+ * files. Everything that changes data needs a session + CSRF
+ * token. Listing IDs in URLs are never trusted for ownership —
+ * the service checks the owner on every write.
+ *
+ * NOTE: DTOs are value-imported here, never `import type` (see
+ * docs/auth/authentication.md — the Phase 3 DTO metadata bug).
+ * Route order matters: /mine is declared before /:slug so the
+ * literal path wins.
+ */
+@Controller('listings')
+export class ListingsController {
+  constructor(private readonly listings: ListingsService) {}
+
+  @Get()
+  async search(@Query() query: SearchListingsDto) {
+    return this.listings.searchListings(query);
+  }
+
+  @Get('mine')
+  @UseGuards(SessionAuthGuard)
+  async myListings(@CurrentUser() user: SessionUser, @Query() query: MyListingsQueryDto) {
+    return this.listings.getMyListings(user.id, query);
+  }
+
+  @Get(':slug')
+  @UseGuards(OptionalSessionAuthGuard)
+  async getBySlug(@Param('slug') slug: string, @OptionalCurrentUser() viewer: SessionUser | null) {
+    const detail = await this.listings.getListingDetail(slug, viewer?.id ?? null);
+    if (detail === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Listing not found.' });
+    }
+    return detail;
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async create(@CurrentUser() user: SessionUser, @Body() dto: CreateListingDto) {
+    return this.listings.createListing(user.id, dto);
+  }
+
+  @Patch(':id')
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async update(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateListingDto,
+  ) {
+    return this.listings.updateListing(user.id, id, dto);
+  }
+
+  @Post(':id/publish')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async publish(@CurrentUser() user: SessionUser, @Param('id') id: string) {
+    return this.changeStatus(user, id, 'publish');
+  }
+
+  @Post(':id/pause')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async pause(@CurrentUser() user: SessionUser, @Param('id') id: string) {
+    return this.changeStatus(user, id, 'pause');
+  }
+
+  @Post(':id/archive')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async archive(@CurrentUser() user: SessionUser, @Param('id') id: string) {
+    return this.changeStatus(user, id, 'archive');
+  }
+
+  private changeStatus(user: SessionUser, id: string, action: ListingAction) {
+    return this.listings.changeStatus(user.id, id, action);
+  }
+
+  @Delete(':id')
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async remove(@CurrentUser() user: SessionUser, @Param('id') id: string) {
+    await this.listings.deleteListing(user.id, id);
+    return { message: 'Listing deleted.' };
+  }
+
+  @Post(':id/images')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  @UseInterceptors(FileInterceptor('image'))
+  async uploadImage(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body() dto: UploadImageDto,
+    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+  ) {
+    return this.listings.uploadImage(user.id, id, file, dto.altText);
+  }
+
+  @Delete(':id/images/:imageId')
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async deleteImage(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Param('imageId') imageId: string,
+  ) {
+    await this.listings.deleteImage(user.id, id, imageId);
+    return { message: 'Image removed.' };
+  }
+
+  @Get(':slug/images/:imageId')
+  @UseGuards(OptionalSessionAuthGuard)
+  async getImage(
+    @Param('slug') slug: string,
+    @Param('imageId') imageId: string,
+    @OptionalCurrentUser() viewer: SessionUser | null,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const file = await this.listings.getImageFile(slug, imageId, viewer?.id ?? null);
+    if (file === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Image not found.' });
+    }
+    const buffer = await this.listings.readImageFile(file.path);
+    // Published images are public and cacheable for a day.
+    // Draft/paused images are owner-only: never let a shared
+    // cache store them.
+    const cacheControl = file.published ? 'public, max-age=86400' : 'private, no-store';
+    res.type(file.mime).set('Cache-Control', cacheControl).send(buffer);
+  }
+
+  @Put(':id/availability-blocks')
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  async replaceBlocks(
+    @CurrentUser() user: SessionUser,
+    @Param('id') id: string,
+    @Body() dto: ReplaceAvailabilityBlocksDto,
+  ) {
+    const blocks = await this.listings.replaceAvailabilityBlocks(user.id, id, dto);
+    return { blocks };
+  }
+
+  @Get(':id/availability')
+  @UseGuards(OptionalSessionAuthGuard)
+  async getAvailability(
+    @Param('id') id: string,
+    @OptionalCurrentUser() viewer: SessionUser | null,
+  ) {
+    // :id here is the listing UUID (the availability route is
+    // addressed by id, unlike detail which uses the slug).
+    const availability = await this.listings.getAvailabilityById(id, viewer?.id ?? null);
+    if (availability === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Listing not found.' });
+    }
+    return availability;
+  }
+}

@@ -1,7 +1,11 @@
 # BorrowBox — database schema
 
-Phase 3. Source of truth: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. Blueprint §10.
+Phase 4. Source of truth: `apps/api/prisma/schema.prisma` and
+`apps/api/prisma/migrations/`. No schema change in Phase 4 — the
+only new database object is the listing full-text GIN index from
+migration `20261213003000_add_listing_fulltext_index`, which needs
+the `fullTextSearchPostgres` preview feature for the Prisma `search`
+filter (see `docs/listings/search.md`). Blueprint §10.
 22 tables: the 18 Phase 2 entities plus the 4 Phase 3 auth tables
 (`sessions`, `email_verification_tokens`, `password_reset_tokens`,
 `account_deletion_requests`).

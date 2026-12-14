@@ -79,7 +79,7 @@ test('auth journey: register, verify, profile, password change, deletion request
   await expect(page.getByText('Your email has been verified.')).toBeVisible();
   // The verify page links to log in; the session is still live, so
   // that lands back on the profile page.
-  await page.getByRole('link', { name: 'Log in' }).click();
+  await page.locator('#main').getByRole('link', { name: 'Log in' }).click();
   await expect(page.getByText('Email: verified')).toBeVisible();
 
   // Edit the profile and see the change persist after a reload.

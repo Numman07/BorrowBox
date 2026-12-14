@@ -13,7 +13,8 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.6.6",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.6"
   },
   "description": "BorrowBox API — NestJS REST API (modular monolith).",
   "engines": {

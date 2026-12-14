@@ -347,6 +347,9 @@ describe('Profiles', () => {
       expect(served.status).toBe(200);
       expect(served.headers['content-type']).toBe('image/png');
       expect(Buffer.compare(Buffer.from(served.body as unknown as Buffer), png1x1)).toBe(0);
+      // Avatars are embedded cross-origin by the web app; the
+      // CORP header must allow that (same fix as listing images).
+      expect(served.headers['cross-origin-resource-policy']).toBe('cross-origin');
 
       const path = await avatarPathFor(me.body.id as string);
       expect(path).not.toBeNull();

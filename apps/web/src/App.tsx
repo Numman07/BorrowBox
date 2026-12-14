@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { checkApiHealth } from './lib/api';
 import Landing from './pages/Landing';
+import BrowsePage from './pages/BrowsePage';
+import ListingDetailPage from './pages/ListingDetailPage';
+import ListingFormPage from './pages/ListingFormPage';
+import MyListingsPage from './pages/MyListingsPage';
 import RegisterPage from './pages/RegisterPage';
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -69,6 +73,9 @@ function Header(): React.ReactElement {
           aria-label="Main navigation"
           className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex"
         >
+          <Link className="hover:text-cyan-800" to="/browse">
+            Browse
+          </Link>
           <a className="hover:text-cyan-800" href="/#categories">
             Categories
           </a>
@@ -78,6 +85,11 @@ function Header(): React.ReactElement {
           <a className="hover:text-cyan-800" href="/#safety">
             Safety
           </a>
+          {user !== null ? (
+            <Link className="hover:text-cyan-800" to="/my-listings">
+              My listings
+            </Link>
+          ) : null}
         </nav>
         <div className="flex items-center gap-3">
           {user !== null ? (
@@ -115,8 +127,36 @@ function Header(): React.ReactElement {
           <ApiStatusBadge status={apiStatus} />
         </div>
       </div>
+      <nav
+        aria-label="Main navigation"
+        className="flex items-center gap-4 overflow-x-auto border-t border-slate-100 px-4 py-2 text-sm font-medium text-slate-600 md:hidden"
+      >
+        <Link className="shrink-0 hover:text-cyan-800" to="/browse">
+          Browse
+        </Link>
+        {user !== null ? (
+          <>
+            <Link className="shrink-0 hover:text-cyan-800" to="/my-listings">
+              My listings
+            </Link>
+            <Link className="shrink-0 hover:text-cyan-800" to="/listings/new">
+              Create a listing
+            </Link>
+          </>
+        ) : null}
+      </nav>
     </header>
   );
+}
+
+/** The edit page remounts per listing (keyed by slug): the form
+ * keeps per-listing state (prefill guard, the ?created=1 notice)
+ * that must reset when the listing changes. Without the key,
+ * navigating from /listings/new to /listings/:slug/edit reuses
+ * the same component instance and the create notice never shows. */
+function EditListingPage(): React.ReactElement {
+  const { slug } = useParams();
+  return <ListingFormPage key={slug ?? 'edit'} />;
 }
 
 export default function App(): React.ReactElement {
@@ -134,6 +174,11 @@ export default function App(): React.ReactElement {
           <main id="main">
             <Routes>
               <Route path="/" element={<Landing />} />
+              <Route path="/browse" element={<BrowsePage />} />
+              <Route path="/listings/new" element={<ListingFormPage key="new" />} />
+              <Route path="/listings/:slug" element={<ListingDetailPage />} />
+              <Route path="/listings/:slug/edit" element={<EditListingPage />} />
+              <Route path="/my-listings" element={<MyListingsPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />

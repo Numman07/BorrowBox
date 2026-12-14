@@ -49,7 +49,16 @@ export async function createAuthTestApp(): Promise<AuthTestApp> {
   const app = moduleFixture.createNestApplication();
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
-  app.use(helmet({ contentSecurityPolicy: false }));
+  // Same helmet configuration as main.ts: no CSP (the API serves
+  // no HTML), CORP cross-origin so the web app on its own origin
+  // can embed API-served listing photos and avatars in <img>
+  // tags (see the comment in main.ts).
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cookieParser());
   app.use(requestIdMiddleware);
   app.useGlobalFilters(new HttpExceptionFilter());
@@ -74,6 +83,7 @@ export async function createAuthTestApp(): Promise<AuthTestApp> {
 
 export const TEST_USER_PREFIX = 'auth-e2e-';
 export const USERS_TEST_PREFIX = 'users-e2e-';
+export const LISTINGS_TEST_PREFIX = 'listings-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
   return `${prefix}${randomUUID()}@borrowbox.local`;
@@ -243,6 +253,21 @@ export class TestClient {
     return toTestResponse(res);
   }
 
+  async put(
+    path: string,
+    body: Record<string, unknown>,
+    opts: { csrf?: boolean; csrfValue?: string } = {},
+  ): Promise<TestResponse> {
+    let req = request(this.server).put(path).set('Cookie', this.cookieHeader());
+    if (opts.csrf !== false) {
+      const token = opts.csrfValue ?? this.csrfToken();
+      if (token !== undefined) req = req.set('X-CSRF-Token', token);
+    }
+    const res = await req.send(body);
+    this.storeCookies(res);
+    return toTestResponse(res);
+  }
+
   async delete(
     path: string,
     body: Record<string, unknown>,
@@ -254,6 +279,26 @@ export class TestClient {
       if (token !== undefined) req = req.set('X-CSRF-Token', token);
     }
     const res = await req.send(body);
+    this.storeCookies(res);
+    return toTestResponse(res);
+  }
+
+  async attachImage(
+    listingId: string,
+    buffer: Buffer,
+    filename: string,
+    altText?: string,
+    opts: { csrf?: boolean } = {},
+  ): Promise<TestResponse> {
+    let req = request(this.server)
+      .post(`/api/v1/listings/${listingId}/images`)
+      .set('Cookie', this.cookieHeader());
+    if (opts.csrf !== false) {
+      const token = this.csrfToken();
+      if (token !== undefined) req = req.set('X-CSRF-Token', token);
+    }
+    if (altText !== undefined) req = req.field('altText', altText);
+    const res = await req.attach('image', buffer, filename);
     this.storeCookies(res);
     return toTestResponse(res);
   }

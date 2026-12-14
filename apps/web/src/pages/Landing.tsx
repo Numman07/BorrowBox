@@ -1,16 +1,8 @@
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { listingsApi, type Category, type Listing } from '../lib/api';
 import { useAuth } from '../lib/auth';
-
-const CATEGORIES = [
-  'Books',
-  'Electronics',
-  'Tools',
-  'Sports & Outdoors',
-  'Home & Kitchen',
-  'Photography',
-  'Study & Office',
-  'Other',
-] as const;
+import ListingCard from '../components/ListingCard';
 
 const HOW_IT_WORKS = [
   {
@@ -30,9 +22,39 @@ const HOW_IT_WORKS = [
   },
 ] as const;
 
-/** The public landing page (kept from Phase 1, updated for Phase 3 accounts). */
+/** The public landing page (kept from Phase 1, updated for Phase 3 accounts and Phase 4 listings). */
 export default function Landing(): React.ReactElement {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [searchText, setSearchText] = useState('');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [recent, setRecent] = useState<Listing[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listingsApi
+      .listCategories()
+      .then((res) => {
+        if (!cancelled) setCategories(res.categories);
+      })
+      .catch(() => undefined);
+    void listingsApi
+      .search({ limit: 6 })
+      .then((res) => {
+        if (!cancelled) setRecent(res.items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function onSearch(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const query = searchText.trim() === '' ? '' : `?q=${encodeURIComponent(searchText.trim())}`;
+    void navigate(`/browse${query}`);
+  }
+
   return (
     <>
       <section id="top" className="bg-[#0f2440] text-white">
@@ -48,19 +70,38 @@ export default function Landing(): React.ReactElement {
             get used instead of gathering dust. Clear dates, clear rules, and a record of every
             borrowing.
           </p>
+          <form onSubmit={onSearch} className="mt-8 flex max-w-xl gap-2" role="search">
+            <label htmlFor="home-search" className="sr-only">
+              Search listings
+            </label>
+            <input
+              id="home-search"
+              type="search"
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder="Try “camera” or “drill”"
+              className="w-full rounded-lg border border-slate-400 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-400 focus:border-cyan-300 focus:outline-2 focus:outline-cyan-300"
+            />
+            <button
+              type="submit"
+              className="shrink-0 rounded-lg bg-cyan-600 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+            >
+              Search
+            </button>
+          </form>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              href="#categories"
+            <Link
+              to="/browse"
               className="rounded-lg bg-cyan-600 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
             >
-              Browse categories
-            </a>
+              Browse listings
+            </Link>
             {user ? (
               <Link
-                to="/profile"
+                to="/listings/new"
                 className="rounded-lg border border-slate-400 px-5 py-3 text-sm font-semibold text-white hover:border-white focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
               >
-                Go to your profile
+                Lend an item
               </Link>
             ) : (
               <Link
@@ -72,11 +113,28 @@ export default function Landing(): React.ReactElement {
             )}
           </div>
           <p className="mt-6 text-sm text-slate-400">
-            Accounts are live — register to get started. Listings and booking arrive in later
-            phases.
+            Listings are live — browse items, or register to lend your own.
           </p>
         </div>
       </section>
+
+      {recent.length > 0 ? (
+        <section aria-labelledby="recent-heading" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="recent-heading" className="text-2xl font-bold">
+              Recently listed
+            </h2>
+            <Link to="/browse" className="text-sm font-medium text-cyan-700 hover:underline">
+              See all listings →
+            </Link>
+          </div>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {recent.map((listing) => (
+              <ListingCard key={listing.id} listing={listing} />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section
         id="categories"
@@ -87,16 +145,17 @@ export default function Landing(): React.ReactElement {
           Categories
         </h2>
         <p className="mt-2 text-slate-600">
-          The eight launch categories from the BorrowBox blueprint. Listings themselves arrive with
-          Phase 4.
+          The eight launch categories from the BorrowBox blueprint.
         </p>
         <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {CATEGORIES.map((category) => (
-            <li
-              key={category}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-5 text-sm font-semibold shadow-sm"
-            >
-              {category}
+          {categories.map((category) => (
+            <li key={category.id}>
+              <Link
+                to={`/browse?category=${encodeURIComponent(category.slug)}`}
+                className="block rounded-xl border border-slate-200 bg-white px-4 py-5 text-sm font-semibold shadow-sm hover:border-cyan-700 hover:text-cyan-800"
+              >
+                {category.name}
+              </Link>
             </li>
           ))}
         </ul>

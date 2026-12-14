@@ -1,0 +1,297 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ApiError, listingsApi, type Category, type Listing } from '../lib/api';
+import { Alert, Field, inputClassName } from '../components/ui';
+import ListingCard from '../components/ListingCard';
+
+const CONDITIONS = [
+  { value: '', label: 'Any condition' },
+  { value: 'NEW', label: 'New' },
+  { value: 'LIKE_NEW', label: 'Like new' },
+  { value: 'GOOD', label: 'Good' },
+  { value: 'FAIR', label: 'Fair' },
+  { value: 'WORN', label: 'Worn' },
+] as const;
+
+const LENDING_MODES = [
+  { value: '', label: 'Free or paid' },
+  { value: 'FREE', label: 'Free to borrow' },
+  { value: 'FEE', label: 'Optional fee' },
+] as const;
+
+const SORTS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'updated', label: 'Recently updated' },
+  { value: 'relevance', label: 'Most relevant' },
+] as const;
+
+/** Browse and search public listings (blueprint §5.3, §7). */
+export default function BrowsePage(): React.ReactElement {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<Listing[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const q = searchParams.get('q') ?? '';
+  const category = searchParams.get('category') ?? '';
+  const condition = searchParams.get('condition') ?? '';
+  const lendingMode = searchParams.get('lendingMode') ?? '';
+  const area = searchParams.get('area') ?? '';
+  const availableFrom = searchParams.get('availableFrom') ?? '';
+  const availableTo = searchParams.get('availableTo') ?? '';
+  const sort = searchParams.get('sort') ?? 'newest';
+  const page = Number(searchParams.get('page') ?? '1') || 1;
+
+  const hasFilters =
+    q !== '' ||
+    category !== '' ||
+    condition !== '' ||
+    lendingMode !== '' ||
+    area !== '' ||
+    availableFrom !== '' ||
+    availableTo !== '' ||
+    sort !== 'newest' ||
+    page !== 1;
+
+  useEffect(() => {
+    let cancelled = false;
+    void listingsApi
+      .listCategories()
+      .then((res) => {
+        if (!cancelled) setCategories(res.categories);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load(): Promise<void> {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await listingsApi.search({
+          q: q === '' ? undefined : q,
+          category: category === '' ? undefined : category,
+          condition: condition === '' ? undefined : condition,
+          lendingMode: lendingMode === '' ? undefined : lendingMode,
+          area: area === '' ? undefined : area,
+          availableFrom: availableFrom === '' ? undefined : availableFrom,
+          availableTo: availableTo === '' ? undefined : availableTo,
+          sort,
+          page,
+        });
+        if (cancelled) return;
+        setItems(res.items);
+        setTotal(res.total);
+        setTotalPages(res.totalPages);
+        setLoading(false);
+      } catch (err: unknown) {
+        if (cancelled) return;
+        setError(err instanceof ApiError ? err.message : 'Could not load listings.');
+        setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [q, category, condition, lendingMode, area, availableFrom, availableTo, sort, page]);
+
+  function updateParams(next: Record<string, string>): void {
+    const params = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(next)) {
+      if (value === '') params.delete(key);
+      else params.set(key, value);
+    }
+    params.delete('page');
+    setSearchParams(params);
+  }
+
+  function goToPage(nextPage: number): void {
+    const params = new URLSearchParams(searchParams);
+    if (nextPage <= 1) params.delete('page');
+    else params.set('page', String(nextPage));
+    setSearchParams(params);
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <h1 className="text-2xl font-bold">Browse listings</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        Items your neighbours are lending. Only published listings are shown here.
+      </p>
+
+      <form
+        className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        onSubmit={(event) => event.preventDefault()}
+        aria-label="Search and filter listings"
+      >
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Search">
+            <input
+              type="search"
+              className={inputClassName}
+              placeholder="Try “camera” or “drill”"
+              value={q}
+              onChange={(event) => updateParams({ q: event.target.value })}
+            />
+          </Field>
+          <Field label="Category">
+            <select
+              className={inputClassName}
+              value={category}
+              onChange={(event) => updateParams({ category: event.target.value })}
+            >
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Condition">
+            <select
+              className={inputClassName}
+              value={condition}
+              onChange={(event) => updateParams({ condition: event.target.value })}
+            >
+              {CONDITIONS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Lending mode">
+            <select
+              className={inputClassName}
+              value={lendingMode}
+              onChange={(event) => updateParams({ lendingMode: event.target.value })}
+            >
+              {LENDING_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Approximate area">
+            <input
+              type="text"
+              className={inputClassName}
+              placeholder="e.g. Dhanmondi, Dhaka"
+              value={area}
+              onChange={(event) => updateParams({ area: event.target.value })}
+            />
+          </Field>
+          <Field label="Sort by">
+            <select
+              className={inputClassName}
+              value={sort}
+              onChange={(event) => updateParams({ sort: event.target.value })}
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Available from">
+            <input
+              type="date"
+              className={inputClassName}
+              value={availableFrom}
+              onChange={(event) => updateParams({ availableFrom: event.target.value })}
+            />
+          </Field>
+          <Field label="Available to">
+            <input
+              type="date"
+              className={inputClassName}
+              value={availableTo}
+              onChange={(event) => updateParams({ availableTo: event.target.value })}
+            />
+          </Field>
+        </div>
+        {hasFilters ? (
+          <button
+            type="button"
+            onClick={() => setSearchParams(new URLSearchParams())}
+            className="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Clear filters
+          </button>
+        ) : null}
+      </form>
+
+      <div className="mt-6" aria-live="polite">
+        {loading ? (
+          <p className="text-sm text-slate-600">Loading listings…</p>
+        ) : error !== null ? (
+          <Alert kind="error">{error}</Alert>
+        ) : items.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+            <p className="text-lg font-semibold">No listings match your search</p>
+            <p className="mt-2 text-sm text-slate-600">
+              Try a different word, a wider area, or clear the filters to see everything.
+            </p>
+            {hasFilters ? (
+              <button
+                type="button"
+                onClick={() => setSearchParams(new URLSearchParams())}
+                className="mt-4 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+              >
+                Clear filters
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              {total} {total === 1 ? 'listing' : 'listings'}
+            </p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((item) => (
+                <ListingCard key={item.id} listing={item} />
+              ))}
+            </div>
+            {totalPages > 1 ? (
+              <nav
+                className="mt-6 flex items-center justify-center gap-3"
+                aria-label="Listing pages"
+              >
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => goToPage(page - 1)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-slate-600">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => goToPage(page + 1)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </nav>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

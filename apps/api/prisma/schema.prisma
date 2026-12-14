@@ -8,11 +8,16 @@
 //     owner != borrower, no self-review, non-negative amounts).
 //   - The booking-overlap exclusion constraint (GiST + btree_gist)
 //     over the generated `period` tstzrange column on Booking.
+//   - The listing full-text GIN index (see the Listing model comment).
 // See prisma/migrations/*_init/migration.sql and
 // docs/decisions/booking-overlap-strategy.md.
 
 generator client {
   provider = "prisma-client-js"
+  // Preview feature: PostgreSQL full-text `search` filter and
+  // `_relevance` ordering (Prisma v6; GA on MySQL only). Required
+  // for listing search (blueprint §5.3). See docs/listings/search.md.
+  previewFeatures = ["fullTextSearchPostgres"]
 }
 
 datasource db {
@@ -346,6 +351,12 @@ model Category {
   @@map("categories")
 }
 
+/// Listing (blueprint §5.2, §10). Full-text search over title +
+/// description (blueprint §5.3) uses the GIN index created by
+/// migration 20261213003000_add_listing_fulltext_index. Prisma's
+/// `@@fulltext` is not supported on PostgreSQL, so the index is
+/// hand-written SQL in that migration; the service uses Prisma's
+/// `search` filter and `_relevance` ordering against it.
 model Listing {
   id                  String           @id @default(uuid()) @db.Uuid
   ownerId             String           @map("owner_id") @db.Uuid

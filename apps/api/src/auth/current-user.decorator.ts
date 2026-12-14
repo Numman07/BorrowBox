@@ -23,3 +23,14 @@ export const CurrentSession = createParamDecorator(
     return request.session;
   },
 );
+
+/**
+ * The user attached by {@link SessionAuthGuard} or
+ * OptionalSessionAuthGuard — null for guests. Never throws.
+ */
+export const OptionalCurrentUser = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): SessionUser | null => {
+    const request = ctx.switchToHttp().getRequest<AuthenticatedRequest>();
+    return request.sessionUser ?? null;
+  },
+);

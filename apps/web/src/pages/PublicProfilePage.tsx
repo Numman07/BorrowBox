@@ -84,7 +84,10 @@ export default function PublicProfilePage(): React.ReactElement {
               </p>
             ) : null}
             <p className="mt-6 text-sm text-slate-500">
-              Listings from this member arrive with Phase 4.
+              <Link to="/browse" className="font-medium text-cyan-700 hover:underline">
+                Browse listings
+              </Link>{' '}
+              to see what members are lending.
             </p>
           </div>
         ) : null}

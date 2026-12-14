@@ -24,7 +24,21 @@ async function bootstrap(): Promise<void> {
   // Security headers (blueprint §12.5). CSP is disabled for the API:
   // it serves no HTML, and a default CSP would block the web app
   // (a different origin) from loading avatars served here.
-  app.use(helmet({ contentSecurityPolicy: false }));
+  // Helmet's default Cross-Origin-Resource-Policy is
+  // `same-origin`, which makes the browser refuse to load
+  // API-served images (<img> for listing photos and avatars)
+  // from the web app on its own origin (different port).
+  // `cross-origin` is correct here: the images are
+  // public-by-design, and owner-only images are still protected
+  // by the session cookie — SameSite=Lax cookies are not sent
+  // on cross-site subresource requests, so another site cannot
+  // embed an owner's private image.
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.use(cookieParser());
   app.use(requestIdMiddleware);
   app.useGlobalFilters(new HttpExceptionFilter());

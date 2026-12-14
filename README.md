@@ -5,18 +5,21 @@ community instead of buying them. People list items they own, others request
 them for a defined period, owners approve, and both sides record handover
 and return.
 
-> **Status: Phase 3 — Authentication & Profiles COMPLETE
-> (12 Dec 2026).** The monorepo, PostgreSQL 16, Prisma 6.19.3,
+> **Status: Phase 4 — Listings & Discovery COMPLETE
+> (13 Dec 2026).** The monorepo, PostgreSQL 16, Prisma 6.19.3,
 > all 18 blueprint entities + 4 auth tables, database-level
 > integrity (CHECK constraints + a booking overlap exclusion
 > constraint + a booking-owner trigger), version-controlled
 > migrations, idempotent seed data, server-side session auth
 > (bcrypt cost 12, CSRF, rate limits, local-only email),
 > profiles, avatars and account-deletion requests are done and
-> verified: **143 API unit/e2e + 38 database integration tests,
-> 10 frontend tests and a 2-project Playwright browser journey**.
-> Listings, bookings, messaging and admin APIs arrive in Phases
-> 4–10 per the blueprint.
+> verified, and so are owner-managed listings: real PostgreSQL
+> full-text search, categories, publish/pause/archive/delete,
+> booking-terms lock, availability blocks and local image upload
+> with re-encoding and EXIF stripping — **224 API unit/e2e +
+> 38 database integration tests, 20 frontend tests and a
+> 5-project Playwright browser journey**. Bookings, messaging
+> and admin APIs arrive in Phases 5–10 per the blueprint.
 
 ## Stack
 
@@ -56,6 +59,8 @@ borrowbox/
 │   │   ├── src/
 │   │   │   ├── auth/         # sessions, CSRF, rate limits, roles, DTOs
 │   │   │   ├── users/        # private/public profiles, avatar, deletion
+│   │   │   ├── listings/     # search, lifecycle, images, availability
+│   │   │   ├── storage/      # local image validation + sharp processing
 │   │   │   ├── mail/         # MailService: local / smtp / disabled
 │   │   │   ├── config/       # env.validation.ts — fail-fast env checks
 │   │   │   ├── database/     # DatabaseModule + PrismaService (one client)
@@ -68,12 +73,14 @@ borrowbox/
 │   │       └── global-setup.spec.ts    # globalSetup refusal tests (mocked)
 ├── docker/postgres/
 │   └── 01-create-test-databases.sql # compose init: test + shadow DBs
-│   └── web/                  # React + Vite app — src/App.tsx landing shell
+│   └── web/                  # React + Vite app — src/App.tsx, pages incl.
+│                            # browse, listing detail, my listings, forms
 ├── docs/
 │   ├── auth/                 # authentication.md, profiles.md
+│   ├── listings/             # listings.md, search.md, images.md
 │   ├── database/             # ERD, schema, migrations, seed-data
 │   └── decisions/            # booking-overlap-strategy.md, auth-sessions.md
-├── e2e/                      # Playwright browser journeys (auth)
+├── e2e/                      # Playwright browser journeys (auth, listings)
 ├── playwright.config.ts      # chromium + mobile projects, real API + web
 ├── .github/workflows/ci.yml # install → generate → validate → lint →
 │                            # format → typecheck → setup test DBs →
@@ -298,16 +305,20 @@ Base URL: `http://localhost:3000/api/v1`
 | `GET /health/live`  | Process is running (no dependency checks)                                                              |
 | `GET /health/ready` | Process is running **and** PostgreSQL answers `SELECT 1`; returns 503 when the database is unreachable |
 
-No other endpoints exist yet. Auth, listings, bookings and admin arrive in
-later phases.
+No other endpoints exist yet. Auth endpoints are in
+Authentication & profiles below; listings in Listings &
+discovery; bookings and admin arrive in later phases.
 
 ## Web
 
-Landing shell at `http://localhost:5173` — hero, the eight launch
-categories, how-it-works, and safety guidance, plus a live API status badge
-that calls `/api/v1/health/live` (it honestly shows "API offline" when the
-API is not running). No buttons pretend to work: nothing here submits a form
-or claims a feature exists.
+Landing shell at `http://localhost:5173` — hero with live search,
+the eight launch categories, recently listed items, how-it-works,
+and safety guidance, plus a live API status badge that calls
+`/api/v1/health/live` (it honestly shows "API offline" when the
+API is not running). Browse, listing detail, my listings and the
+create/edit form are real pages (see Listings & discovery). No
+buttons pretend to work: the booking button is honestly disabled
+until Phase 5.
 
 ## Authentication & profiles (Phase 3)
 
@@ -335,23 +346,61 @@ Server-side sessions + HttpOnly cookies (no JWT). Full detail in
   `/reset-password`, `/verify-email`, `/profile`,
   `/profile/password`, `/profile/delete`, `/users/:id`.
 
-## Quality gates (all verified in Phase 3)
+## Listings & discovery (Phase 4)
+
+Owner-managed listings with real PostgreSQL full-text search.
+Full detail in `docs/listings/listings.md`,
+`docs/listings/search.md` and `docs/listings/images.md`.
+
+- `GET /categories`, `GET /listings` (search, filters, sorting,
+  bounded pagination: default 20, max 50), `GET /listings/mine`,
+  `GET /listings/:slug`, `POST /listings`,
+  `PATCH /listings/:id`, `POST /listings/:id/publish|pause|archive`,
+  `DELETE /listings/:id`, `POST|DELETE /listings/:id/images`,
+  `GET /listings/:slug/images/:imageId`,
+  `GET /listings/:id/availability`,
+  `PUT /listings/:id/availability-blocks` (all under `/api/v1`).
+- Search is PostgreSQL full-text over title + description with a
+  hand-written GIN index (Prisma `@@fulltext` is unsupported on
+  PostgreSQL); the Prisma `search` filter needs the
+  `fullTextSearchPostgres` preview feature. Query terms are
+  sanitized before `to_tsquery`; Bangla terms match as exact
+  tokens (no Bangla stemming).
+- Only PUBLISHED listings are public. Draft/paused/archived/
+  under-review/removed listings return 404 to non-owners;
+  public responses never include replacement values or owner
+  emails. Once a booking is approved, its terms (pickup area,
+  rules, fee, lending mode, accessories) lock — only actual
+  changes are rejected, so a title-only save still works.
+  Deletion is refused while an active booking exists; archiving
+  keeps the history.
+- Images: JPEG/PNG/WebP only, ≤ 5 MB, ≤ 8 per listing, magic-byte
+  checked, re-encoded with sharp (max 1600 px, quality 85, EXIF
+  stripped), random UUID names under `UPLOAD_DIR/listings/`.
+  Published images are publicly cacheable; owner-only draft
+  images are served `private, no-store`.
+- Frontend pages: `/browse` (filters in the URL), `/listings/:slug`,
+  `/my-listings`, `/listings/new`, `/listings/:slug/edit`.
+  The booking button is disabled with an honest note until
+  Phase 5.
+
+## Quality gates (all verified in Phase 4)
 
 ```bash
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 16 suites, 143 tests, all pass
+npm test            # Jest + Supertest — 23 suites, 224 tests, all pass
 npm run test:db     # database integration — 6 suites, 38 tests, all pass
-npm run test:web    # Vitest + Testing Library — 3 files, 10 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 2 passed, 2 skipped by design
+npm run test:web    # Vitest + Testing Library — 6 files, 20 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 5 passed, 5 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
 npm run prisma:migrate:status # "Database schema is up to date!"
 ```
 
-Smoke test (verified 13 Dec 2026, 00:05 Dhaka, with PostgreSQL running, after Phase 3):
+Smoke test (verified 13 Dec 2026, 00:22 Dhaka, with PostgreSQL running, after Phase 3):
 
 ```bash
 node apps/api/dist/main.js   # boots, listens on :3000
@@ -379,13 +428,15 @@ curl localhost:3000/api/v1/health/ready  # HTTP 503, {"status":"error","checks":
 
 `npm test` runs Jest in `apps/api` (config: `apps/api/jest.config.js`):
 
-| Suite                                           | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/config/env.validation.spec.ts` (34 tests)  | Valid config accepted with defaults; missing/invalid `DATABASE_URL`, `SESSION_SECRET`, `PORT`, `NODE_ENV`, `WEB_ORIGIN`, `MAX_UPLOAD_BYTES` rejected; short secret rejected in production; placeholder and whitespace-only secrets rejected in production; incomplete `DATABASE_URL`s (missing user/host/database) rejected; `WEB_ORIGIN` with credentials, path, query or fragment rejected; error messages proven not to contain secret values |
-| `test/health.e2e-spec.ts` (2 tests)             | Real app boot: `GET /health/live` → 200; `GET /health/ready` → 200 with the real database                                                                                                                                                                                                                                                                                                                                                        |
-| `test/health-unavailable.e2e-spec.ts` (3 tests) | Real `HealthModule` with an unreachable database: `GET /health/ready` → 503; `GET /health/live` → 200; `GET /health/ready` → 503 within the bounded probe time when the database hangs instead of refusing                                                                                                                                                                                                                                       |
-| `test/test-database-url.spec.ts` (17 tests)     | Shared test-URL resolver: explicit `TEST_DATABASE_URL` (env or root `.env`), derivation from `DATABASE_URL`, CI case where `DATABASE_URL` already names `borrowbox_test`; refuses blank, malformed, development, shadow, other-database, substring-trap (`borrowbox_test_evil`), remote-host and wrong-protocol targets, and missing URLs; refusal messages proven not to contain the password                                                   |
-| `test/global-setup.spec.ts` (4 tests)           | `globalSetup` refuses development, shadow, remote-host and blank targets without ever invoking the migration command (mocked `execSync` never called)                                                                                                                                                                                                                                                                                            |
+| Suite                                                         | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/config/env.validation.spec.ts` (34 tests)                | Valid config accepted with defaults; missing/invalid `DATABASE_URL`, `SESSION_SECRET`, `PORT`, `NODE_ENV`, `WEB_ORIGIN`, `MAX_UPLOAD_BYTES` rejected; short secret rejected in production; placeholder and whitespace-only secrets rejected in production; incomplete `DATABASE_URL`s (missing user/host/database) rejected; `WEB_ORIGIN` with credentials, path, query or fragment rejected; error messages proven not to contain secret values |
+| `test/health.e2e-spec.ts` (2 tests)                           | Real app boot: `GET /health/live` → 200; `GET /health/ready` → 200 with the real database                                                                                                                                                                                                                                                                                                                                                        |
+| `test/health-unavailable.e2e-spec.ts` (3 tests)               | Real `HealthModule` with an unreachable database: `GET /health/ready` → 503; `GET /health/live` → 200; `GET /health/ready` → 503 within the bounded probe time when the database hangs instead of refusing                                                                                                                                                                                                                                       |
+| `test/test-database-url.spec.ts` (17 tests)                   | Shared test-URL resolver: explicit `TEST_DATABASE_URL` (env or root `.env`), derivation from `DATABASE_URL`, CI case where `DATABASE_URL` already names `borrowbox_test`; refuses blank, malformed, development, shadow, other-database, substring-trap (`borrowbox_test_evil`), remote-host and wrong-protocol targets, and missing URLs; refusal messages proven not to contain the password                                                   |
+| `test/global-setup.spec.ts` (4 tests)                         | `globalSetup` refuses development, shadow, remote-host and blank targets without ever invoking the migration command (mocked `execSync` never called)                                                                                                                                                                                                                                                                                            |
+| `test/listings.e2e-spec.ts` (46 tests)                        | Real app + real database: categories; public search (full-text, filters, pagination, date availability, relevance); create/transition/update/delete rules; slug uniqueness; IDOR; hidden states; booking-terms lock (changed vs unchanged values, FEE → FREE clears the fee); image upload/delete/limits/re-encode/EXIF strip/cache headers; availability blocks; my listings; suspended users                                                   |
+| `src/listings/*.spec.ts` + `src/storage/*.spec.ts` (35 tests) | Slug generation; tsquery sanitization (incl. Bangla combining marks); listing policy (transitions, editable statuses, locked/active booking sets); image validation (magic bytes, safe keys) and processing (resize to 1600 px, EXIF strip, truncated/oversized rejection); DTO metadata (value imports, not `import type`)                                                                                                                      |
 
 CI (`.github/workflows/ci.yml`) runs the same checks against a
 `postgres:16-alpine` service container, then builds both apps.
@@ -432,7 +483,7 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 3)
+## Known limitations (Phase 4)
 
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
@@ -453,10 +504,37 @@ lockfile with development dependencies omitted.
   them directly and nothing special is needed. Full workaround
   commands: `docs/database/migrations.md`. If the Prisma version
   changes, the cache must be re-seeded for the new engine commit.
-- Auth is done; listings, bookings, messaging, reviews and admin
-  APIs arrive in Phases 4–8. The database enforces the rules
+- Listings are done; bookings, messaging, reviews and admin
+  APIs arrive in Phases 5–8. The database enforces the rules
   (including overlap protection), but no HTTP endpoint writes to
-  those tables yet.
+  the booking tables yet, and the booking button is honestly
+  disabled until Phase 5.
+- **CORP broke every listing photo (found from the evidence
+  screenshots, 2026-12-13 ~01:32 Dhaka):** Helmet's default
+  `Cross-Origin-Resource-Policy: same-origin` made the browser
+  refuse API-served images embedded by the web app on its own
+  origin (different port), so every listing photo — and every
+  avatar since Phase 3 — rendered as a broken image. Fixed by
+  setting CORP `cross-origin` in `main.ts` (and the e2e helper,
+  which mirrors it), with a comment explaining why it is safe
+  (owner-only images stay protected by the SameSite=Lax session
+  cookie). Regression tests: the listings and avatar e2e tests
+  assert the header, and the Playwright journeys assert the
+  photos' `naturalWidth` — a broken `<img>` is still "visible"
+  to Playwright, so visibility alone would not have caught it.
+  Count this as a Phase 4 fix; the Phase 3 avatar rendering was
+  affected the same way but was never asserted in a browser.
+- Listing PATCH cannot clear an optional field (an emptied field
+  keeps its old value). Listing writes have no dedicated rate
+  limit yet. An unverified but ACTIVE user can create listings —
+  the blueprint does not require verification for that; see
+  `docs/listings/listings.md`.
+- PostgreSQL full-text search uses the `fullTextSearchPostgres`
+  preview feature in Prisma 6.19.3 and a hand-written GIN index;
+  the search configuration is `english`, so Bangla terms match as
+  exact tokens with no stemming. Avatars are not re-encoded or
+  EXIF-stripped (listing images are); see
+  `docs/listings/images.md` and `docs/auth/profiles.md`.
 - CI runs install → generate → validate → lint → format check →
   typecheck → setup test DBs (restricted `borrowbox_ci` role) →
   migrate → tests (API unit/e2e + database + frontend + browser
@@ -465,9 +543,14 @@ lockfile with development dependencies omitted.
   container with test-only credentials. The workflow has not yet
   run on GitHub Actions. The full command order was reproduced
   locally with the exact CI role and database names during Phase 3
-  (13 Dec 2026): all gates passed, 143 + 38 + 10 tests and a
-  2-project Playwright journey, no forced-exit or open-handle
-  warnings with `--detectOpenHandles`.
+  (13 Dec 2026): all gates passed, 224 + 38 + 20 tests and a
+  5-project Playwright journey, no forced-exit or open-handle
+  warnings with `--detectOpenHandles`. The workflow seeds the
+  CI test database twice: once before the API tests (the
+  listings tests and browser journeys assert the seeded
+  categories and listings) and again before the browser
+  journey, because the database integration tests truncate
+  every table.
 - The production dependency audit still has one unresolved advisory
   across three package entries. See Dependency audit above.
 - Prisma's migration diff spuriously generates
@@ -494,7 +577,7 @@ lockfile with development dependencies omitted.
 ## Roadmap
 
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
-**Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**, Phase 4
-Listings, Phase 5 Booking Engine, Phase 6 Handover & Return,
+**Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**,
+**Phase 4 Listings ✓**, Phase 5 Booking Engine, Phase 6 Handover & Return,
 Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
 Phase 10 QA & Release.
