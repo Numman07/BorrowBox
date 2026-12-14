@@ -68,9 +68,22 @@ current free tier):
 4. Seed only on first install (`npm run db:seed`); afterwards
    the seed is idempotent but must not reset demo roles.
 5. Deploy the web build; set `WEB_ORIGIN` to the web URL.
-6. Verify: `/api/v1/health/live` 200, `/api/v1/health/ready`
+6. Set the web Content-Security-Policy header at the host /
+   reverse proxy (correction C; the preview server already
+   sets it locally — see `docs/decisions/security-headers.md`).
+   Replace `https://api.example.com` with the real API origin:
+
+   ```text
+   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.example.com; connect-src 'self' https://api.example.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+   ```
+
+   The API itself serves no CSP (it returns JSON only, never
+   HTML) and Swagger UI (`/api/docs`) stays CSP-free because
+   swagger-ui needs inline scripts.
+
+7. Verify: `/api/v1/health/live` 200, `/api/v1/health/ready`
    200, web 200, Swagger at `/api/docs` 200.
-7. Disable or re-password the demo accounts
+8. Disable or re-password the demo accounts
    (`DemoPass123!`) before anyone real registers.
 
 What still needs provider credentials: the provider account

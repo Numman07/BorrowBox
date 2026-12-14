@@ -70,6 +70,10 @@ export class SessionService {
         userAgent: meta.userAgent?.slice(0, 512) ?? null,
         ipAddress: meta.ipAddress?.slice(0, 45) ?? null,
         expiresAt: this.expiryFromNow(),
+        // Login and registration both prove the password, so
+        // the session starts recently authenticated (correction
+        // C: admin role changes need a fresh proof).
+        authenticatedAt: new Date(),
       },
     });
     return { rawToken, rawCsrfToken, session };
@@ -119,18 +123,39 @@ export class SessionService {
 
   /** Rotate a session: revoke the old row and issue a fresh token
    * and CSRF token for the same user. Used by POST /auth/refresh
-   * and after a password change. */
+   * and after a password change. The revocation and the new
+   * session are one atomic transaction (correction C): the old
+   * row is revoked by a conditional update, so two concurrent
+   * rotations of the same session cannot both succeed — the
+   * second finds the row already revoked and gets nothing. */
   async rotate(sessionId: string, meta: SessionMeta): Promise<CreatedSession | null> {
-    const old = await this.prisma.session.findUnique({
-      where: { id: sessionId },
-      select: { userId: true, revokedAt: true, expiresAt: true },
+    const rawToken = this.tokens.generate();
+    const rawCsrfToken = this.tokens.generate();
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.session.updateMany({
+        where: { id: sessionId, revokedAt: null, expiresAt: { gt: new Date() } },
+        data: { revokedAt: new Date() },
+      });
+      if (claimed.count !== 1) return null;
+      const old = await tx.session.findUniqueOrThrow({
+        where: { id: sessionId },
+        select: { userId: true, authenticatedAt: true },
+      });
+      const session = await tx.session.create({
+        data: {
+          userId: old.userId,
+          tokenHash: this.tokens.hash(rawToken),
+          csrfTokenHash: this.tokens.hash(rawCsrfToken),
+          userAgent: meta.userAgent?.slice(0, 512) ?? null,
+          ipAddress: meta.ipAddress?.slice(0, 45) ?? null,
+          expiresAt: this.expiryFromNow(),
+          // Rotation is not a fresh login: the new session
+          // inherits the old one's last password proof.
+          authenticatedAt: old.authenticatedAt,
+        },
+      });
+      return { rawToken, rawCsrfToken, session };
     });
-    if (old === null || old.revokedAt !== null || old.expiresAt.getTime() <= Date.now()) {
-      return null;
-    }
-    const created = await this.create(old.userId, meta);
-    await this.revoke(sessionId);
-    return created;
   }
 
   /** Record last use (called on refresh, not on every request, so

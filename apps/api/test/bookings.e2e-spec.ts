@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BookingEventType } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+import { SessionService } from '../src/auth/session.service';
 import { BookingsService } from '../src/bookings/bookings.service';
 import {
   BOOKINGS_TEST_PREFIX,
@@ -89,9 +91,33 @@ describe('bookings e2e', () => {
   let owner: TestClient;
   let borrower: TestClient;
   let other: TestClient;
+  let moderator: TestClient;
   let ownerId: string;
   let borrowerId: string;
   let categoryId: string;
+
+  /** A moderator created directly in the database (register only
+   * creates USER). The session is real — created through
+   * SessionService — so moderation calls go through the same
+   * guards as a logged-in moderator. */
+  async function createModerator(): Promise<TestClient> {
+    const created = await ctx.prisma.user.create({
+      data: {
+        email: testEmail(BOOKINGS_TEST_PREFIX),
+        passwordHash: await bcrypt.hash('TestPassword123456', 12),
+        displayName: 'Bookings Moderator',
+        role: 'MODERATOR',
+        status: 'ACTIVE',
+        emailVerifiedAt: new Date(),
+      },
+    });
+    const sessions = ctx.app.get(SessionService);
+    const session = await sessions.create(created.id, {});
+    const client = new TestClient(ctx.server);
+    client.setCookie('borrowbox_session', session.rawToken);
+    client.setCookie('borrowbox_csrf', session.rawCsrfToken);
+    return client;
+  }
 
   /** Delete every booking on test users' listings, then the
    * listings, then the users. */
@@ -197,6 +223,7 @@ describe('bookings e2e', () => {
       'TestPassword123456',
       'Booking Other',
     );
+    moderator = await createModerator();
     const ownerMe = await owner.get('/api/v1/users/me');
     ownerId = (ownerMe.body as unknown as { id: string }).id;
     const borrowerMe = await borrower.get('/api/v1/users/me');
@@ -521,6 +548,119 @@ describe('bookings e2e', () => {
       }
     });
 
+    it('refuses approval after a moderator removes the listing, with no approval side effects', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const removed = await moderator.patch(`/api/v1/admin/listings/${listing.id}/moderation`, {
+        action: 'REMOVE',
+        reason: 'Stolen item report.',
+      });
+      expect(removed.status).toBe(200);
+      const res = await owner.post(`/api/v1/bookings/${booking.id}/approve`, {});
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('LISTING_NOT_AVAILABLE');
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('PENDING');
+      expect(await countEvents(booking.id, 'APPROVED')).toBe(0);
+      expect(await ctx.prisma.handover.count({ where: { bookingId: booking.id } })).toBe(0);
+      expect(
+        await ctx.prisma.notification.count({
+          where: { userId: borrowerId, type: 'BOOKING_APPROVED', targetId: booking.id },
+        }),
+      ).toBe(0);
+    });
+
+    it('refuses approval when the listing is paused by the owner', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const paused = await owner.post(`/api/v1/listings/${listing.id}/pause`, {});
+      expect(paused.status).toBe(200);
+      const res = await owner.post(`/api/v1/bookings/${booking.id}/approve`, {});
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('LISTING_NOT_AVAILABLE');
+      expect(await countEvents(booking.id, 'APPROVED')).toBe(0);
+    });
+
+    it('refuses approval when a moderator hides the listing', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const hidden = await moderator.patch(`/api/v1/admin/listings/${listing.id}/moderation`, {
+        action: 'HIDE',
+        reason: 'Under review.',
+      });
+      expect(hidden.status).toBe(200);
+      const res = await owner.post(`/api/v1/bookings/${booking.id}/approve`, {});
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('LISTING_NOT_AVAILABLE');
+      expect(await countEvents(booking.id, 'APPROVED')).toBe(0);
+    });
+
+    it('concurrent hide and approval leave exactly one consistent outcome', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const results = await Promise.allSettled([
+        moderator.patch(`/api/v1/admin/listings/${listing.id}/moderation`, {
+          action: 'HIDE',
+          reason: 'Under review.',
+        }),
+        owner.post(`/api/v1/bookings/${booking.id}/approve`, {}),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      const storedBooking = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      const storedListing = await ctx.prisma.listing.findUnique({ where: { id: listing.id } });
+      const approvalEvents = await countEvents(booking.id, 'APPROVED');
+      if (storedBooking?.status === 'APPROVED') {
+        // Approval won: the listing was still published when it
+        // was approved, so the approval stands. The hide may
+        // still land afterwards (a listing with a confirmed
+        // booking can be hidden from new requests), so the
+        // listing is PUBLISHED or UNDER_REVIEW — never a
+        // refused approval on a hidden listing.
+        expect(statuses.sort()).toEqual([200, 200]);
+        expect(approvalEvents).toBe(1);
+        expect(['PUBLISHED', 'UNDER_REVIEW']).toContain(storedListing?.status);
+      } else {
+        // Hide won: the listing was under review when the
+        // approval was attempted, so the approval was refused
+        // and the booking is still pending with no approval.
+        expect(statuses.sort()).toEqual([200, 409]);
+        expect(storedBooking?.status).toBe('PENDING');
+        expect(storedListing?.status).toBe('UNDER_REVIEW');
+        expect(approvalEvents).toBe(0);
+      }
+    });
+
+    it('concurrent block replacement and approval leave exactly one consistent outcome', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const results = await Promise.allSettled([
+        owner.put(`/api/v1/listings/${listing.id}/availability-blocks`, {
+          blocks: [{ startAt: isoDaysFromNow(4), endAt: isoDaysFromNow(5), reason: 'Repair' }],
+        }),
+        owner.post(`/api/v1/bookings/${booking.id}/approve`, {}),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      const blocks = await ctx.prisma.availabilityBlock.findMany({
+        where: { listingId: listing.id },
+      });
+      if (stored?.status === 'APPROVED') {
+        // Approval won: the conflicting block was refused.
+        expect(blocks).toHaveLength(0);
+        expect(await countEvents(booking.id, 'APPROVED')).toBe(1);
+      } else {
+        // Block won: the approval was refused on the conflict.
+        expect(stored?.status).toBe('PENDING');
+        expect(blocks).toHaveLength(1);
+        expect(await countEvents(booking.id, 'APPROVED')).toBe(0);
+      }
+    });
+
     it('returns 409 (not 404) for a Phase 6 action in the wrong state', async () => {
       // Phase 6 implemented ready-for-pickup: the route exists,
       // so a PENDING booking is a state error, not a missing
@@ -530,6 +670,120 @@ describe('bookings e2e', () => {
       const res = await owner.post(`/api/v1/bookings/${booking.id}/ready-for-pickup`, {});
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('BOOKING_STATUS_INVALID');
+    });
+  });
+
+  describe('concurrent transitions (correction A2)', () => {
+    it('duplicate identical requests return the same booking instead of creating two', async () => {
+      const listing = await createPublishedListing(owner);
+      const results = await Promise.allSettled([
+        requestBooking(borrower, listing.id),
+        requestBooking(borrower, listing.id),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses).toEqual([201, 201]);
+      const ids = results.map((result) =>
+        result.status === 'fulfilled' ? asBooking(result.value).id : null,
+      );
+      expect(ids[0]).toBe(ids[1]);
+      expect(await ctx.prisma.booking.count({ where: { listingId: listing.id } })).toBe(1);
+      expect(await countEvents(ids[0] as string, 'REQUESTED')).toBe(1);
+    });
+
+    it('duplicate reject leaves one REJECTED event and one notification', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const results = await Promise.allSettled([
+        owner.post(`/api/v1/bookings/${booking.id}/reject`, { reason: 'Busy that week.' }),
+        owner.post(`/api/v1/bookings/${booking.id}/reject`, { reason: 'Busy that week.' }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('REJECTED');
+      expect(await countEvents(booking.id, 'REJECTED')).toBe(1);
+      expect(await countEvents(booking.id)).toBe(2);
+      expect(
+        await ctx.prisma.notification.count({
+          where: { userId: borrowerId, type: 'BOOKING_REJECTED', targetId: booking.id },
+        }),
+      ).toBe(1);
+    });
+
+    it('duplicate cancel leaves one CANCELLED event', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const results = await Promise.allSettled([
+        borrower.post(`/api/v1/bookings/${booking.id}/cancel`, { reason: 'Changed my mind.' }),
+        borrower.post(`/api/v1/bookings/${booking.id}/cancel`, { reason: 'Changed my mind.' }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('CANCELLED');
+      expect(stored?.cancelledAt).not.toBeNull();
+      expect(await countEvents(booking.id, 'CANCELLED')).toBe(1);
+    });
+
+    it('reject versus approve leaves exactly one decision', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const results = await Promise.allSettled([
+        owner.post(`/api/v1/bookings/${booking.id}/reject`, { reason: 'Not available.' }),
+        owner.post(`/api/v1/bookings/${booking.id}/approve`, {}),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      const rejected = await countEvents(booking.id, 'REJECTED');
+      const approved = await countEvents(booking.id, 'APPROVED');
+      expect(rejected + approved).toBe(1);
+      expect(stored?.status).toBe(rejected === 1 ? 'REJECTED' : 'APPROVED');
+    });
+
+    it('cancel versus approve leaves exactly one outcome', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      const results = await Promise.allSettled([
+        borrower.post(`/api/v1/bookings/${booking.id}/cancel`, { reason: 'Changed my mind.' }),
+        owner.post(`/api/v1/bookings/${booking.id}/approve`, {}),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      const cancelled = await countEvents(booking.id, 'CANCELLED');
+      const approved = await countEvents(booking.id, 'APPROVED');
+      expect(cancelled + approved).toBe(1);
+      expect(stored?.status).toBe(cancelled === 1 ? 'CANCELLED' : 'APPROVED');
+    });
+
+    it('duplicate expiry sweeps expire a stale booking once', async () => {
+      const listing = await createPublishedListing(owner);
+      const staleId = await insertBooking(
+        listing.id,
+        'PENDING',
+        isoDaysFromNow(-2),
+        isoDaysFromNow(-1),
+      );
+      const service = ctx.app.get(BookingsService);
+      const results = await Promise.all([
+        service.expireStalePendingBookings({ id: { in: [staleId] } }),
+        service.expireStalePendingBookings({ id: { in: [staleId] } }),
+      ]);
+      expect(results.reduce((sum, count) => sum + count, 0)).toBe(1);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: staleId } });
+      expect(stored?.status).toBe('EXPIRED');
+      expect(await countEvents(staleId, 'EXPIRED')).toBe(1);
     });
   });
 

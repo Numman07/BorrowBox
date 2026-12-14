@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { BookingEventType } from '@prisma/client';
 import {
   HANDOVER_TEST_PREFIX,
   TestClient,
@@ -291,6 +292,12 @@ describe('handover, return and disputes e2e', () => {
     await ctx.app.close();
   });
 
+  beforeEach(() => {
+    // The booking-evidence limit (60/min/IP) is shared by every
+    // upload in this suite; reset it between cases.
+    ctx.rateLimits.clear();
+  });
+
   afterEach(async () => {
     await cleanupBookings();
   });
@@ -405,6 +412,149 @@ describe('handover, return and disputes e2e', () => {
       });
       expect(borrowerCancel.status).toBe(200);
       expect(asBooking(borrowerCancel).status).toBe('CANCELLED');
+    });
+  });
+
+  describe('concurrent handover and return transitions (correction A2)', () => {
+    async function countEvents(bookingId: string, eventType?: BookingEventType): Promise<number> {
+      return ctx.prisma.bookingEvent.count({
+        where: { bookingId, ...(eventType !== undefined ? { eventType } : {}) },
+      });
+    }
+
+    it('duplicate ready-for-pickup leaves one event and one handover confirmation', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await approveBookingOk(booking.id);
+      const results = await Promise.allSettled([
+        owner.post(`/api/v1/bookings/${booking.id}/ready-for-pickup`, {
+          conditionNotes: 'Lens cap on.',
+        }),
+        owner.post(`/api/v1/bookings/${booking.id}/ready-for-pickup`, {
+          conditionNotes: 'Lens cap on.',
+        }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('READY_FOR_PICKUP');
+      expect(await countEvents(booking.id, 'READY_FOR_PICKUP')).toBe(1);
+      const handover = await ctx.prisma.handover.findUnique({ where: { bookingId: booking.id } });
+      expect(handover?.ownerConfirmedAt).not.toBeNull();
+    });
+
+    it('duplicate pickup leaves one COLLECTED event', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await driveToReady(booking.id);
+      const results = await Promise.allSettled([
+        borrower.post(`/api/v1/bookings/${booking.id}/confirm-pickup`, { note: 'Got it.' }),
+        borrower.post(`/api/v1/bookings/${booking.id}/confirm-pickup`, { note: 'Got it.' }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('ACTIVE');
+      expect(await countEvents(booking.id, 'COLLECTED')).toBe(1);
+    });
+
+    it('duplicate return request leaves one event and one notification', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await driveToActive(booking.id);
+      const results = await Promise.allSettled([
+        borrower.post(`/api/v1/bookings/${booking.id}/request-return`, {
+          conditionNotes: 'Same condition.',
+        }),
+        borrower.post(`/api/v1/bookings/${booking.id}/request-return`, {
+          conditionNotes: 'Same condition.',
+        }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('RETURN_REQUESTED');
+      expect(await countEvents(booking.id, 'RETURN_REQUESTED')).toBe(1);
+      expect(
+        await ctx.prisma.notification.count({
+          where: { userId: ownerId, type: 'RETURN_REQUESTED', targetId: booking.id },
+        }),
+      ).toBe(1);
+    });
+
+    it('duplicate return confirmation leaves one COMPLETED event', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await driveToReturnRequested(booking.id);
+      const results = await Promise.allSettled([
+        owner.post(`/api/v1/bookings/${booking.id}/confirm-return`, { note: 'All good.' }),
+        owner.post(`/api/v1/bookings/${booking.id}/confirm-return`, { note: 'All good.' }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      expect(stored?.status).toBe('COMPLETED');
+      expect(stored?.completedAt).not.toBeNull();
+      expect(await countEvents(booking.id, 'COMPLETED')).toBe(1);
+    });
+
+    it('cancel versus pickup leaves exactly one outcome', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await driveToReady(booking.id);
+      const results = await Promise.allSettled([
+        borrower.post(`/api/v1/bookings/${booking.id}/cancel`, { reason: 'Cannot pick up.' }),
+        borrower.post(`/api/v1/bookings/${booking.id}/confirm-pickup`, { note: 'Got it.' }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      const cancelled = await countEvents(booking.id, 'CANCELLED');
+      const collected = await countEvents(booking.id, 'COLLECTED');
+      expect(cancelled + collected).toBe(1);
+      expect(stored?.status).toBe(cancelled === 1 ? 'CANCELLED' : 'ACTIVE');
+    });
+
+    it('dispute versus return confirmation leaves exactly one outcome', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await driveToReturnRequested(booking.id);
+      const results = await Promise.allSettled([
+        borrower.post(`/api/v1/bookings/${booking.id}/disputes`, {
+          reason: 'Item arrived damaged',
+          description: 'A crack on the side.',
+        }),
+        owner.post(`/api/v1/bookings/${booking.id}/confirm-return`, { note: 'All good.' }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      // The dispute creation returns 201, the return
+      // confirmation 200; exactly one of the two succeeds.
+      expect(statuses.sort()).toEqual([201, 409]);
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: booking.id } });
+      const disputed = await countEvents(booking.id, 'DISPUTED');
+      const completed = await countEvents(booking.id, 'COMPLETED');
+      expect(disputed + completed).toBe(1);
+      if (disputed === 1) {
+        expect(stored?.status).toBe('DISPUTED');
+        expect(
+          await ctx.prisma.dispute.count({ where: { bookingId: booking.id, status: 'OPEN' } }),
+        ).toBe(1);
+      } else {
+        expect(stored?.status).toBe('COMPLETED');
+        expect(await ctx.prisma.dispute.count({ where: { bookingId: booking.id } })).toBe(0);
+      }
     });
   });
 

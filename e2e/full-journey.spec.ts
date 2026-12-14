@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { projectContext } from './context';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -81,7 +82,7 @@ async function seedUser(
 }
 
 async function loggedInContext(browser: Browser, user: SeededUser): Promise<BrowserContext> {
-  const context = await browser.newContext();
+  const context = await projectContext(browser);
   await context.addCookies([
     {
       name: 'borrowbox_session',
@@ -209,6 +210,14 @@ test('complete journey: list, search, request, approve, pickup, return, review',
   const title = `Full Journey Drill ${RUN}`;
   const ownerContext = await loggedInContext(browser, owner);
   const borrowerContext = await loggedInContext(browser, borrower);
+  // Correction (review D5): manually created contexts must use
+  // the project's viewport — verify it here, on both contexts,
+  // instead of assuming it.
+  for (const context of [ownerContext, borrowerContext]) {
+    const probe = await context.newPage();
+    expect(probe.viewportSize()).toEqual(test.info().project.use.viewport);
+    await probe.close();
+  }
 
   // Owner lists and publishes.
   await createPublishedListing(ownerContext, title);
@@ -272,7 +281,7 @@ test('negative permissions: guest, stranger, LIMITED user and wrong-actor approv
 
   // Guest: the detail page asks them to log in instead of
   // showing the request form.
-  const guestContext = await browser.newContext();
+  const guestContext = await projectContext(browser);
   const guestPage = await guestContext.newPage();
   await guestPage.goto('/browse');
   await guestPage.getByRole('searchbox', { name: 'Search' }).fill(title);
@@ -341,8 +350,9 @@ test('dispute + moderation: borrower disputes, admin resolves, audit log records
   await borrowerPage.getByRole('button', { name: 'Open dispute' }).click();
   await expect(borrowerPage.getByText('Disputed').first()).toBeVisible();
 
-  // Admin resolves as NO_VIOLATION: the booking returns to the
-  // status it had before the dispute (Active). Scope to this
+  // Admin resolves as NO_VIOLATION with the booking outcome
+  // COMPLETED (correction A3: every resolution is terminal —
+  // the booking never returns to a live state). Scope to this
   // dispute's row: the seeded dispute has identical controls.
   const adminPage = await adminContext.newPage();
   await adminPage.goto('/admin');
@@ -352,15 +362,18 @@ test('dispute + moderation: borrower disputes, admin resolves, audit log records
   const disputeRow = adminPage.locator('li', { hasText: title }).first();
   await disputeRow.getByLabel(/Resolution for dispute/).selectOption({ label: 'No violation' });
   await disputeRow
+    .getByLabel(/Booking outcome for dispute/)
+    .selectOption({ label: 'Complete the booking' });
+  await disputeRow
     .getByLabel(/Resolution note for dispute/)
     .fill('The crack was pre-existing wear, visible in the listing photos.');
   await disputeRow.getByRole('button', { name: 'Resolve' }).click();
   await expect(adminPage.getByText('Resolved: NO_VIOLATION')).toBeVisible();
 
-  // The booking is ACTIVE again, and the audit log recorded the
+  // The booking is COMPLETED, and the audit log recorded the
   // resolution against the dispute itself.
   await borrowerPage.reload();
-  await expect(borrowerPage.getByText('Active').first()).toBeVisible();
+  await expect(borrowerPage.getByText('Completed').first()).toBeVisible();
   const dispute = await prisma.dispute.findFirst({
     where: { booking: { listing: { title } } },
     select: { id: true, status: true },

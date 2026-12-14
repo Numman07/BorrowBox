@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext } from '@playwright/test';
+import { projectContext } from './context';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -66,7 +67,7 @@ async function seedUser(displayName: string, email: string): Promise<SeededUser>
 }
 
 async function loggedInContext(browser: Browser, user: SeededUser): Promise<BrowserContext> {
-  const context = await browser.newContext();
+  const context = await projectContext(browser);
   await context.addCookies([
     {
       name: 'borrowbox_session',

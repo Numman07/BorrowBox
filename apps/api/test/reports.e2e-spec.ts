@@ -204,6 +204,13 @@ describe('reports e2e', () => {
     await ctx.app.close();
   });
 
+  beforeEach(() => {
+    // The report-create limit (10/min/IP) is shared by every
+    // report in this suite; reset it between cases so fixture
+    // reports are not throttled.
+    ctx.rateLimits.clear();
+  });
+
   test('a user can report a listing and a user; a second open report on the same target is 409', async () => {
     const listing = await createPublishedListing(owner);
     const onListing = await reportOk(borrower, {
@@ -238,6 +245,43 @@ describe('reports e2e', () => {
       description: 'Rude messages after I asked a question.',
     });
     expect(onUser.targetType).toBe('USER');
+  });
+
+  test('report creation is rate-limited: the 11th report in a minute is 429, then allowed again after a reset', async () => {
+    // Correction (review C, blueprint §12.5): 10 reports per
+    // minute per IP. Each report needs its own target, or the
+    // duplicate-report rule answers first.
+    const listings: { id: string }[] = [];
+    for (let i = 0; i < 11; i += 1) {
+      listings.push(await createPublishedListing(owner));
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const res = await borrower.post('/api/v1/reports', {
+        targetType: 'LISTING',
+        targetId: listings[i].id,
+        reason: 'INACCURATE_LISTING',
+        description: `Report ${i + 1}.`,
+      });
+      expect(res.status).toBe(201);
+    }
+    const limited = await borrower.post('/api/v1/reports', {
+      targetType: 'LISTING',
+      targetId: listings[10].id,
+      reason: 'INACCURATE_LISTING',
+      description: 'Report 11.',
+    });
+    expect(limited.status).toBe(429);
+    expect((limited.body as { code?: string }).code).toBe('RATE_LIMITED');
+    expect(limited.headers['retry-after']).toBeDefined();
+    // After the window is cleared the same report goes through.
+    ctx.rateLimits.clear();
+    const again = await borrower.post('/api/v1/reports', {
+      targetType: 'LISTING',
+      targetId: listings[10].id,
+      reason: 'INACCURATE_LISTING',
+      description: 'Report 11, retried.',
+    });
+    expect(again.status).toBe(201);
   });
 
   test('reporting yourself is 400 and an unknown target is 404', async () => {
@@ -377,6 +421,15 @@ describe('reports e2e', () => {
       `/api/v1/reports/${report.id}/evidence/${attachmentId}`,
     );
     expect(asGuest.status).toBe(401);
+    // PNG bytes named .jpg: the declared type disagrees with
+    // the detected signature (correction C, blueprint §12.4).
+    const mismatched = await borrower.attachFile(
+      `/api/v1/reports/${report.id}/evidence`,
+      PNG_1X1,
+      'evidence.jpg',
+    );
+    expect(mismatched.status).toBe(400);
+    expect(mismatched.body.code).toBe('INVALID_IMAGE');
     // A stranger cannot upload evidence to someone else's report.
     const strangerUpload = await other.attachFile(
       `/api/v1/reports/${report.id}/evidence`,

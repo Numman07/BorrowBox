@@ -1,5 +1,40 @@
 # BorrowBox — release notes
 
+## Corrections after independent review (13 Dec 2026)
+
+An independent review of the Phase 10 package found issues
+in the booking lifecycle, moderation, access/privacy,
+reproducibility, search and API documentation. Every item was
+fixed in place (see `reports/corrections.md` for the
+per-item log with changed paths, root causes, tests and
+outcomes). Highlights:
+
+- Booking approvals recheck listing availability under the
+  same row lock; every lifecycle transition is atomic
+  (conditional update, exactly one row, side effects in one
+  transaction); duplicate requests are idempotent.
+- Dispute resolutions are terminal and explicit: the finding
+  and the booking outcome (COMPLETED / CANCELLED) are separate
+  choices; a booking is never silently restored to a live state.
+- Report evidence upload in the UI; staff case views with
+  booking timeline and evidence (audited); admin queues are
+  paginated; toasts no longer cover the booking submit button.
+- Reset/verification tokens and session rotation are atomic;
+  new passwords are limited to 72 UTF-8 bytes; admin role
+  changes need a login within 15 minutes; avatars are
+  re-encoded (EXIF stripped); search/uploads/reports are rate
+  limited; the web preview serves a strict CSP.
+- API tests run serially against the disposable test database;
+  the browser run gets a clean fixture on the same database.
+- Search uses the full-text index expression verbatim
+  (proven by EXPLAIN); the OpenAPI document now has real
+  models, security requirements on protected operations and a
+  smoke test; message threads are paged.
+
+This is still **local verification only** — it is not
+independent approval, not hosted CI, not a deployment and not
+a publication. Nothing was pushed to GitHub or deployed.
+
 ## v0.1.0 — release candidate (13 Dec 2026)
 
 First complete release candidate. All P0 acceptance criteria
@@ -21,9 +56,13 @@ approval, not hosted CI, not a deployment and not a publication.
   constraint, proven by a real two-transaction concurrency test).
 - **Handover, return & disputes (Phase 6):** pickup/return
   confirmations, booking timeline, dispute opening and the five
-  documented resolutions.
+  documented resolutions. After the corrections, every
+  resolution is terminal (COMPLETED or CANCELLED, chosen
+  explicitly) — a booking is never restored to a live state.
 - **Communication (Phase 7):** booking-scoped messages,
-  in-app notifications, pickup reminders, 30-second polling.
+  in-app notifications, pickup reminders, 30-second polling
+  that fetches only new messages; threads are paged (50 per
+  page, older pages on demand).
 - **Trust, reporting & admin (Phase 8):** moderated reviews
   (average at 3+ approved), reports with private evidence,
   moderator/admin panel, audit log for every high-impact action,
@@ -32,9 +71,10 @@ approval, not hosted CI, not a deployment and not a publication.
   page, four legal pages (drafts), toasts, skeletons, keyboard/
   focus handling, WCAG 2.1 AA contrast fixes, admin UI gaps closed.
 - **QA & release (Phase 10):** Swagger/OpenAPI at `/api/docs`
-  (69 paths, 11 tags), user/admin/deployment guides,
-  CONTRIBUTING, SECURITY, three new ADRs, updated ERD/schema,
-  these release notes.
+  (70 paths, 11 tags; after the corrections the document has
+  real models, security requirements and a smoke test), user/
+  admin/deployment guides, CONTRIBUTING, SECURITY, three new
+  ADRs, updated ERD/schema, these release notes.
 
 ### Test evidence (Phase 9 numbers, re-verified in Phase 10)
 

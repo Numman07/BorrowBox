@@ -203,18 +203,19 @@ export class AuthService {
         displayName: user.displayName,
         resetUrl: this.frontendUrl('/reset-password', rawToken),
       });
-    } catch (error) {
-      this.logger.error(
-        `Failed to send password reset email to ${user.email}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+    } catch {
+      // Deliberately generic: the mail-provider error and the
+      // recipient address never reach the logs (correction C).
+      this.logger.error('Failed to send password reset email.');
     }
   }
 
   /** Returns false for an unknown, used or expired token (same
    * generic error for all three). On success the token is consumed
-   * and every session of the user is revoked. */
+   * and every session of the user is revoked. The claim is atomic
+   * (correction C): the token is consumed by a conditional update
+   * inside the transaction, so two concurrent uses of the same
+   * token cannot both succeed. */
   async resetPassword(dto: ResetPasswordDto): Promise<boolean> {
     const token = await this.prisma.passwordResetToken.findUnique({
       where: { tokenHash: this.tokens.hash(dto.token) },
@@ -223,11 +224,12 @@ export class AuthService {
       return false;
     }
     const passwordHash = await this.passwords.hash(dto.newPassword);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.passwordResetToken.update({
-        where: { id: token.id },
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: token.id, usedAt: null, expiresAt: { gt: new Date() } },
         data: { usedAt: new Date() },
       });
+      if (claimed.count !== 1) return false;
       await tx.user.update({
         where: { id: token.userId },
         data: { passwordHash },
@@ -236,12 +238,15 @@ export class AuthService {
         where: { userId: token.userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      return true;
     });
-    return true;
   }
 
   /** Returns false for an unknown, used or expired token (same
-   * generic error for all three). */
+   * generic error for all three). The claim is atomic
+   * (correction C): a conditional update inside the transaction
+   * consumes the token, so two concurrent uses cannot both
+   * succeed. */
   async verifyEmail(dto: VerifyEmailDto): Promise<boolean> {
     const token = await this.prisma.emailVerificationToken.findUnique({
       where: { tokenHash: this.tokens.hash(dto.token) },
@@ -249,17 +254,18 @@ export class AuthService {
     if (token === null || token.usedAt !== null || token.expiresAt.getTime() <= Date.now()) {
       return false;
     }
-    await this.prisma.$transaction(async (tx) => {
-      await tx.emailVerificationToken.update({
-        where: { id: token.id },
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.emailVerificationToken.updateMany({
+        where: { id: token.id, usedAt: null, expiresAt: { gt: new Date() } },
         data: { usedAt: new Date() },
       });
+      if (claimed.count !== 1) return false;
       await tx.user.updateMany({
         where: { id: token.userId, emailVerifiedAt: null },
         data: { emailVerifiedAt: new Date() },
       });
+      return true;
     });
-    return true;
   }
 
   /** Returns 'already-verified' when there is nothing to send. */

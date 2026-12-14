@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import * as bcrypt from 'bcryptjs';
 import { SessionService } from '../src/auth/session.service';
 import {
@@ -26,6 +28,12 @@ import {
 
 const RUN = randomUUID().slice(0, 8);
 const PASSWORD = 'TestPassword123456';
+
+// 1x1 transparent PNG, for evidence uploads.
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 interface E2EBookingBody {
   id: string;
@@ -94,7 +102,26 @@ describe('admin e2e', () => {
     });
     await ctx.prisma.report.deleteMany({ where: { id: { in: reports.map((r) => r.id) } } });
     await ctx.prisma.category.deleteMany({ where: { slug: { startsWith: 'admin-e2e-' } } });
-    if (deleteUsers) await cleanupTestUsers(ctx.prisma, ADMIN_TEST_PREFIX);
+    // Attachments reference their uploader with onDelete:
+    // Restrict, so booking evidence uploaded by a test user
+    // would block user deletion forever. Remove every
+    // attachment uploaded by a test user of this spec (and
+    // its file) before the final user cleanup.
+    if (deleteUsers) {
+      const orphaned = await ctx.prisma.attachment.findMany({
+        where: { uploader: { email: { startsWith: ADMIN_TEST_PREFIX } } },
+        select: { storageKey: true },
+      });
+      for (const row of orphaned) {
+        await rm(join(process.cwd(), 'uploads', row.storageKey), { force: true }).catch(
+          () => undefined,
+        );
+      }
+      await ctx.prisma.attachment.deleteMany({
+        where: { uploader: { email: { startsWith: ADMIN_TEST_PREFIX } } },
+      });
+      await cleanupTestUsers(ctx.prisma, ADMIN_TEST_PREFIX);
+    }
   }
 
   async function createPublishedListing(client: TestClient): Promise<{ id: string }> {
@@ -222,6 +249,14 @@ describe('admin e2e', () => {
     limitedId = (limitedMe.body as unknown as { id: string }).id;
     const categories = await ctx.prisma.category.findMany({ select: { id: true }, take: 1 });
     categoryId = categories[0].id;
+  });
+
+  beforeEach(() => {
+    // The login budget (5/15min/IP) is shared by every login in
+    // this suite; reset it between cases so fixture logins (e.g.
+    // re-logging in after a role change) are not throttled.
+    // No test in this spec asserts the login budget itself.
+    ctx.rateLimits.clear();
   });
 
   afterEach(async () => {
@@ -421,15 +456,21 @@ describe('admin e2e', () => {
     ).toBe(403);
   });
 
-  test('role changes take effect on the next request', async () => {
+  test('role changes take effect on the next request, after re-login', async () => {
     const promote = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
       role: 'MODERATOR',
       reason: 'Trusted community member.',
     });
     expect(promote.status).toBe(200);
-    // No re-login needed: session validation re-reads the role
-    // from the database on every request, so the same client
-    // can now open the moderator dashboard.
+    // Correction (review C): a role change revokes the target's
+    // sessions, so the old session must not silently inherit the
+    // new privileges — the user logs in again to use them.
+    expect((await other.get('/api/v1/admin/dashboard')).status).toBe(401);
+    const otherRow = await ctx.prisma.user.findUnique({
+      where: { id: otherId },
+      select: { email: true },
+    });
+    other = await loginClient(ctx.server, otherRow!.email, PASSWORD);
     expect((await other.get('/api/v1/admin/dashboard')).status).toBe(200);
     // Demote back so later tests see `other` as an ordinary user.
     const demote = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
@@ -437,34 +478,115 @@ describe('admin e2e', () => {
       reason: 'Trial period over.',
     });
     expect(demote.status).toBe(200);
+    expect((await other.get('/api/v1/admin/dashboard')).status).toBe(401);
+    other = await loginClient(ctx.server, otherRow!.email, PASSWORD);
     expect((await other.get('/api/v1/admin/dashboard')).status).toBe(403);
   });
 
-  test('dispute resolutions move the booking to the documented state', async () => {
-    const cases: { resolution: string; note: string; expected: string }[] = [
+  test('role changes need a recent login: a stale admin session gets 403 REAUTH_REQUIRED', async () => {
+    // Backdate the admin session's last password proof past
+    // the 15-minute window.
+    const session = await ctx.prisma.session.findFirst({
+      where: { userId: adminId, revokedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(session).not.toBeNull();
+    await ctx.prisma.session.update({
+      where: { id: session!.id },
+      data: { authenticatedAt: new Date(Date.now() - 16 * 60 * 1000) },
+    });
+    const stale = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
+      role: 'MODERATOR',
+      reason: 'Stale session attempt.',
+    });
+    expect(stale.status).toBe(403);
+    expect((stale.body as { code?: string }).code).toBe('REAUTH_REQUIRED');
+    // After a fresh login the same change works.
+    const adminRow = await ctx.prisma.user.findUnique({
+      where: { id: adminId },
+      select: { email: true },
+    });
+    admin = await loginClient(ctx.server, adminRow!.email, PASSWORD);
+    const fresh = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
+      role: 'MODERATOR',
+      reason: 'Trusted community member.',
+    });
+    expect(fresh.status).toBe(200);
+    // Clean up: demote back and re-login the demoted user.
+    const demote = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
+      role: 'USER',
+      reason: 'Trial period over.',
+    });
+    expect(demote.status).toBe(200);
+    const otherRow = await ctx.prisma.user.findUnique({
+      where: { id: otherId },
+      select: { email: true },
+    });
+    other = await loginClient(ctx.server, otherRow!.email, PASSWORD);
+  });
+
+  test('dispute resolutions are terminal: finding and booking outcome are separate, explicit choices', async () => {
+    // Correction (review A3): every resolution ends the booking
+    // (COMPLETED or CANCELLED). The finding alone determines the
+    // outcome for four resolutions; NO_VIOLATION needs an
+    // explicit staff choice — the booking is never silently
+    // restored to a live state.
+    const cases: {
+      resolution: string;
+      bookingOutcome: string;
+      note: string;
+      expected: string;
+      summary: string;
+    }[] = [
       {
         resolution: 'RESOLVED_RETURNED',
+        bookingOutcome: 'COMPLETED',
         note: 'Item returned in good order.',
         expected: 'COMPLETED',
+        summary: 'Resolved — resolved — the item was returned',
       },
       {
         resolution: 'RESOLVED_COMPENSATION_OFF_PLATFORM',
+        bookingOutcome: 'COMPLETED',
         note: 'Parties agreed a repair payment off-platform.',
         expected: 'COMPLETED',
+        summary: 'Resolved — resolved — compensation agreed off-platform',
       },
-      { resolution: 'NO_VIOLATION', note: 'The crack was pre-existing wear.', expected: 'ACTIVE' },
+      {
+        resolution: 'NO_VIOLATION',
+        bookingOutcome: 'COMPLETED',
+        note: 'The crack was pre-existing wear; booking completed.',
+        expected: 'COMPLETED',
+        summary: 'Resolved — resolved — no violation found',
+      },
+      {
+        resolution: 'NO_VIOLATION',
+        bookingOutcome: 'CANCELLED',
+        note: 'No violation, but the parties agreed to cancel.',
+        expected: 'CANCELLED',
+        summary: 'Resolved — resolved — no violation found',
+      },
       {
         resolution: 'ACCOUNT_ACTION',
+        bookingOutcome: 'CANCELLED',
         note: 'Owner account restricted separately.',
         expected: 'CANCELLED',
+        summary: 'Resolved — resolved — account action taken',
       },
-      { resolution: 'UNRESOLVED', note: 'Parties could not agree.', expected: 'CANCELLED' },
+      {
+        resolution: 'UNRESOLVED',
+        bookingOutcome: 'CANCELLED',
+        note: 'Parties could not agree.',
+        expected: 'CANCELLED',
+        summary: 'Resolved — closed as unresolved',
+      },
     ];
-    for (const { resolution, note, expected } of cases) {
+    for (const { resolution, bookingOutcome, note, expected, summary } of cases) {
       const { bookingId, disputeId } = await createDisputedBooking();
       const auditBefore = await ctx.prisma.auditLog.count({ where: { targetId: disputeId } });
       const res = await moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
         resolution,
+        bookingOutcome,
         resolutionNote: note,
       });
       expect(res.status).toBe(200);
@@ -475,8 +597,15 @@ describe('admin e2e', () => {
       expect(dispute?.status).toBe('RESOLVED');
       expect(dispute?.resolution).toBe(resolution);
       expect(dispute?.resolvedById).not.toBeNull();
+      // The staff note stays staff-only on the dispute row.
+      expect(dispute?.resolutionNote).toBe(note);
+      // completedAt/cancelledAt match the terminal outcome.
+      const stored = await ctx.prisma.booking.findUnique({ where: { id: bookingId } });
+      expect(stored?.completedAt).toEqual(expected === 'COMPLETED' ? expect.any(Date) : null);
+      expect(stored?.cancelledAt).toEqual(expected === 'CANCELLED' ? expect.any(Date) : null);
       // Exactly one audit row for the resolution, and a
-      // DISPUTE_RESOLVED event with the right toStatus.
+      // DISPUTE_RESOLVED event with the right toStatus and the
+      // participant-facing summary — never the staff note.
       const auditAfter = await ctx.prisma.auditLog.count({ where: { targetId: disputeId } });
       expect(auditAfter - auditBefore).toBe(1);
       const event = await ctx.prisma.bookingEvent.findFirst({
@@ -484,7 +613,7 @@ describe('admin e2e', () => {
         orderBy: { createdAt: 'desc' },
       });
       expect(event?.toStatus).toBe(expected);
-      expect(event?.note).toBe(note);
+      expect(event?.note).toBe(summary);
       // Both participants were notified.
       const notified = await ctx.prisma.notification.count({
         where: { targetId: bookingId, type: 'DISPUTE_UPDATED', title: 'Your dispute was resolved' },
@@ -493,10 +622,189 @@ describe('admin e2e', () => {
       // A resolved dispute cannot be resolved again.
       const again = await moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
         resolution: 'UNRESOLVED',
+        bookingOutcome: 'CANCELLED',
         resolutionNote: 'Second try.',
       });
       expect(again.status).toBe(409);
     }
+  });
+
+  test('dispute resolutions refuse a booking outcome the finding does not allow', async () => {
+    const mismatches: { resolution: string; bookingOutcome: string }[] = [
+      { resolution: 'RESOLVED_RETURNED', bookingOutcome: 'CANCELLED' },
+      { resolution: 'RESOLVED_COMPENSATION_OFF_PLATFORM', bookingOutcome: 'CANCELLED' },
+      { resolution: 'ACCOUNT_ACTION', bookingOutcome: 'COMPLETED' },
+      { resolution: 'UNRESOLVED', bookingOutcome: 'COMPLETED' },
+    ];
+    for (const mismatch of mismatches) {
+      const { bookingId, disputeId } = await createDisputedBooking();
+      const res = await moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
+        ...mismatch,
+        resolutionNote: 'Mismatched outcome.',
+      });
+      expect(res.status).toBe(400);
+      expect((res.body as { code?: string }).code).toBe('VALIDATION_ERROR');
+      const booking = await getBookingAs(owner, bookingId);
+      expect(booking.status).toBe('DISPUTED');
+      const dispute = await ctx.prisma.dispute.findUnique({ where: { id: disputeId } });
+      expect(dispute?.status).toBe('OPEN');
+    }
+    // A missing booking outcome is refused too.
+    const { disputeId } = await createDisputedBooking();
+    const missing = await moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
+      resolution: 'NO_VIOLATION',
+      resolutionNote: 'No outcome given.',
+    });
+    expect(missing.status).toBe(400);
+  });
+
+  test('simultaneous dispute resolutions leave exactly one resolved outcome', async () => {
+    const { bookingId, disputeId } = await createDisputedBooking();
+    const results = await Promise.allSettled([
+      moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
+        resolution: 'RESOLVED_RETURNED',
+        bookingOutcome: 'COMPLETED',
+        resolutionNote: 'First resolution.',
+      }),
+      moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
+        resolution: 'UNRESOLVED',
+        bookingOutcome: 'CANCELLED',
+        resolutionNote: 'Second resolution.',
+      }),
+    ]);
+    const statuses = results.map((result) =>
+      result.status === 'fulfilled' ? result.value.status : 'rejected',
+    );
+    expect(statuses.sort()).toEqual([200, 409]);
+    const dispute = await ctx.prisma.dispute.findUnique({ where: { id: disputeId } });
+    expect(dispute?.status).toBe('RESOLVED');
+    expect(
+      await ctx.prisma.bookingEvent.count({
+        where: { bookingId, eventType: 'DISPUTE_RESOLVED' },
+      }),
+    ).toBe(1);
+    expect(await ctx.prisma.auditLog.count({ where: { targetId: disputeId } })).toBe(1);
+    const booking = await getBookingAs(owner, bookingId);
+    expect(booking.status).toBe(
+      dispute?.resolution === 'RESOLVED_RETURNED' ? 'COMPLETED' : 'CANCELLED',
+    );
+  });
+
+  test('staff case views show the report target, evidence and audit the access', async () => {
+    const listing = await createPublishedListing(owner);
+    const reportRes = await borrower.post('/api/v1/reports', {
+      targetType: 'LISTING',
+      targetId: listing.id,
+      reason: 'INACCURATE_LISTING',
+      description: 'Description does not match the item.',
+    });
+    expect(reportRes.status).toBe(201);
+    const reportId = (reportRes.body as { id: string }).id;
+    const upload = await borrower.attachFile(
+      `/api/v1/reports/${reportId}/evidence`,
+      PNG_1X1,
+      'evidence.png',
+    );
+    expect(upload.status).toBe(201);
+    const attachmentId = (upload.body as { id: string }).id;
+
+    const auditBefore = await ctx.prisma.auditLog.count({
+      where: { targetType: 'REPORT', targetId: reportId, action: 'REPORT_VIEWED' },
+    });
+    const res = await moderator.get(`/api/v1/admin/reports/${reportId}`);
+    expect(res.status).toBe(200);
+    const body = res.body as Record<string, unknown>;
+    expect(body.targetSummary).toBe(`Phase8 Test Item ${RUN}`);
+    expect(body.reporterDisplayName).toBeDefined();
+    expect(body.status).toBe('OPEN');
+    const evidence = body.evidence as { id: string; url: string }[];
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]?.id).toBe(attachmentId);
+    expect(evidence[0]?.url).toBe(`/api/v1/reports/${reportId}/evidence/${attachmentId}`);
+    // The view itself is audited.
+    const auditAfter = await ctx.prisma.auditLog.count({
+      where: { targetType: 'REPORT', targetId: reportId, action: 'REPORT_VIEWED' },
+    });
+    expect(auditAfter - auditBefore).toBe(1);
+    // The reporter and unrelated users cannot use the staff
+    // case view (they keep their participant routes).
+    expect((await borrower.get(`/api/v1/admin/reports/${reportId}`)).status).toBe(403);
+    expect((await other.get(`/api/v1/admin/reports/${reportId}`)).status).toBe(403);
+    expect((await moderator.get(`/api/v1/admin/reports/${randomUUID()}`)).status).toBe(404);
+  });
+
+  test('staff case views show the dispute timeline, booking evidence and staff note', async () => {
+    const { bookingId, disputeId } = await createDisputedBooking();
+    const upload = await borrower.attachEvidence(bookingId, PNG_1X1, 'damage.png');
+    expect(upload.status).toBe(201);
+    const attachmentId = (upload.body as { id: string }).id;
+
+    const auditBefore = await ctx.prisma.auditLog.count({
+      where: { targetType: 'DISPUTE', targetId: disputeId, action: 'DISPUTE_VIEWED' },
+    });
+    const res = await moderator.get(`/api/v1/admin/disputes/${disputeId}`);
+    expect(res.status).toBe(200);
+    const body = res.body as Record<string, unknown>;
+    expect(body.bookingId).toBe(bookingId);
+    expect((body.booking as { status: string }).status).toBe('DISPUTED');
+    expect(body.resolutionNote).toBeNull();
+    const timeline = body.timeline as { eventType: string; fromStatus: string | null }[];
+    expect(timeline.some((event) => event.eventType === 'DISPUTED')).toBe(true);
+    expect(timeline.find((event) => event.eventType === 'DISPUTED')?.fromStatus).toBe('ACTIVE');
+    const evidence = body.evidence as { id: string; url: string }[];
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]?.id).toBe(attachmentId);
+    expect(evidence[0]?.url).toBe(`/api/v1/admin/bookings/${bookingId}/evidence/${attachmentId}`);
+    const auditAfter = await ctx.prisma.auditLog.count({
+      where: { targetType: 'DISPUTE', targetId: disputeId, action: 'DISPUTE_VIEWED' },
+    });
+    expect(auditAfter - auditBefore).toBe(1);
+    // Participants and unrelated users cannot use the staff
+    // case view.
+    expect((await borrower.get(`/api/v1/admin/disputes/${disputeId}`)).status).toBe(403);
+    expect((await other.get(`/api/v1/admin/disputes/${disputeId}`)).status).toBe(403);
+    // After resolution the staff-only note is visible in the
+    // staff case view (participants see only the summary).
+    const resolved = await moderator.patch(`/api/v1/admin/disputes/${disputeId}`, {
+      resolution: 'RESOLVED_RETURNED',
+      bookingOutcome: 'COMPLETED',
+      resolutionNote: 'Staff only: checked the photos.',
+    });
+    expect(resolved.status).toBe(200);
+    const again = await moderator.get(`/api/v1/admin/disputes/${disputeId}`);
+    expect((again.body as Record<string, unknown>).resolutionNote).toBe(
+      'Staff only: checked the photos.',
+    );
+  });
+
+  test('staff booking evidence delivery is explicitly authorized and audited; the participant route stays participant-only', async () => {
+    const { bookingId, disputeId } = await createDisputedBooking();
+    const upload = await borrower.attachEvidence(bookingId, PNG_1X1, 'damage.png');
+    expect(upload.status).toBe(201);
+    const attachmentId = (upload.body as { id: string }).id;
+
+    const staff = await moderator.get(
+      `/api/v1/admin/bookings/${bookingId}/evidence/${attachmentId}`,
+    );
+    expect(staff.status).toBe(200);
+    expect(staff.headers['content-type']).toContain('image/png');
+    expect(staff.headers['cache-control']).toBe('private, no-store');
+    expect((staff.body as unknown as Buffer).length).toBeGreaterThan(0);
+    expect(
+      await ctx.prisma.auditLog.count({
+        where: { targetType: 'BOOKING', targetId: bookingId, action: 'BOOKING_EVIDENCE_VIEWED' },
+      }),
+    ).toBe(1);
+    // Unrelated users cannot use the staff route.
+    expect(
+      (await other.get(`/api/v1/admin/bookings/${bookingId}/evidence/${attachmentId}`)).status,
+    ).toBe(403);
+    // And staff cannot use the participant route: ordinary
+    // booking access stays participant-only.
+    expect(
+      (await moderator.get(`/api/v1/bookings/${bookingId}/evidence/${attachmentId}`)).status,
+    ).toBe(404);
+    expect(disputeId).toBeDefined();
   });
 
   test('report updates require a note to close and validate the assignee', async () => {

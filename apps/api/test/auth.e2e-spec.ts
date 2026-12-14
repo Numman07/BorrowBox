@@ -105,6 +105,44 @@ describe('Authentication', () => {
       );
     });
 
+    it('rejects a password longer than 72 UTF-8 bytes, and accepts exactly 72 bytes of Bangla', async () => {
+      // Correction (review C): bcrypt silently truncates its
+      // input at 72 bytes, so a longer password would collide
+      // with its first 72 bytes. The limit counts bytes, not
+      // characters: a Bangla letter is 3 bytes.
+      const client = new TestClient(ctx.server);
+      await client.get('/api/v1/health/live');
+      const tooLong = await client.post('/api/v1/auth/register', {
+        displayName: 'Long Pass',
+        email: testEmail(),
+        password: 'a'.repeat(73),
+        acceptTerms: true,
+      });
+      expect(tooLong.status).toBe(400);
+      expect(tooLong.body.code).toBe('VALIDATION_ERROR');
+      expect(tooLong.body.details).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'password' })]),
+      );
+      const banglaTooLong = await client.post('/api/v1/auth/register', {
+        displayName: 'Bangla Long',
+        email: testEmail(),
+        password: 'অ'.repeat(25),
+        acceptTerms: true,
+      });
+      expect(banglaTooLong.status).toBe(400);
+      // 24 Bangla characters are exactly 72 bytes: accepted,
+      // and the password logs in afterwards.
+      const banglaEmail = testEmail();
+      const banglaClient = await registerClient(ctx.server, banglaEmail, 'অ'.repeat(24));
+      expect((await banglaClient.get('/api/v1/users/me')).status).toBe(200);
+      const login = new TestClient(ctx.server);
+      await login.get('/api/v1/health/live');
+      expect(
+        (await login.post('/api/v1/auth/login', { email: banglaEmail, password: 'অ'.repeat(24) }))
+          .status,
+      ).toBe(200);
+    });
+
     it('rejects registration without terms acceptance', async () => {
       const client = new TestClient(ctx.server);
       await client.get('/api/v1/health/live');
@@ -275,6 +313,32 @@ describe('Authentication', () => {
       expect(res.status).toBe(401);
       expect(res.body.code).toBe('UNAUTHORIZED');
     });
+
+    it('two concurrent refreshes of one session: exactly one succeeds', async () => {
+      // Correction (review C): rotation claims the old session
+      // atomically, so a replayed refresh cannot mint a second
+      // live session from the same old token.
+      const email = testEmail();
+      const client = await registerClient(ctx.server, email);
+      const cookies = client.cookieHeader();
+      const twin = new TestClient(ctx.server);
+      for (const pair of cookies.split('; ')) {
+        const eq = pair.indexOf('=');
+        twin.setCookie(pair.slice(0, eq), pair.slice(eq + 1));
+      }
+      const results = await Promise.allSettled([
+        client.post('/api/v1/auth/refresh', {}),
+        twin.post('/api/v1/auth/refresh', {}),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 401]);
+      // Exactly one of the two clients holds a working session.
+      const firstWorks = (await client.get('/api/v1/users/me')).status === 200;
+      const twinWorks = (await twin.get('/api/v1/users/me')).status === 200;
+      expect(firstWorks !== twinWorks).toBe(true);
+    });
   });
 
   describe('POST /auth/forgot-password and POST /auth/reset-password', () => {
@@ -333,6 +397,52 @@ describe('Authentication', () => {
       });
       expect(reuse.status).toBe(400);
       expect(reuse.body.code).toBe('INVALID_TOKEN');
+    });
+
+    it('two concurrent uses of one reset token: exactly one resets the password', async () => {
+      // Correction (review C): the token is claimed atomically
+      // inside the transaction, so a replayed token cannot reset
+      // the password twice.
+      const email = testEmail();
+      await registerClient(ctx.server, email);
+      const client = new TestClient(ctx.server);
+      await client.get('/api/v1/health/live');
+      await client.post('/api/v1/auth/forgot-password', { email });
+      const token = extractToken(ctx.mail.passwordResetEmails[0].resetUrl);
+      const results = await Promise.allSettled([
+        client.post('/api/v1/auth/reset-password', {
+          token,
+          newPassword: 'FirstResetPass123',
+        }),
+        client.post('/api/v1/auth/reset-password', {
+          token,
+          newPassword: 'SecondResetPass12',
+        }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 400]);
+      // Exactly one of the two passwords works.
+      const firstLogin = new TestClient(ctx.server);
+      await firstLogin.get('/api/v1/health/live');
+      const firstWorks =
+        (
+          await firstLogin.post('/api/v1/auth/login', {
+            email,
+            password: 'FirstResetPass123',
+          })
+        ).status === 200;
+      const secondLogin = new TestClient(ctx.server);
+      await secondLogin.get('/api/v1/health/live');
+      const secondWorks =
+        (
+          await secondLogin.post('/api/v1/auth/login', {
+            email,
+            password: 'SecondResetPass12',
+          })
+        ).status === 200;
+      expect(firstWorks !== secondWorks).toBe(true);
     });
 
     it('rejects an unknown token and an expired token', async () => {
@@ -396,6 +506,26 @@ describe('Authentication', () => {
       const expired = await client2.post('/api/v1/auth/verify-email', { token: token2 });
       expect(expired.status).toBe(400);
       expect(expired.body.code).toBe('INVALID_TOKEN');
+    });
+
+    it('two concurrent uses of one verification token: exactly one verifies', async () => {
+      // Correction (review C): the token is claimed atomically
+      // inside the transaction.
+      const email = testEmail();
+      const client = await registerClient(ctx.server, email);
+      const token = extractToken(ctx.mail.verificationEmails[0].verifyUrl);
+      const other = new TestClient(ctx.server);
+      await other.get('/api/v1/health/live');
+      const results = await Promise.allSettled([
+        client.post('/api/v1/auth/verify-email', { token }),
+        other.post('/api/v1/auth/verify-email', { token }),
+      ]);
+      const statuses = results.map((result) =>
+        result.status === 'fulfilled' ? result.value.status : 'rejected',
+      );
+      expect(statuses.sort()).toEqual([200, 400]);
+      const user = await ctx.prisma.user.findUnique({ where: { email } });
+      expect(user?.emailVerifiedAt).not.toBeNull();
     });
 
     it('resends a verification email, invalidates the old token, and reports already-verified', async () => {

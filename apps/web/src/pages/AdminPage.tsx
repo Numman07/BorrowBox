@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, adminApi } from '../lib/api';
+import { API_BASE_URL, ApiError, adminApi } from '../lib/api';
 import type {
   AdminAuditLog,
   AdminCategory,
   AdminDashboard,
   AdminDispute,
+  AdminDisputeCase,
   AdminListing,
   AdminReport,
+  AdminReportCase,
   AdminReview,
   AdminUser,
 } from '../lib/api';
@@ -27,6 +29,54 @@ const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'categories', label: 'Categories', adminOnly: true },
   { id: 'audit', label: 'Audit log', adminOnly: true },
 ];
+
+const PAGE_LIMIT = 20;
+
+/**
+ * Previous/Next pager for a staff queue (correction B). The
+ * queues used to load only the first page and discard the
+ * totals, so an older record could never be reached or acted
+ * on. The buttons are real buttons, keyboard-reachable, with
+ * the page and total announced.
+ */
+function Pager({
+  label,
+  page,
+  total,
+  onPage,
+}: {
+  label: string;
+  page: number;
+  total: number;
+  onPage: (page: number) => void;
+}): React.ReactElement {
+  const pages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+      <button
+        type="button"
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+        aria-label={`Previous page of ${label}`}
+        className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Previous
+      </button>
+      <span role="status">
+        Page {page} of {pages} · {total} total
+      </span>
+      <button
+        type="button"
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+        aria-label={`Next page of ${label}`}
+        className="rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Next
+      </button>
+    </div>
+  );
+}
 
 function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -250,6 +300,9 @@ export default function AdminPage(): React.ReactElement {
   const [reportStatus, setReportStatus] = useState<Record<string, string>>({});
   const [reportNote, setReportNote] = useState<Record<string, string>>({});
   const [disputeResolution, setDisputeResolution] = useState<Record<string, string>>({});
+  const [disputeOutcome, setDisputeOutcome] = useState<Record<string, 'COMPLETED' | 'CANCELLED'>>(
+    {},
+  );
   const [disputeNote, setDisputeNote] = useState<Record<string, string>>({});
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategorySlug, setNewCategorySlug] = useState('');
@@ -258,6 +311,32 @@ export default function AdminPage(): React.ReactElement {
   const [auditAction, setAuditAction] = useState('');
   const [auditTargetType, setAuditTargetType] = useState('');
   const [auditFilter, setAuditFilter] = useState<{ action?: string; targetType?: string }>({});
+  // Per-queue pagination (correction B): each queue keeps its
+  // own page and total, so older records stay reachable.
+  const [reportPage, setReportPage] = useState(1);
+  const [reportTotal, setReportTotal] = useState(0);
+  const [disputePage, setDisputePage] = useState(1);
+  const [disputeTotal, setDisputeTotal] = useState(0);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [reviewTotal, setReviewTotal] = useState(0);
+  const [userPage, setUserPage] = useState(1);
+  const [userTotal, setUserTotal] = useState(0);
+  const [listingPage, setListingPage] = useState(1);
+  const [listingTotal, setListingTotal] = useState(0);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditTotal, setAuditTotal] = useState(0);
+  // Staff case views (correction B): one open case at a time
+  // per queue, loaded on demand.
+  const [reportCase, setReportCase] = useState<{
+    id: string;
+    data: AdminReportCase | null;
+    error: string | null;
+  } | null>(null);
+  const [disputeCase, setDisputeCase] = useState<{
+    id: string;
+    data: AdminDisputeCase | null;
+    error: string | null;
+  } | null>(null);
 
   const isStaff = user !== null && (user.role === 'MODERATOR' || user.role === 'ADMIN');
   const isAdmin = user !== null && user.role === 'ADMIN';
@@ -281,30 +360,36 @@ export default function AdminPage(): React.ReactElement {
       try {
         const [dash, reportList, disputeList, reviewList] = await Promise.all([
           adminApi.dashboard(),
-          adminApi.listReports({}),
-          adminApi.listDisputes({}),
-          adminApi.listPendingReviews({}),
+          adminApi.listReports({ page: reportPage }),
+          adminApi.listDisputes({ page: disputePage }),
+          adminApi.listPendingReviews({ page: reviewPage }),
         ]);
         if (cancelled) return;
         setDashboard(dash);
         setReports(reportList.items);
+        setReportTotal(reportList.total);
         setDisputes(disputeList.items);
+        setDisputeTotal(disputeList.total);
         setReviews(reviewList.items);
+        setReviewTotal(reviewList.total);
         // Listings are staff-wide (moderators moderate listings);
         // users, categories and the audit log stay admin-only.
-        const listingList = await adminApi.listListings({});
+        const listingList = await adminApi.listListings({ page: listingPage });
         if (cancelled) return;
         setListings(listingList.items);
+        setListingTotal(listingList.total);
         if (isAdmin) {
           const [userList, categoryList, auditList] = await Promise.all([
-            adminApi.listUsers({}),
+            adminApi.listUsers({ page: userPage }),
             adminApi.listCategories(),
-            adminApi.listAuditLogs(auditFilter),
+            adminApi.listAuditLogs({ ...auditFilter, page: auditPage }),
           ]);
           if (cancelled) return;
           setUsers(userList.items);
+          setUserTotal(userList.total);
           setCategories(categoryList);
           setAuditLogs(auditList.items);
+          setAuditTotal(auditList.total);
         }
         setStatus('ready');
       } catch (err) {
@@ -320,7 +405,18 @@ export default function AdminPage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [isStaff, isAdmin, refreshKey, auditFilter]);
+  }, [
+    isStaff,
+    isAdmin,
+    refreshKey,
+    auditFilter,
+    reportPage,
+    disputePage,
+    reviewPage,
+    userPage,
+    listingPage,
+    auditPage,
+  ]);
 
   if (!isStaff) {
     return (
@@ -347,11 +443,72 @@ export default function AdminPage(): React.ReactElement {
     refresh();
   }
 
+  /**
+   * Staff case views (correction B). The case loads on demand
+   * and the access is audited server-side; closing the case
+   * hides it without another request.
+   */
+  async function viewReportCase(report: AdminReport): Promise<void> {
+    if (reportCase?.id === report.id) {
+      setReportCase(null);
+      return;
+    }
+    setReportCase({ id: report.id, data: null, error: null });
+    try {
+      const data = await adminApi.getReportCase(report.id);
+      setReportCase({ id: report.id, data, error: null });
+    } catch (err) {
+      setReportCase({
+        id: report.id,
+        data: null,
+        error: err instanceof ApiError ? err.message : 'Could not load the case.',
+      });
+    }
+  }
+
+  async function viewDisputeCase(dispute: AdminDispute): Promise<void> {
+    if (disputeCase?.id === dispute.id) {
+      setDisputeCase(null);
+      return;
+    }
+    setDisputeCase({ id: dispute.id, data: null, error: null });
+    try {
+      const data = await adminApi.getDisputeCase(dispute.id);
+      setDisputeCase({ id: dispute.id, data, error: null });
+    } catch (err) {
+      setDisputeCase({
+        id: dispute.id,
+        data: null,
+        error: err instanceof ApiError ? err.message : 'Could not load the case.',
+      });
+    }
+  }
+
+  /**
+   * The booking outcome a resolution implies (correction A3).
+   * RESOLVED_* completes the booking, ACCOUNT_ACTION and
+   * UNRESOLVED cancel it; NO_VIOLATION requires an explicit
+   * choice because the finding alone cannot decide it.
+   */
+  function impliedOutcome(resolution: string | undefined): 'COMPLETED' | 'CANCELLED' | null {
+    if (resolution === 'RESOLVED_RETURNED' || resolution === 'RESOLVED_COMPENSATION_OFF_PLATFORM')
+      return 'COMPLETED';
+    if (resolution === 'ACCOUNT_ACTION' || resolution === 'UNRESOLVED') return 'CANCELLED';
+    return null;
+  }
+
   async function resolveDispute(dispute: AdminDispute): Promise<void> {
     const resolution = disputeResolution[dispute.id];
     const note = disputeNote[dispute.id];
-    if (resolution === undefined || note === undefined || note.trim() === '') return;
-    await adminApi.resolveDispute(dispute.id, resolution, note.trim());
+    const outcome = impliedOutcome(resolution) ?? disputeOutcome[dispute.id];
+    if (
+      resolution === undefined ||
+      outcome === undefined ||
+      note === undefined ||
+      note.trim() === ''
+    )
+      return;
+    await adminApi.resolveDispute(dispute.id, resolution, note.trim(), outcome);
     refresh();
   }
 
@@ -513,11 +670,61 @@ export default function AdminPage(): React.ReactElement {
                       >
                         Update
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => void viewReportCase(report)}
+                        className="shrink-0 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        {reportCase?.id === report.id ? 'Hide case' : 'View case'}
+                      </button>
                     </div>
+                    {reportCase?.id === report.id ? (
+                      <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                        {reportCase.data === null ? (
+                          reportCase.error !== null ? (
+                            <Alert kind="error">{reportCase.error}</Alert>
+                          ) : (
+                            <p className="text-slate-600">Loading case…</p>
+                          )
+                        ) : (
+                          <>
+                            <p>
+                              <span className="font-semibold">Reported:</span>{' '}
+                              {reportCase.data.targetSummary ?? reportCase.data.targetId} (
+                              {reportCase.data.targetType})
+                            </p>
+                            <p className="mt-1">
+                              <span className="font-semibold">Assigned to:</span>{' '}
+                              {reportCase.data.assigneeDisplayName ?? 'Nobody yet'}
+                            </p>
+                            {reportCase.data.evidence.length === 0 ? (
+                              <p className="mt-2 text-slate-600">No evidence photos attached.</p>
+                            ) : (
+                              <ul className="mt-2 space-y-1">
+                                {reportCase.data.evidence.map((item) => (
+                                  <li key={item.id}>
+                                    <a
+                                      href={`${API_BASE_URL}${item.url}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="font-medium text-cyan-700 hover:underline"
+                                    >
+                                      Evidence photo
+                                    </a>{' '}
+                                    · {item.uploaderDisplayName} · {formatDateTime(item.createdAt)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
+            <Pager label="reports" page={reportPage} total={reportTotal} onPage={setReportPage} />
           </SectionCard>
         ) : section === 'disputes' ? (
           <SectionCard title="Disputes">
@@ -558,6 +765,28 @@ export default function AdminPage(): React.ReactElement {
                           <option value="ACCOUNT_ACTION">Account action</option>
                           <option value="UNRESOLVED">Unresolved</option>
                         </select>
+                        <select
+                          value={
+                            impliedOutcome(disputeResolution[dispute.id]) ??
+                            disputeOutcome[dispute.id] ??
+                            ''
+                          }
+                          disabled={impliedOutcome(disputeResolution[dispute.id]) !== null}
+                          onChange={(event) =>
+                            setDisputeOutcome((prev) => ({
+                              ...prev,
+                              [dispute.id]: event.target.value as 'COMPLETED' | 'CANCELLED',
+                            }))
+                          }
+                          aria-label={`Booking outcome for dispute ${dispute.id}`}
+                          className={inputClassName}
+                        >
+                          <option value="" disabled>
+                            Choose the booking outcome
+                          </option>
+                          <option value="COMPLETED">Complete the booking</option>
+                          <option value="CANCELLED">Cancel the booking</option>
+                        </select>
                         <input
                           value={disputeNote[dispute.id] ?? ''}
                           onChange={(event) =>
@@ -566,7 +795,7 @@ export default function AdminPage(): React.ReactElement {
                               [dispute.id]: event.target.value,
                             }))
                           }
-                          placeholder="Resolution note (required)"
+                          placeholder="Resolution note (staff only)"
                           aria-label={`Resolution note for dispute ${dispute.id}`}
                           className={inputClassName}
                         />
@@ -584,10 +813,83 @@ export default function AdminPage(): React.ReactElement {
                         {dispute.resolvedAt !== null ? formatDateTime(dispute.resolvedAt) : ''}
                       </p>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => void viewDisputeCase(dispute)}
+                      className="mt-2 shrink-0 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    >
+                      {disputeCase?.id === dispute.id ? 'Hide case' : 'View case'}
+                    </button>
+                    {disputeCase?.id === dispute.id ? (
+                      <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                        {disputeCase.data === null ? (
+                          disputeCase.error !== null ? (
+                            <Alert kind="error">{disputeCase.error}</Alert>
+                          ) : (
+                            <p className="text-slate-600">Loading case…</p>
+                          )
+                        ) : (
+                          <>
+                            <p>
+                              <span className="font-semibold">Booking:</span>{' '}
+                              {disputeCase.data.listingTitle} · {disputeCase.data.booking.status} ·{' '}
+                              {disputeCase.data.ownerDisplayName} →{' '}
+                              {disputeCase.data.borrowerDisplayName}
+                            </p>
+                            {disputeCase.data.resolutionNote !== null ? (
+                              <p className="mt-1">
+                                <span className="font-semibold">Staff note:</span>{' '}
+                                {disputeCase.data.resolutionNote}
+                              </p>
+                            ) : null}
+                            <h3 className="mt-3 font-semibold">Timeline</h3>
+                            <ul className="mt-1 space-y-1">
+                              {disputeCase.data.timeline.map((event) => (
+                                <li key={event.id}>
+                                  {event.eventType}
+                                  {event.fromStatus !== null || event.toStatus !== null
+                                    ? ` (${event.fromStatus ?? '—'} → ${event.toStatus ?? '—'})`
+                                    : ''}
+                                  {event.note !== null ? ` — ${event.note}` : ''} ·{' '}
+                                  {event.actorDisplayName ?? 'System'} ·{' '}
+                                  {formatDateTime(event.createdAt)}
+                                </li>
+                              ))}
+                            </ul>
+                            <h3 className="mt-3 font-semibold">Booking evidence</h3>
+                            {disputeCase.data.evidence.length === 0 ? (
+                              <p className="mt-1 text-slate-600">No evidence photos attached.</p>
+                            ) : (
+                              <ul className="mt-1 space-y-1">
+                                {disputeCase.data.evidence.map((item) => (
+                                  <li key={item.id}>
+                                    <a
+                                      href={`${API_BASE_URL}${item.url}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="font-medium text-cyan-700 hover:underline"
+                                    >
+                                      Evidence photo
+                                    </a>{' '}
+                                    · {item.uploaderDisplayName} · {formatDateTime(item.createdAt)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
+            <Pager
+              label="disputes"
+              page={disputePage}
+              total={disputeTotal}
+              onPage={setDisputePage}
+            />
           </SectionCard>
         ) : section === 'users' && isAdmin ? (
           <SectionCard title="Users">
@@ -646,6 +948,7 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
+            <Pager label="users" page={userPage} total={userTotal} onPage={setUserPage} />
           </SectionCard>
         ) : section === 'listings' && isStaff ? (
           <SectionCard title="Listings">
@@ -689,6 +992,12 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
+            <Pager
+              label="listings"
+              page={listingPage}
+              total={listingTotal}
+              onPage={setListingPage}
+            />
           </SectionCard>
         ) : section === 'reviews' ? (
           <SectionCard title="Reviews awaiting moderation">
@@ -729,6 +1038,7 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
+            <Pager label="reviews" page={reviewPage} total={reviewTotal} onPage={setReviewPage} />
           </SectionCard>
         ) : section === 'categories' && isAdmin ? (
           <SectionCard title="Categories">
@@ -776,6 +1086,7 @@ export default function AdminPage(): React.ReactElement {
             <form
               onSubmit={(event) => {
                 event.preventDefault();
+                setAuditPage(1);
                 setAuditFilter({
                   ...(auditAction === '' ? {} : { action: auditAction }),
                   ...(auditTargetType === '' ? {} : { targetType: auditTargetType }),
@@ -821,6 +1132,7 @@ export default function AdminPage(): React.ReactElement {
                   onClick={() => {
                     setAuditAction('');
                     setAuditTargetType('');
+                    setAuditPage(1);
                     setAuditFilter({});
                   }}
                   className="rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700"
@@ -841,6 +1153,12 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
+            <Pager
+              label="audit entries"
+              page={auditPage}
+              total={auditTotal}
+              onPage={setAuditPage}
+            />
           </SectionCard>
         ) : null}
       </div>

@@ -6,17 +6,38 @@ Phase 3 (12 Dec 2026). Blueprint §5.1, §11.2, §12.
 
 - **Sessions are server-side rows + HttpOnly cookies, not JWTs.**
   A `sessions` table row holds the SHA-256 hash of a 32-byte random
-  token, a CSRF token hash, expiry, last use and revocation. The
-  browser holds `borrowbox_session` (HttpOnly, SameSite=Lax, Secure
-  in production, 7-day TTL). `POST /auth/refresh` rotates the token
+  token, a CSRF token hash, expiry, last use, revocation and the
+  last password proof (`authenticated_at`). The browser holds
+  `borrowbox_session` (HttpOnly, SameSite=Lax, Secure in
+  production, 7-day TTL). `POST /auth/refresh` rotates the token
   and the CSRF token and extends the expiry. Logout and password
   change revoke rows; a revoked or expired row is rejected.
+  Rotation is one atomic transaction: the old row is revoked by a
+  conditional update, so two concurrent rotations cannot both
+  succeed (correction C).
 - **Passwords use bcryptjs, cost 12** (the blueprint's bcrypt
   fallback). Argon2id was considered and rejected for Phase 3: it
   needs a native build on every target (the developer laptop, CI,
   this VM), and bcryptjs is pure JavaScript, already in the tree,
   and cost 12 is strong for this product. If a future review wants
   Argon2id, the `PasswordService` is the single place to change.
+  bcrypt silently truncates its input at 72 bytes, so new
+  passwords are rejected above 72 UTF-8 bytes (correction C) —
+  a SHA-256 pre-hash was rejected because it would break every
+  stored hash. Login verification is unchanged, so existing
+  credentials keep working.
+- **Verification and reset tokens are claimed atomically**
+  (correction C): the token row is consumed by a conditional
+  update inside the transaction that applies the change, so two
+  concurrent uses of one token cannot both succeed. Mail-provider
+  errors are logged generically — never with the recipient address
+  or the provider's raw exception.
+- **Admin role changes need a recent password proof**
+  (correction C, blueprint §12.1): the acting admin's session
+  must have authenticated within the last 15 minutes, or the
+  change is refused with 403 `REAUTH_REQUIRED`. The target's
+  sessions are revoked after the change, so an old session never
+  silently inherits increased privileges.
 - **CSRF is double-submit + session binding.** The `borrowbox_csrf`
   cookie (not HttpOnly, SameSite=Lax, Secure in production) must be
   echoed in the `X-CSRF-Token` header on every state-changing
@@ -32,6 +53,9 @@ Phase 3 (12 Dec 2026). Blueprint §5.1, §11.2, §12.
   min (per IP and per email), register 5/hour per IP, forgot/reset/
   verify/resend 5–10/hour per IP. 429 carries code `RATE_LIMITED`
   and a Retry-After header and never says which key was exhausted.
+  Added by correction C (§12.5): listing search 120/min per IP,
+  uploads (listing images, avatar, booking and report evidence)
+  60/min per IP, report creation 10/min per IP.
 - **Mail is an abstract provider.** `EMAIL_PROVIDER` selects
   `local` (JSON files in `MAIL_OUTBOX_DIR`, default
   `./uploads/outbox`), `smtp` (nodemailer) or `disabled`. Local is

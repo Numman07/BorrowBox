@@ -91,7 +91,8 @@ describe('trust DTO metadata', () => {
       AdminController.prototype,
       'updateUserRole',
     ) as unknown[];
-    expect(paramTypes[2]).toBe(UpdateUserRoleDto);
+    // Index 3: user, session, id, then the DTO.
+    expect(paramTypes[3]).toBe(UpdateUserRoleDto);
   });
 
   it('keeps WarnUserDto as the @Body() parameter type of warnUser', () => {

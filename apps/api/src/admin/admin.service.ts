@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import type {
   AccountStatus,
-  BookingStatus,
   DisputeResolution,
   ListingStatus,
   Prisma,
@@ -19,6 +18,7 @@ import type {
 import { PrismaService } from '../database/prisma.service';
 import { SessionService } from '../auth/session.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { StorageService } from '../storage/storage.service';
 
 export interface DashboardResponse {
   users: { total: number; byStatus: Record<string, number>; moderators: number; admins: number };
@@ -57,6 +57,10 @@ const NOT_FOUND_DISPUTE = { code: 'NOT_FOUND', message: 'Dispute not found.' };
 const NOT_FOUND_REVIEW = { code: 'NOT_FOUND', message: 'Review not found.' };
 const NOT_FOUND_CATEGORY = { code: 'NOT_FOUND', message: 'Category not found.' };
 
+/** How recent the acting admin's password proof must be for a
+ * role change (correction C, blueprint §12.1). */
+const REAUTH_WINDOW_MS = 15 * 60 * 1000;
+
 const RESOLUTION_LABELS: Record<DisputeResolution, string> = {
   RESOLVED_RETURNED: 'resolved — the item was returned',
   RESOLVED_COMPENSATION_OFF_PLATFORM: 'resolved — compensation agreed off-platform',
@@ -66,34 +70,38 @@ const RESOLUTION_LABELS: Record<DisputeResolution, string> = {
 };
 
 /**
- * The booking status a dispute resolution moves the booking to.
- * RESOLVED_RETURNED and RESOLVED_COMPENSATION_OFF_PLATFORM both
- * complete the booking (the app never processes or promises
- * compensation). ACCOUNT_ACTION and UNRESOLVED cancel it.
- * NO_VIOLATION restores the status the booking had before the
- * dispute, read from the DISPUTED event's fromStatus.
+ * The booking outcome a dispute resolution requires (correction
+ * A3). The moderation finding and the booking outcome are
+ * separate: the finding alone determines the outcome for four
+ * resolutions, and NO_VIOLATION (no violation found) requires
+ * the staff member to choose explicitly. Every resolution is
+ * terminal — the booking moves to COMPLETED or CANCELLED and is
+ * never restored to a live state. A combination the finding does
+ * not allow is refused instead of silently inferred.
  */
-function resolutionTargetStatus(
+function validateResolutionOutcome(
   resolution: DisputeResolution,
-  preDisputeStatus: BookingStatus | null,
-): BookingStatus {
-  if (resolution === 'NO_VIOLATION') {
-    if (preDisputeStatus === null) {
-      // Every dispute opened through the API writes a DISPUTED
-      // event with fromStatus; the seed does too. If it is ever
-      // missing, the booking stays DISPUTED and the resolution
-      // is refused rather than guessing a state.
-      throw new ConflictException({
-        code: 'DISPUTE_STATE_UNKNOWN',
-        message: 'The booking state before the dispute is unknown, so it cannot be restored.',
-      });
-    }
-    return preDisputeStatus;
+  bookingOutcome: 'COMPLETED' | 'CANCELLED',
+): void {
+  const allowed: Record<DisputeResolution, Array<'COMPLETED' | 'CANCELLED'>> = {
+    RESOLVED_RETURNED: ['COMPLETED'],
+    RESOLVED_COMPENSATION_OFF_PLATFORM: ['COMPLETED'],
+    NO_VIOLATION: ['COMPLETED', 'CANCELLED'],
+    ACCOUNT_ACTION: ['CANCELLED'],
+    UNRESOLVED: ['CANCELLED'],
+  };
+  if (!allowed[resolution].includes(bookingOutcome)) {
+    throw new BadRequestException({
+      code: 'VALIDATION_ERROR',
+      message: `A ${resolution.toLowerCase()} resolution cannot ${bookingOutcome === 'COMPLETED' ? 'complete' : 'cancel'} the booking.`,
+      details: [
+        {
+          field: 'bookingOutcome',
+          message: `A ${resolution.toLowerCase()} resolution cannot ${bookingOutcome === 'COMPLETED' ? 'complete' : 'cancel'} the booking.`,
+        },
+      ],
+    });
   }
-  if (resolution === 'RESOLVED_RETURNED' || resolution === 'RESOLVED_COMPENSATION_OFF_PLATFORM') {
-    return 'COMPLETED';
-  }
-  return 'CANCELLED';
 }
 
 /**
@@ -113,6 +121,7 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
     private readonly notifications: NotificationsService,
+    private readonly storage: StorageService,
   ) {}
 
   // -- Dashboard ---------------------------------------------------
@@ -289,6 +298,97 @@ export class AdminService {
     return { id: updated.id, status: updated.status, assignedToId: updated.assignedToId };
   }
 
+  /**
+   * Staff case view for a report (correction B).
+   *
+   * Moderators and admins only — the controller enforces the
+   * role, and the reporter keeps using the participant routes.
+   * The view carries the reported target's summary and the
+   * report's evidence attachments (private delivery through
+   * the existing reporter/staff-only route). Reading a case is
+   * a sensitive staff action, so it writes one audit row in
+   * the same transaction as the read.
+   */
+  async getReportCase(staffId: string, id: string): Promise<Record<string, unknown>> {
+    return this.prisma.$transaction(async (tx) => {
+      const report = await tx.report.findUnique({
+        where: { id },
+        include: {
+          reporter: { select: { displayName: true } },
+          assignedTo: { select: { displayName: true } },
+        },
+      });
+      if (report === null) throw new NotFoundException(NOT_FOUND_REPORT);
+      let targetSummary: string | null = null;
+      if (report.targetType === 'LISTING') {
+        const listing = await tx.listing.findUnique({
+          where: { id: report.targetId },
+          select: { title: true },
+        });
+        targetSummary = listing?.title ?? null;
+      } else if (report.targetType === 'USER') {
+        const target = await tx.user.findUnique({
+          where: { id: report.targetId },
+          select: { displayName: true },
+        });
+        targetSummary = target?.displayName ?? null;
+      } else if (report.targetType === 'BOOKING') {
+        const booking = await tx.booking.findUnique({
+          where: { id: report.targetId },
+          include: { listing: { select: { title: true } } },
+        });
+        targetSummary = booking?.listing.title ?? null;
+      } else if (report.targetType === 'MESSAGE') {
+        const message = await tx.message.findUnique({
+          where: { id: report.targetId },
+          include: { sender: { select: { displayName: true } } },
+        });
+        targetSummary =
+          message === null ? null : `${message.sender.displayName}: ${message.body.slice(0, 200)}`;
+      } else if (report.targetType === 'REVIEW') {
+        const review = await tx.review.findUnique({
+          where: { id: report.targetId },
+          select: { comment: true, rating: true },
+        });
+        targetSummary =
+          review === null
+            ? null
+            : `${review.rating}/5${review.comment === null ? '' : ` — ${review.comment.slice(0, 200)}`}`;
+      }
+      const attachments = await tx.attachment.findMany({
+        where: { targetType: 'REPORT', targetId: id },
+        orderBy: { createdAt: 'asc' },
+        include: { uploader: { select: { displayName: true } } },
+      });
+      await this.writeAudit(tx, staffId, 'REPORT_VIEWED', 'REPORT', id, {
+        targetType: report.targetType,
+      });
+      return {
+        id: report.id,
+        reporterId: report.reporterId,
+        reporterDisplayName: report.reporter.displayName,
+        targetType: report.targetType,
+        targetId: report.targetId,
+        targetSummary,
+        reason: report.reason,
+        description: report.description,
+        status: report.status,
+        assignedToId: report.assignedToId,
+        assigneeDisplayName: report.assignedTo?.displayName ?? null,
+        createdAt: report.createdAt.toISOString(),
+        updatedAt: report.updatedAt.toISOString(),
+        evidence: attachments.map((row) => ({
+          id: row.id,
+          uploaderDisplayName: row.uploader.displayName,
+          mimeType: row.mimeType,
+          sizeBytes: row.sizeBytes,
+          createdAt: row.createdAt.toISOString(),
+          url: `/api/v1/reports/${report.id}/evidence/${row.id}`,
+        })),
+      };
+    });
+  }
+
   // -- Users -------------------------------------------------------
 
   async listUsers(query: {
@@ -371,11 +471,33 @@ export class AdminService {
     return { id: updated.id, status: updated.status };
   }
 
+  /**
+   * Change a user's role (correction C: recent reauthentication).
+   *
+   * A role change needs a fresh password proof from the acting
+   * admin: their current session must have authenticated within
+   * the last 15 minutes, or the change is refused with 403
+   * REAUTH_REQUIRED (re-login, then retry). An old session must
+   * not silently inherit increased privileges — and the target's
+   * sessions are all revoked after the change, so a promoted or
+   * demoted user picks the new role up at their next login
+   * instead of keeping a live session with the old role.
+   */
   async updateUserRole(
     adminId: string,
+    sessionId: string,
     id: string,
     dto: { role: UserRole; reason: string },
   ): Promise<Record<string, unknown>> {
+    const session = await this.prisma.session.findUnique({ where: { id: sessionId } });
+    const authenticatedAt = session?.authenticatedAt?.getTime() ?? 0;
+    if (Date.now() - authenticatedAt > REAUTH_WINDOW_MS) {
+      throw new ForbiddenException({
+        code: 'REAUTH_REQUIRED',
+        message:
+          'Please log in again to change a user role — your last login was more than 15 minutes ago.',
+      });
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({ where: { id } });
       if (target === null) throw new NotFoundException(NOT_FOUND_USER);
@@ -388,6 +510,7 @@ export class AdminService {
       });
       return next;
     });
+    await this.sessions.revokeAll(id);
     return { id: updated.id, role: updated.role };
   }
 
@@ -461,6 +584,14 @@ export class AdminService {
     dto: { action: 'HIDE' | 'RESTORE' | 'REMOVE'; reason: string },
   ): Promise<Record<string, unknown>> {
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Correction (review A1): moderation takes the listing row
+      // lock — the same lock approveBooking takes, in the same
+      // order (listing first) — so a removal and an approval
+      // serialize instead of racing. The state is re-read under
+      // the lock.
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
       const listing = await tx.listing.findUnique({ where: { id } });
       if (listing === null) throw new NotFoundException(NOT_FOUND_LISTING);
       let nextStatus: ListingStatus;
@@ -549,11 +680,143 @@ export class AdminService {
     };
   }
 
+  /**
+   * Staff case view for a dispute (correction B).
+   *
+   * Moderators and admins only. The view carries the booking
+   * with its timeline (every booking event, oldest first), the
+   * booking's evidence attachments (delivered through the
+   * explicitly authorized admin route below — the ordinary
+   * booking evidence route stays participant-only), and the
+   * staff-only resolution note once resolved. Participants
+   * keep their own booking view, which shows only the generic
+   * resolution summary. Reading a case writes one audit row
+   * in the same transaction as the read.
+   */
+  async getDisputeCase(staffId: string, id: string): Promise<Record<string, unknown>> {
+    return this.prisma.$transaction(async (tx) => {
+      const dispute = await tx.dispute.findUnique({
+        where: { id },
+        include: {
+          booking: {
+            include: {
+              listing: { select: { title: true } },
+              owner: { select: { displayName: true } },
+              borrower: { select: { displayName: true } },
+            },
+          },
+          openedBy: { select: { displayName: true } },
+          resolvedBy: { select: { displayName: true } },
+        },
+      });
+      if (dispute === null) throw new NotFoundException(NOT_FOUND_DISPUTE);
+      const events = await tx.bookingEvent.findMany({
+        where: { bookingId: dispute.bookingId },
+        orderBy: { createdAt: 'asc' },
+        include: { actor: { select: { displayName: true } } },
+      });
+      const attachments = await tx.attachment.findMany({
+        where: { targetType: 'BOOKING', targetId: dispute.bookingId },
+        orderBy: { createdAt: 'asc' },
+        include: { uploader: { select: { displayName: true } } },
+      });
+      await this.writeAudit(tx, staffId, 'DISPUTE_VIEWED', 'DISPUTE', id, {
+        bookingId: dispute.bookingId,
+      });
+      return {
+        id: dispute.id,
+        bookingId: dispute.bookingId,
+        listingTitle: dispute.booking.listing.title,
+        ownerId: dispute.booking.ownerId,
+        ownerDisplayName: dispute.booking.owner.displayName,
+        borrowerId: dispute.booking.borrowerId,
+        borrowerDisplayName: dispute.booking.borrower.displayName,
+        reason: dispute.reason,
+        description: dispute.description,
+        status: dispute.status,
+        resolution: dispute.resolution,
+        resolutionNote: dispute.resolutionNote,
+        openedByDisplayName: dispute.openedBy.displayName,
+        resolvedByDisplayName: dispute.resolvedBy?.displayName ?? null,
+        resolvedAt: dispute.resolvedAt === null ? null : dispute.resolvedAt.toISOString(),
+        createdAt: dispute.createdAt.toISOString(),
+        booking: {
+          id: dispute.booking.id,
+          status: dispute.booking.status,
+          startAt: dispute.booking.startAt.toISOString(),
+          endAt: dispute.booking.endAt.toISOString(),
+          createdAt: dispute.booking.createdAt.toISOString(),
+        },
+        timeline: events.map((event) => ({
+          id: event.id,
+          eventType: event.eventType,
+          fromStatus: event.fromStatus,
+          toStatus: event.toStatus,
+          note: event.note,
+          actorDisplayName: event.actor?.displayName ?? null,
+          createdAt: event.createdAt.toISOString(),
+        })),
+        evidence: attachments.map((row) => ({
+          id: row.id,
+          uploaderDisplayName: row.uploader.displayName,
+          mimeType: row.mimeType,
+          sizeBytes: row.sizeBytes,
+          createdAt: row.createdAt.toISOString(),
+          url: `/api/v1/admin/bookings/${dispute.bookingId}/evidence/${row.id}`,
+        })),
+      };
+    });
+  }
+
+  /**
+   * Staff delivery of one booking evidence file (correction B).
+   * The ordinary booking evidence route is participant-only;
+   * this one is explicitly authorized for staff through the
+   * case view, and the access itself is audited. Returns null
+   * when the booking or the attachment does not exist.
+   */
+  async getBookingEvidenceForStaff(
+    staffId: string,
+    bookingId: string,
+    attachmentId: string,
+  ): Promise<{ path: string; mime: string } | null> {
+    const file = await this.prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({ where: { id: bookingId } });
+      if (booking === null) return null;
+      const attachment = await tx.attachment.findUnique({ where: { id: attachmentId } });
+      if (
+        attachment === null ||
+        attachment.targetType !== 'BOOKING' ||
+        attachment.targetId !== bookingId
+      ) {
+        return null;
+      }
+      await this.writeAudit(tx, staffId, 'BOOKING_EVIDENCE_VIEWED', 'BOOKING', bookingId, {
+        attachmentId,
+      });
+      return this.storage.resolveEvidence(attachment.storageKey);
+    });
+    return file;
+  }
+
+  async readEvidenceFile(path: string): Promise<Buffer> {
+    return this.storage.readImageFile(path);
+  }
+
   async resolveDispute(
     adminId: string,
     id: string,
-    dto: { resolution: DisputeResolution; resolutionNote: string },
+    dto: {
+      resolution: DisputeResolution;
+      bookingOutcome: 'COMPLETED' | 'CANCELLED';
+      resolutionNote: string;
+    },
   ): Promise<Record<string, unknown>> {
+    // Correction (review A3): the finding alone never restores
+    // a booking to a live state. The outcome is an explicit,
+    // validated terminal choice.
+    validateResolutionOutcome(dto.resolution, dto.bookingOutcome);
+    const targetStatus = dto.bookingOutcome;
     const resolved = await this.prisma.$transaction(async (tx) => {
       await Promise.resolve(
         tx.$queryRaw`SELECT "id" FROM "disputes" WHERE "id" = ${id}::uuid FOR UPDATE`,
@@ -577,16 +840,6 @@ export class AdminService {
           message: 'The booking for this dispute is not disputed.',
         });
       }
-      let preDisputeStatus: BookingStatus | null = null;
-      if (dto.resolution === 'NO_VIOLATION') {
-        const disputedEvent = await tx.bookingEvent.findFirst({
-          where: { bookingId: dispute.bookingId, eventType: 'DISPUTED' },
-          orderBy: { createdAt: 'desc' },
-          select: { fromStatus: true },
-        });
-        preDisputeStatus = disputedEvent?.fromStatus ?? null;
-      }
-      const targetStatus = resolutionTargetStatus(dto.resolution, preDisputeStatus);
       await Promise.resolve(
         tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${dispute.bookingId}::uuid FOR UPDATE`,
       );
@@ -602,11 +855,25 @@ export class AdminService {
         data: {
           status: 'RESOLVED',
           resolution: dto.resolution,
+          // Staff-only note, stored on the dispute row. The
+          // participants see only the generic summary below.
+          resolutionNote: dto.resolutionNote,
           resolvedById: adminId,
           resolvedAt: new Date(),
         },
       });
-      await tx.booking.update({ where: { id: dispute.bookingId }, data: { status: targetStatus } });
+      await tx.booking.update({
+        where: { id: dispute.bookingId },
+        data: {
+          status: targetStatus,
+          ...(targetStatus === 'COMPLETED'
+            ? { completedAt: new Date() }
+            : { cancelledAt: new Date() }),
+        },
+      });
+      // Participant-facing summary: the generic resolution label,
+      // never the staff note.
+      const summary = `Resolved — ${RESOLUTION_LABELS[dto.resolution]}`;
       await tx.bookingEvent.create({
         data: {
           bookingId: dispute.bookingId,
@@ -614,7 +881,7 @@ export class AdminService {
           eventType: 'DISPUTE_RESOLVED',
           fromStatus: 'DISPUTED',
           toStatus: targetStatus,
-          note: dto.resolutionNote,
+          note: summary,
         },
       });
       const listingTitle = (
@@ -635,6 +902,7 @@ export class AdminService {
       }
       await this.writeAudit(tx, adminId, 'DISPUTE_RESOLVED', 'DISPUTE', id, {
         resolution: dto.resolution,
+        bookingOutcome: dto.bookingOutcome,
         resolutionNote: dto.resolutionNote,
         bookingId: dispute.bookingId,
         toStatus: targetStatus,

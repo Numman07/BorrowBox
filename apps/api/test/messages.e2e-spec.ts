@@ -39,6 +39,9 @@ interface E2EMessage {
 interface E2EConversation {
   conversationId: string | null;
   messages: E2EMessage[];
+  hasMore: boolean;
+  oldestId: string | null;
+  newestId: string | null;
 }
 
 interface E2EBookingBody {
@@ -199,7 +202,13 @@ describe('booking messages e2e', () => {
   test('a fresh booking has an empty thread, and participants can send and read', async () => {
     const booking = await createBooking();
     const empty = await getMessagesOk(owner, booking.id);
-    expect(empty).toEqual({ conversationId: null, messages: [] });
+    expect(empty).toEqual({
+      conversationId: null,
+      messages: [],
+      hasMore: false,
+      oldestId: null,
+      newestId: null,
+    });
 
     const first = await sendOk(borrower, booking.id, 'Hello! When can I pick it up?');
     expect(first.senderDisplayName).toBe('Messages Borrower');
@@ -289,6 +298,112 @@ describe('booking messages e2e', () => {
     // are never marked by their own mark-read).
     const senderMark = await borrower.post(`/api/v1/bookings/${booking.id}/messages/read`, {});
     expect((senderMark.body as unknown as { marked: number }).marked).toBe(0);
+  });
+
+  test('a thread larger than one page is paged, never read whole', async () => {
+    // Correction (review E): 60 messages, inserted directly so
+    // the 20-per-5-minutes send limit is not the thing under
+    // test. Staggered timestamps keep the order deterministic.
+    const booking = await createBooking();
+    const conversation = await ctx.prisma.conversation.create({
+      data: { bookingId: booking.id },
+    });
+    const base = Date.now() - 60 * 60 * 1000;
+    await ctx.prisma.message.createMany({
+      data: Array.from({ length: 60 }, (_, i) => ({
+        conversationId: conversation.id,
+        senderId: i % 2 === 0 ? ownerId : borrowerId,
+        body: `Message ${i + 1}.`,
+        createdAt: new Date(base + i * 1000),
+      })),
+    });
+    // The default page is the latest 50, with more behind it.
+    const latest = await getMessagesOk(borrower, booking.id);
+    expect(latest.messages).toHaveLength(50);
+    expect(latest.hasMore).toBe(true);
+    expect(latest.messages[0]?.body).toBe('Message 11.');
+    expect(latest.messages[49]?.body).toBe('Message 60.');
+    expect(latest.oldestId).toBe(latest.messages[0]?.id ?? null);
+    expect(latest.newestId).toBe(latest.messages[49]?.id ?? null);
+    // The older page is the first 10, with nothing behind it.
+    const olderRes = await borrower.get(
+      `/api/v1/bookings/${booking.id}/messages?before=${latest.oldestId}`,
+    );
+    expect(olderRes.status).toBe(200);
+    const older = asConversation(olderRes);
+    expect(older.messages).toHaveLength(10);
+    expect(older.hasMore).toBe(false);
+    expect(older.messages[0]?.body).toBe('Message 1.');
+    expect(older.messages[9]?.body).toBe('Message 10.');
+    // Together the two pages are the whole thread, in order,
+    // with no repeats.
+    const allIds = [...older.messages, ...latest.messages].map((m) => m.id);
+    expect(new Set(allIds).size).toBe(60);
+    // Polling after the newest id returns nothing new.
+    const polledRes = await borrower.get(
+      `/api/v1/bookings/${booking.id}/messages?after=${latest.newestId}`,
+    );
+    expect(polledRes.status).toBe(200);
+    expect(asConversation(polledRes).messages).toHaveLength(0);
+    // A small page is the latest N.
+    const smallRes = await borrower.get(`/api/v1/bookings/${booking.id}/messages?limit=10`);
+    expect(smallRes.status).toBe(200);
+    const small = asConversation(smallRes);
+    expect(small.messages).toHaveLength(10);
+    expect(small.messages[0]?.body).toBe('Message 51.');
+    expect(small.hasMore).toBe(true);
+    // Bounds and a cursor from another conversation are refused.
+    expect((await borrower.get(`/api/v1/bookings/${booking.id}/messages?limit=0`)).status).toBe(
+      400,
+    );
+    expect((await borrower.get(`/api/v1/bookings/${booking.id}/messages?limit=101`)).status).toBe(
+      400,
+    );
+    const otherBooking = await createBooking();
+    const otherConversation = await ctx.prisma.conversation.create({
+      data: { bookingId: otherBooking.id },
+    });
+    const otherMessage = await ctx.prisma.message.create({
+      data: {
+        conversationId: otherConversation.id,
+        senderId: ownerId,
+        body: 'Another thread.',
+      },
+    });
+    expect(
+      (await borrower.get(`/api/v1/bookings/${booking.id}/messages?before=${otherMessage.id}`))
+        .status,
+    ).toBe(404);
+  });
+
+  test('when both cursors are given, after wins over before', async () => {
+    // Correction (review E; second self-review F-2): the service
+    // resolves direction as after-first, so a request carrying
+    // both cursors behaves exactly like an after poll.
+    const booking = await createBooking();
+    const conversation = await ctx.prisma.conversation.create({
+      data: { bookingId: booking.id },
+    });
+    const base = Date.now() - 60 * 60 * 1000;
+    await ctx.prisma.message.createMany({
+      data: Array.from({ length: 5 }, (_, i) => ({
+        conversationId: conversation.id,
+        senderId: i % 2 === 0 ? ownerId : borrowerId,
+        body: `Both Cursors ${i + 1}.`,
+        createdAt: new Date(base + i * 1000),
+      })),
+    });
+    const page = await getMessagesOk(borrower, booking.id);
+    expect(page.messages).toHaveLength(5);
+    const bothRes = await borrower.get(
+      `/api/v1/bookings/${booking.id}/messages?before=${page.oldestId}&after=${page.newestId}`,
+    );
+    expect(bothRes.status).toBe(200);
+    // Same as polling after the newest id: nothing newer, and
+    // hasMore is false for after polls.
+    const both = asConversation(bothRes);
+    expect(both.messages).toHaveLength(0);
+    expect(both.hasMore).toBe(false);
   });
 
   test('a suspended borrower gets 401 and cannot send; restored, they can send again', async () => {

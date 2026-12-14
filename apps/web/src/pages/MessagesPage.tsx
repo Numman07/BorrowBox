@@ -18,19 +18,29 @@ function formatDateTime(iso: string): string {
 
 /** Booking conversation (blueprint §5.6): one thread between the
  * owner and the borrower. Messages are rendered as plain text —
- * never as HTML. The thread polls every 30 seconds while the
- * page is open; messages the other participant sent are marked
- * read explicitly while this view is open. */
+ * never as HTML. The thread is paged (correction E): the latest
+ * page loads first, the 30s poll fetches only messages after the
+ * newest one seen, and older messages load on demand with the
+ * scroll position preserved. Messages the other participant sent
+ * are marked read explicitly while this view is open. */
 export default function MessagesPage(): React.ReactElement {
   const { id } = useParams();
   const { user } = useAuth();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
   const [body, setBody] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // Newest message id seen, for the poll — a ref so the
+  // interval never reads a stale closure.
+  const newestIdRef = useRef<string | null>(null);
+  // Set while prepending an older page, so the auto-scroll
+  // effect does not yank the view to the bottom.
+  const prependingRef = useRef(false);
 
   useEffect(() => {
     if (user === null || id === undefined) return undefined;
@@ -45,6 +55,8 @@ export default function MessagesPage(): React.ReactElement {
         if (cancelled) return;
         setBooking(detail);
         setMessages(thread.messages);
+        setHasMore(thread.hasMore);
+        newestIdRef.current = thread.newestId;
         setStatus('ready');
       } catch (err: unknown) {
         if (cancelled) return;
@@ -56,12 +68,56 @@ export default function MessagesPage(): React.ReactElement {
       }
     }
     void load();
-    const timer = setInterval(() => void load(), 30_000);
+    // Poll for new messages only: fetch after the newest id
+    // seen, instead of re-reading the whole thread.
+    const timer = setInterval(() => {
+      if (document.hidden || id === undefined || newestIdRef.current === null) return;
+      void messagesApi
+        .get(id, { after: newestIdRef.current })
+        .then((thread) => {
+          if (thread.messages.length === 0) return;
+          setMessages((prev) => {
+            const known = new Set(prev.map((m) => m.id));
+            const fresh = thread.messages.filter((m) => !known.has(m.id));
+            return fresh.length === 0 ? prev : [...prev, ...fresh];
+          });
+          newestIdRef.current = thread.newestId;
+        })
+        .catch(() => undefined);
+    }, 30_000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
   }, [user, id]);
+
+  async function loadEarlier(): Promise<void> {
+    if (id === undefined || messages.length === 0 || loadingEarlier) return;
+    const oldest = messages[0];
+    if (oldest === undefined) return;
+    setLoadingEarlier(true);
+    // Preserve the scroll position across the prepend: measure
+    // the document height first, restore the offset after.
+    const prevHeight = document.documentElement.scrollHeight;
+    const prevScroll = window.scrollY;
+    try {
+      const thread = await messagesApi.get(id, { before: oldest.id });
+      prependingRef.current = true;
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        const older = thread.messages.filter((m) => !known.has(m.id));
+        return older.length === 0 ? prev : [...older, ...prev];
+      });
+      setHasMore(thread.hasMore);
+      requestAnimationFrame(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight - prevHeight + prevScroll);
+      });
+    } catch {
+      // Keep the existing messages; the button stays for retry.
+    } finally {
+      setLoadingEarlier(false);
+    }
+  }
 
   // Explicit read receipt: while this view is open, mark the
   // other participant's unread messages read. Reading the list
@@ -86,6 +142,12 @@ export default function MessagesPage(): React.ReactElement {
   }, [messages, user, id]);
 
   useEffect(() => {
+    // Skip the scroll when an older page was just prepended —
+    // loadEarlier restores the position itself.
+    if (prependingRef.current) {
+      prependingRef.current = false;
+      return;
+    }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
 
@@ -97,6 +159,7 @@ export default function MessagesPage(): React.ReactElement {
     try {
       const sent = await messagesApi.send(id, body.trim());
       setMessages((prev) => [...prev, sent]);
+      newestIdRef.current = sent.id;
       setBody('');
     } catch (err: unknown) {
       if (err instanceof ApiError) setSendError(err.message);
@@ -162,6 +225,16 @@ export default function MessagesPage(): React.ReactElement {
       </p>
 
       <div className="mt-6 space-y-4" aria-live="polite">
+        {hasMore ? (
+          <button
+            type="button"
+            onClick={() => void loadEarlier()}
+            disabled={loadingEarlier}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+          >
+            {loadingEarlier ? 'Loading earlier messages…' : 'Load earlier messages'}
+          </button>
+        ) : null}
         {messages.length === 0 ? (
           <p className="rounded-lg border border-slate-200 bg-white p-4 text-slate-600">
             No messages yet. Say hello to arrange the handover.

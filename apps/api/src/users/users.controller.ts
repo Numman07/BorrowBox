@@ -15,8 +15,10 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { RateLimit } from '../auth/rate-limit.decorator';
+import type { UploadedImageFile } from '../storage/image-validation';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import type { Env } from '../config/env.validation';
@@ -110,12 +112,23 @@ export class UsersController {
   }
 
   @Post('me/avatar')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['avatar'],
+      properties: {
+        avatar: { type: 'string', format: 'binary', description: 'JPEG, PNG or WebP, up to 5 MB.' },
+      },
+    },
+  })
+  @RateLimit({ prefix: 'avatar-upload', max: 60, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @UseInterceptors(FileInterceptor('avatar'))
   async uploadAvatar(
     @CurrentUser() user: SessionUser,
-    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+    @UploadedFile() file: UploadedImageFile | undefined,
   ): Promise<{ avatarUrl: string }> {
     if (file === undefined) {
       throw new BadRequestException({

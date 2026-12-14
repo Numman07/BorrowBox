@@ -16,8 +16,10 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { RateLimit } from '../auth/rate-limit.decorator';
+import type { UploadedImageFile } from '../storage/image-validation';
 import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { CurrentUser, OptionalCurrentUser } from '../auth/current-user.decorator';
@@ -51,6 +53,7 @@ export class ListingsController {
   constructor(private readonly listings: ListingsService) {}
 
   @Get()
+  @RateLimit({ prefix: 'listing-search', max: 120, windowMs: 60 * 1000 })
   async search(@Query() query: SearchListingsDto) {
     return this.listings.searchListings(query);
   }
@@ -121,6 +124,18 @@ export class ListingsController {
   }
 
   @Post(':id/images')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['image'],
+      properties: {
+        image: { type: 'string', format: 'binary', description: 'JPEG, PNG or WebP, up to 5 MB.' },
+        altText: { type: 'string', description: 'Optional alt text for the image.' },
+      },
+    },
+  })
+  @RateLimit({ prefix: 'listing-image-upload', max: 60, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @UseInterceptors(FileInterceptor('image'))
@@ -128,7 +143,7 @@ export class ListingsController {
     @CurrentUser() user: SessionUser,
     @Param('id') id: string,
     @Body() dto: UploadImageDto,
-    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+    @UploadedFile() file: UploadedImageFile | undefined,
   ) {
     return this.listings.uploadImage(user.id, id, file, dto.altText);
   }

@@ -36,12 +36,15 @@ function ApiStatusBadge({ status }: { status: ApiStatus }): React.ReactElement {
     status === 'online' ? 'bg-emerald-500' : status === 'offline' ? 'bg-red-500' : 'bg-amber-500';
   return (
     <span
-      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700"
+      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700"
       role="status"
       aria-live="polite"
     >
-      <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
-      {label}
+      <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+      {/* The label is screen-reader-only on phones (correction
+          D4): the full "API online" pill squeezed the account
+          header at 390px. */}
+      <span className="sr-only sm:not-sr-only">{label}</span>
     </span>
   );
 }
@@ -70,14 +73,17 @@ function Header(): React.ReactElement {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link to="/" className="flex items-center gap-2 text-xl font-bold tracking-tight">
+        <Link to="/" className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight">
           <span
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-700 text-base font-bold text-white"
             aria-hidden="true"
           >
             B
           </span>
-          BorrowBox
+          {/* Wordmark hidden on phones (correction D4 follow-up,
+              13 Dec 2026): logo + bell + Profile + Log out + the
+              API dot did not fit at 390px and overlapped. */}
+          <span className="hidden sm:inline">BorrowBox</span>
         </Link>
         <nav
           aria-label="Main navigation"
@@ -114,20 +120,24 @@ function Header(): React.ReactElement {
             </>
           ) : null}
         </nav>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-3">
           <NotificationsBell />
           {user !== null ? (
             <>
               <Link
                 to="/profile"
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="max-w-28 truncate whitespace-nowrap rounded-lg px-2 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:max-w-none sm:px-3"
               >
-                {user.displayName}
+                {/* Short label on phones (correction D4): a long
+                    display name squeezed the header and wrapped
+                    the Log out button at 390px. */}
+                <span className="sm:hidden">Profile</span>
+                <span className="hidden sm:inline">{user.displayName}</span>
               </Link>
               <button
                 type="button"
                 onClick={() => void onLogout()}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="shrink-0 whitespace-nowrap rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
               >
                 Log out
               </button>
@@ -136,13 +146,13 @@ function Header(): React.ReactElement {
             <>
               <Link
                 to="/login"
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
               >
                 Log in
               </Link>
               <Link
                 to="/register"
-                className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
+                className="whitespace-nowrap rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
               >
                 Register
               </Link>
@@ -153,7 +163,7 @@ function Header(): React.ReactElement {
       </div>
       <nav
         aria-label="Main navigation"
-        className="flex items-center gap-4 overflow-x-auto border-t border-slate-100 px-4 py-2 text-sm font-medium text-slate-600 md:hidden"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-4 py-2 text-sm font-medium text-slate-600 md:hidden"
       >
         <Link className="shrink-0 hover:text-cyan-800" to="/browse">
           Browse

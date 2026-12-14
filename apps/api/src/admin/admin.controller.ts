@@ -2,19 +2,22 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { CurrentUser } from '../auth/current-user.decorator';
+import { CurrentSession, CurrentUser } from '../auth/current-user.decorator';
 import type { SessionUser } from '../auth/session.service';
 import { AdminService } from './admin.service';
 import {
@@ -63,6 +66,12 @@ export class AdminController {
     return this.adminService.listReports(query);
   }
 
+  @Get('reports/:id')
+  @Roles('MODERATOR', 'ADMIN')
+  async getReportCase(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getReportCase(user.id, id);
+  }
+
   @Patch('reports/:id')
   @Roles('MODERATOR', 'ADMIN')
   async updateReport(
@@ -93,10 +102,11 @@ export class AdminController {
   @Roles('ADMIN')
   async updateUserRole(
     @CurrentUser() user: SessionUser,
+    @CurrentSession() session: { id: string },
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserRoleDto,
   ) {
-    return this.adminService.updateUserRole(user.id, id, dto);
+    return this.adminService.updateUserRole(user.id, session.id, id, dto);
   }
 
   @Post('users/:id/warn')
@@ -129,6 +139,40 @@ export class AdminController {
   @Roles('MODERATOR', 'ADMIN')
   async listDisputes(@Query() query: ListDisputesQueryDto) {
     return this.adminService.listDisputes(query);
+  }
+
+  @Get('disputes/:id')
+  @Roles('MODERATOR', 'ADMIN')
+  async getDisputeCase(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.adminService.getDisputeCase(user.id, id);
+  }
+
+  /**
+   * Staff delivery of one booking evidence file (correction
+   * B): the ordinary booking evidence route stays
+   * participant-only, so the case view uses this explicitly
+   * authorized route. A GET, so no CSRF token is needed; the
+   * session cookie alone authorizes it, and the access is
+   * audited in the service.
+   */
+  @Get('bookings/:id/evidence/:attachmentId')
+  @Roles('MODERATOR', 'ADMIN')
+  async getBookingEvidenceForStaff(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    const file = await this.adminService.getBookingEvidenceForStaff(user.id, id, attachmentId);
+    if (file === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Evidence not found.' });
+    }
+    const buffer = await this.adminService.readEvidenceFile(file.path);
+    res.setHeader('Content-Type', file.mime);
+    res.setHeader('Content-Length', buffer.length);
+    // Private evidence: never let a shared cache store it.
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(buffer);
   }
 
   @Patch('disputes/:id')

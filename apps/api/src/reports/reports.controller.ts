@@ -13,8 +13,10 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { RateLimit } from '../auth/rate-limit.decorator';
+import type { UploadedImageFile } from '../storage/image-validation';
 import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
@@ -35,18 +37,30 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Post()
+  @RateLimit({ prefix: 'report-create', max: 10, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.CREATED)
   async createReport(@CurrentUser() user: SessionUser, @Body() dto: CreateReportDto) {
     return this.reportsService.createReport(user.id, user.role, dto);
   }
 
   @Post(':id/evidence')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['image'],
+      properties: {
+        image: { type: 'string', format: 'binary', description: 'JPEG, PNG or WebP, up to 5 MB.' },
+      },
+    },
+  })
+  @RateLimit({ prefix: 'report-evidence-upload', max: 60, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FileInterceptor('image'))
   async uploadEvidence(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @UploadedFile() file: { buffer: Buffer; size: number } | undefined,
+    @UploadedFile() file: UploadedImageFile | undefined,
   ) {
     return this.reportsService.uploadEvidence(user.id, id, file);
   }

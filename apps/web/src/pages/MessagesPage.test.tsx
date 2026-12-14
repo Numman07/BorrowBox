@@ -144,6 +144,38 @@ describe('MessagesPage', () => {
     expect(screen.getByPlaceholderText('Write a message…')).toHaveValue('');
   });
 
+  it('loads earlier messages on demand and keeps them in order', async () => {
+    const latest = makeMessage({ id: 'message-2', body: 'See you tomorrow.' });
+    const older = makeMessage({ id: 'message-1', body: 'Tomorrow after 5pm works for me.' });
+    mockGetMessages
+      .mockResolvedValueOnce({
+        conversationId: 'conversation-1',
+        messages: [latest],
+        hasMore: true,
+        oldestId: 'message-2',
+        newestId: 'message-2',
+      })
+      .mockResolvedValueOnce({
+        conversationId: 'conversation-1',
+        messages: [older],
+        hasMore: false,
+        oldestId: 'message-1',
+        newestId: 'message-1',
+      });
+    renderPage();
+    await waitFor(() => expect(screen.getByText('See you tomorrow.')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Load earlier messages' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }));
+    await waitFor(() =>
+      expect(mockGetMessages).toHaveBeenCalledWith('booking-1', { before: 'message-2' }),
+    );
+    await waitFor(() => expect(screen.getByText('Tomorrow after 5pm works for me.')).toBeTruthy());
+    // The older message is first; the button is gone (no more).
+    const bodies = screen.getAllByText(/Tomorrow|See you/);
+    expect(bodies[0]?.textContent).toContain('Tomorrow after 5pm');
+    expect(screen.queryByRole('button', { name: 'Load earlier messages' })).toBeNull();
+  });
+
   it('shows the send error when sending fails', async () => {
     const { ApiError } = await import('../lib/api');
     mockSendMessage.mockRejectedValue(new ApiError(429, 'RATE_LIMITED', 'Too many messages.'));

@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { projectContext } from './context';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -73,8 +74,15 @@ async function seedUser(
   return { id: user.id, email, sessionToken, csrfToken };
 }
 
-async function loggedInContext(browser: Browser, user: SeededUser): Promise<BrowserContext> {
-  const context = await browser.newContext();
+async function loggedInContext(
+  browser: Browser,
+  user: SeededUser,
+  viewport?: { width: number; height: number },
+): Promise<BrowserContext> {
+  const context =
+    viewport === undefined
+      ? await projectContext(browser)
+      : await browser.newContext({ viewport, isMobile: true, hasTouch: true });
   await context.addCookies([
     {
       name: 'borrowbox_session',
@@ -170,8 +178,18 @@ test('save a listing, see it under Saved items, then unsave it', async ({ browse
   const page = await ctx.newPage();
   await page.goto('/browse');
   await page.getByRole('link', { name: title }).first().click();
-  await expect(page.getByRole('heading', { name: title })).toBeVisible();
-  await page.getByRole('button', { name: 'Save' }).click();
+  // Correction (review D3): the old heading assertion passed on
+  // the browse page's H3 during navigation, and the Save locator
+  // then matched 14 card buttons (strict-mode violation). Wait
+  // for the detail URL and the level-1 heading with the exact
+  // title first, so the Save button below is the detail page's
+  // own — and capture the listing ID from the URL to confirm
+  // the right listing afterwards.
+  await page.waitForURL('**/listings/*');
+  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+  const listingSlug = page.url().split('/').pop();
+  expect(listingSlug).toBeTruthy();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeVisible();
   // The toast announces the save.
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
@@ -179,14 +197,162 @@ test('save a listing, see it under Saved items, then unsave it', async ({ browse
   await page.goto('/saved');
   await expect(page.getByRole('heading', { name: 'Saved items' })).toBeVisible();
   await expect(page.getByText('1 saved item')).toBeVisible();
-  await expect(page.getByRole('link', { name: title })).toBeVisible();
+  // The saved card has two links to the same listing (image +
+  // title), so confirm the title link and its href.
+  const savedLink = page.getByRole('link', { name: title, exact: true });
+  await expect(savedLink).toBeVisible();
+  await expect(savedLink).toHaveAttribute('href', `/listings/${listingSlug}`);
 
-  await page.getByRole('link', { name: title }).first().click();
+  await savedLink.click();
+  await page.waitForURL(`**/listings/${listingSlug}`);
+  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
   await page.getByRole('button', { name: '✓ Saved' }).click();
-  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   await page.goto('/saved');
   await expect(page.getByText('No saved items yet')).toBeVisible();
+  await expect(page.locator(`a[href="/listings/${listingSlug}"]`)).toHaveCount(0);
   await ctx.close();
+});
+
+test('the save toast never covers the booking submit button', async ({ browser }) => {
+  // Correction (review B): the old bottom-right toast covered
+  // the booking submit button while it was visible. The toast
+  // now sits top-right; while it is showing, the submit button
+  // must stay visible, unobstructed and clickable — on both
+  // the desktop and the mobile project.
+  const title = `UX Toast Drill ${RUN}`;
+  const ownerCtx = await loggedInContext(browser, owner);
+  await createPublishedListing(ownerCtx, title);
+  await ownerCtx.close();
+
+  const ctx = await loggedInContext(browser, borrower);
+  const page = await ctx.newPage();
+  await page.goto('/browse');
+  await page.getByRole('link', { name: title }).first().click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  // Fill the booking dates first, so the submit button is
+  // ready to be clicked while the toast is visible.
+  const start = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const end = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await page.getByLabel('Start date').fill(start);
+  await page.getByLabel('End date').fill(end);
+  await page.getByLabel(/accept the pickup rules/i).check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeVisible();
+  const toast = page.getByRole('status').filter({ hasText: 'Saved' });
+  await expect(toast).toBeVisible();
+  const submit = page.getByRole('button', { name: 'Send booking request' });
+  await expect(submit).toBeVisible();
+  await expect(submit).toBeEnabled();
+  // The toast and the submit button must not overlap at all.
+  const toastBox = await toast.boundingBox();
+  const submitBox = await submit.boundingBox();
+  expect(toastBox).not.toBeNull();
+  expect(submitBox).not.toBeNull();
+  const overlaps =
+    toastBox!.x < submitBox!.x + submitBox!.width &&
+    toastBox!.x + toastBox!.width > submitBox!.x &&
+    toastBox!.y < submitBox!.y + submitBox!.height &&
+    toastBox!.y + toastBox!.height > submitBox!.y;
+  expect(overlaps).toBe(false);
+  // And the button really receives the click while the toast
+  // is still showing: the booking is created.
+  await submit.click();
+  await expect(page).toHaveURL(/\/bookings\//);
+  await ctx.close();
+});
+
+test('mobile header: every navigation item is visible and reachable at the mobile width', async ({
+  browser,
+}) => {
+  // Correction (review D4): the mobile Saved/Admin screenshots
+  // showed a squeezed account header, a line-wrapped Log out
+  // button and a partially visible nav item. The header now
+  // compacts (short Profile label, dot-only API badge, nowrap
+  // Log out) and the mobile nav wraps instead of scrolling, so
+  // every item is visible without scrolling. This test checks
+  // focus visibility and reachability, not just document width.
+  // The project's mobile device is a Pixel 7 (412px wide), not
+  // the 390px of the review screenshots — the bounds below use
+  // the project's own viewport.
+  test.skip(test.info().project.name !== 'mobile', 'mobile header runs on the mobile project only');
+  const ctx = await loggedInContext(browser, borrower);
+  const page = await ctx.newPage();
+  await page.goto('/browse');
+  await expect(page.getByRole('banner')).toBeVisible();
+  await assertNoOverflow(page);
+
+  const nav = page.getByRole('navigation', { name: 'Main navigation' }).last();
+  const links = nav.getByRole('link');
+  const count = await links.count();
+  expect(count).toBeGreaterThanOrEqual(5);
+  const viewport = page.viewportSize();
+  expect(viewport?.width).toBe(test.info().project.use.viewport?.width);
+  const width = viewport!.width;
+  for (let i = 0; i < count; i += 1) {
+    const link = links.nth(i);
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box).not.toBeNull();
+    // Fully inside the viewport: no partially visible item.
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    // Reachable by keyboard, with a visible focus outline.
+    await link.focus();
+    await expect(link).toBeFocused();
+    const outline = await link.evaluate(
+      (el) => getComputedStyle(el).outlineWidth + ' ' + getComputedStyle(el).outlineStyle,
+    );
+    expect(outline).not.toBe('0px none');
+  }
+
+  // The Log out button stays on one line and inside the header.
+  const logout = page.getByRole('button', { name: 'Log out' });
+  await expect(logout).toBeVisible();
+  const logoutBox = await logout.boundingBox();
+  expect(logoutBox).not.toBeNull();
+  expect(logoutBox!.x + logoutBox!.width).toBeLessThanOrEqual(width);
+  const wraps = await logout.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+  expect(wraps).toBe(false);
+
+  // The account row (logo, bell, Profile, Log out, API dot) must
+  // not overlap either. The 390px corrections screenshot caught
+  // the "Notifications" word overlapping the logo — the nav
+  // checks above cannot see that, because the overlap stays
+  // inside the document width. Each item's box must end before
+  // the next one starts.
+  async function assertHeaderRow(target: Page, targetWidth: number): Promise<void> {
+    const banner = target.getByRole('banner');
+    const items = [
+      banner.locator('a[href="/"]'),
+      target.getByRole('link', { name: 'Notifications' }),
+      target.getByRole('link', { name: 'Profile' }),
+      target.getByRole('button', { name: 'Log out' }),
+      banner.getByRole('status'),
+    ];
+    let previousRight = 0;
+    for (const item of items) {
+      await expect(item).toBeVisible();
+      const box = await item.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(previousRight - 1);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(targetWidth);
+      previousRight = box!.x + box!.width;
+    }
+  }
+  await assertHeaderRow(page, width);
+  await ctx.close();
+
+  // The review screenshots were 390px wide and the project's
+  // mobile viewport is 412px, so repeat the header-row checks
+  // at 390px in a manual context.
+  const narrowCtx = await loggedInContext(browser, borrower, { width: 390, height: 844 });
+  const narrowPage = await narrowCtx.newPage();
+  await narrowPage.goto('/browse');
+  await expect(narrowPage.getByRole('banner')).toBeVisible();
+  await assertNoOverflow(narrowPage);
+  await assertHeaderRow(narrowPage, 390);
+  await narrowCtx.close();
 });
 
 test('report a listing from its detail page', async ({ browser }) => {
@@ -199,6 +365,11 @@ test('report a listing from its detail page', async ({ browser }) => {
   const page = await ctx.newPage();
   await page.goto('/browse');
   await page.getByRole('link', { name: title }).first().click();
+  // Same detail-page proof as the save journey (review D3):
+  // the detail URL plus the level-1 heading, before touching
+  // a detail-only control.
+  await page.waitForURL('**/listings/*');
+  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Report this listing' }).click();
   await page.getByLabel('Reason').selectOption({ label: 'Inaccurate listing' });
   await page.getByLabel('What happened?').fill('The description says new, the photo shows rust.');
@@ -243,11 +414,13 @@ test('keyboard-only: browse, open a listing, save it, and reach Saved items', as
   await link.focus();
   await expect(link).toBeFocused();
   await page.keyboard.press('Enter');
-  // The card title is also a heading on /browse, so the URL is
-  // the proof the link actually opened the detail page.
+  // The card title is also a heading on /browse, so the URL and
+  // the level-1 heading together prove the link opened the
+  // detail page (review D3).
   await expect(page).toHaveURL(/\/listings\//);
-  await expect(page.getByRole('heading', { name: title })).toBeVisible();
-  const saveButton = page.getByRole('button', { name: 'Save' });
+  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+  const listingSlug = page.url().split('/').pop();
+  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
   await saveButton.focus();
   await expect(saveButton).toBeFocused();
   // The focused control has a visible outline.
@@ -262,7 +435,12 @@ test('keyboard-only: browse, open a listing, save it, and reach Saved items', as
   await savedLink.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Saved items' })).toBeVisible();
-  await expect(page.getByText('1 saved item')).toBeVisible();
+  // The count depends on other tests' leftovers when a run
+  // fails midway, so confirm this listing by its own title
+  // link and href instead of asserting an exact total.
+  const savedTitleLink = page.getByRole('link', { name: title, exact: true });
+  await expect(savedTitleLink).toBeVisible();
+  await expect(savedTitleLink).toHaveAttribute('href', `/listings/${listingSlug}`);
   await ctx.close();
 });
 

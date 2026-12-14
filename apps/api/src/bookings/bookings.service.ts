@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@prisma/client';
+import { Prisma, type BookingStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { allowedActor, CONFIRMED_BOOKING_STATUSES, type BookingAction } from './booking-policy';
@@ -22,7 +22,11 @@ import type { BookingDecisionDto } from './dto/booking-decision.dto';
 import type { CreateBookingDto } from './dto/create-booking.dto';
 import type { HandoverNotesDto } from './dto/handover-notes.dto';
 import type { OpenDisputeDto } from './dto/open-dispute.dto';
-import { detectImageType } from '../storage/image-validation';
+import {
+  declaredMatchesDetected,
+  detectImageType,
+  type UploadedImageFile,
+} from '../storage/image-validation';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
   InvalidImageError,
@@ -258,6 +262,45 @@ export class BookingsService {
       });
     }
     const created = await this.prisma.$transaction(async (tx) => {
+      // Correction (review A1/A2): the request is created under
+      // the listing row lock, so two identical submissions racing
+      // each other cannot both create a PENDING booking. A retry
+      // of the same request (same borrower, listing and dates)
+      // returns the booking that already exists instead of
+      // creating a second one; the overlap and block checks are
+      // re-run inside the same lock, so a concurrent approval or
+      // block replacement cannot slip between the pre-check and
+      // the insert.
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${listingId}::uuid FOR UPDATE`,
+      );
+      const existing = await tx.booking.findFirst({
+        where: {
+          listingId,
+          borrowerId: userId,
+          startAt,
+          endAt,
+          status: 'PENDING',
+        },
+      });
+      if (existing !== null) {
+        return tx.booking.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: BOOKING_INCLUDE,
+        });
+      }
+      if (await this.hasBlockingBookingTx(tx, listingId, startAt, endAt)) {
+        throw new ConflictException({
+          code: 'BOOKING_CONFLICT',
+          message: 'Those dates are already booked for this item.',
+        });
+      }
+      if (await this.hasBlockingBlockTx(tx, listingId, startAt, endAt)) {
+        throw new ConflictException({
+          code: 'AVAILABILITY_CONFLICT',
+          message: 'The owner has blocked those dates.',
+        });
+      }
       const booking = await tx.booking.create({
         data: {
           listingId,
@@ -337,6 +380,21 @@ export class BookingsService {
           throw new ConflictException({
             code: 'BOOKING_STATUS_INVALID',
             message: `A ${inside.status.toLowerCase()} booking cannot be approved.`,
+          });
+        }
+        // Correction (review A1): the listing is re-read under the
+        // same row lock as the booking, so a moderation change
+        // that lands between the pre-check and this transaction
+        // is seen here. Only a PUBLISHED, non-deleted listing can
+        // have a request approved. PAUSED, ARCHIVED,
+        // UNDER_REVIEW (hidden) and REMOVED listings refuse new
+        // approvals; the pending request stays PENDING and expires
+        // naturally when its start passes, and confirmed history
+        // on the listing is untouched.
+        if (inside.listing.status !== 'PUBLISHED' || inside.listing.deletedAt !== null) {
+          throw new ConflictException({
+            code: 'LISTING_NOT_AVAILABLE',
+            message: 'This listing is no longer available, so the request cannot be approved.',
           });
         }
         if (inside.startAt <= new Date()) {
@@ -424,11 +482,86 @@ export class BookingsService {
     }
   }
 
+  /**
+   * Run one booking transition atomically (correction A2).
+   *
+   * Every lifecycle action that used to read the booking state,
+   * then write by ID alone, raced with itself: two concurrent
+   * ready-for-pickup calls both passed the pre-check and both
+   * wrote a READY_FOR_PICKUP event. This helper locks the
+   * booking row, re-reads the state under the lock, rechecks the
+   * actor and the expected prior state, then applies a
+   * conditional update that must touch exactly one row — and
+   * runs the caller's side effects (handover/return records,
+   * events, notifications) in the same transaction. A stale or
+   * duplicate attempt finds the wrong state under the lock and
+   * fails with no side effects at all.
+   */
+  private async runTransition(
+    userId: string,
+    id: string,
+    action: BookingAction,
+    expectedStatuses: BookingStatus[],
+    nextStatus: BookingStatus,
+    verb: string,
+    extraData: Prisma.BookingUpdateInput,
+    apply: (
+      tx: Prisma.TransactionClient,
+      booking: { id: string; status: BookingStatus; ownerId: string; borrowerId: string },
+    ) => Promise<void>,
+  ): Promise<BookingDetailResponse> {
+    // Actor and existence checks first, so strangers get 404 and
+    // the wrong participant gets the action-specific 403 before
+    // any state is read (same as before).
+    await this.loadBookingForActor(userId, id, action);
+    await this.prisma.$transaction(async (tx) => {
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const inside = await tx.booking.findUniqueOrThrow({ where: { id } });
+      if (!expectedStatuses.includes(inside.status)) {
+        throw new ConflictException({
+          code: 'BOOKING_STATUS_INVALID',
+          message: `A ${inside.status.toLowerCase()} booking cannot be ${verb}.`,
+        });
+      }
+      const actor = allowedActor(action, inside.status);
+      const isOwner = inside.ownerId === userId;
+      const isBorrower = inside.borrowerId === userId;
+      if (
+        actor === null ||
+        (actor === 'owner' && !isOwner) ||
+        (actor === 'borrower' && !isBorrower) ||
+        (actor === 'either' && !isOwner && !isBorrower)
+      ) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'Only a participant can do that.',
+        });
+      }
+      const updated = await tx.booking.updateMany({
+        where: { id, status: { in: expectedStatuses } },
+        data: { status: nextStatus, ...extraData },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException({
+          code: 'BOOKING_STATUS_INVALID',
+          message: `A ${inside.status.toLowerCase()} booking cannot be ${verb}.`,
+        });
+      }
+      await apply(tx, inside);
+    });
+    return this.getBookingDetail(userId, id);
+  }
+
   async rejectBooking(
     userId: string,
     id: string,
     dto: BookingDecisionDto,
   ): Promise<BookingDetailResponse> {
+    // Actor first: only the owner can reject, whatever the
+    // booking's current state — a wrong-participant attempt
+    // gets 403, not the state error.
     await this.loadBookingForActor(userId, id, 'reject');
     await this.expireStaleForBooking(id);
     const current = await this.reloadBooking(id);
@@ -444,29 +577,36 @@ export class BookingsService {
         message: `A ${current.status.toLowerCase()} booking cannot be rejected.`,
       });
     }
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({ where: { id }, data: { status: 'REJECTED' } });
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: id,
-          actorId: userId,
-          eventType: 'REJECTED',
-          fromStatus: 'PENDING',
-          toStatus: 'REJECTED',
-          note: dto.reason ?? null,
-        },
-      });
-      const rejectContext = await this.loadNotificationContext(tx, id);
-      await this.notifications.createInTransaction(tx, {
-        userId: rejectContext.borrowerId,
-        type: 'BOOKING_REJECTED',
-        title: 'Booking rejected',
-        body: `${rejectContext.ownerName} declined your request for ${rejectContext.listingTitle}.`,
-        targetType: 'BOOKING',
-        targetId: id,
-      });
-    });
-    return this.getBookingDetail(userId, id);
+    return this.runTransition(
+      userId,
+      id,
+      'reject',
+      ['PENDING'],
+      'REJECTED',
+      'rejected',
+      {},
+      async (tx, booking) => {
+        await tx.bookingEvent.create({
+          data: {
+            bookingId: id,
+            actorId: userId,
+            eventType: 'REJECTED',
+            fromStatus: booking.status,
+            toStatus: 'REJECTED',
+            note: dto.reason ?? null,
+          },
+        });
+        const rejectContext = await this.loadNotificationContext(tx, id);
+        await this.notifications.createInTransaction(tx, {
+          userId: rejectContext.borrowerId,
+          type: 'BOOKING_REJECTED',
+          title: 'Booking rejected',
+          body: `${rejectContext.ownerName} declined your request for ${rejectContext.listingTitle}.`,
+          targetType: 'BOOKING',
+          targetId: id,
+        });
+      },
+    );
   }
 
   async cancelBooking(
@@ -497,23 +637,27 @@ export class BookingsService {
             : 'Only a participant can cancel this booking.',
       });
     }
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({
-        where: { id },
-        data: { status: 'CANCELLED', cancelledAt: new Date() },
-      });
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: id,
-          actorId: userId,
-          eventType: 'CANCELLED',
-          fromStatus: booking.status,
-          toStatus: 'CANCELLED',
-          note: dto.reason ?? null,
-        },
-      });
-    });
-    return this.getBookingDetail(userId, id);
+    return this.runTransition(
+      userId,
+      id,
+      'cancel',
+      ['PENDING', 'APPROVED', 'READY_FOR_PICKUP'],
+      'CANCELLED',
+      'cancelled',
+      { cancelledAt: new Date() },
+      async (tx, inside) => {
+        await tx.bookingEvent.create({
+          data: {
+            bookingId: id,
+            actorId: userId,
+            eventType: 'CANCELLED',
+            fromStatus: inside.status,
+            toStatus: 'CANCELLED',
+            note: dto.reason ?? null,
+          },
+        });
+      },
+    );
   }
 
   // -- Handover and return (Phase 6, blueprint §5.5) -------------
@@ -535,25 +679,32 @@ export class BookingsService {
       });
     }
     const conditionNotes = dto.conditionNotes ? dto.conditionNotes : null;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({ where: { id }, data: { status: 'READY_FOR_PICKUP' } });
-      await tx.handover.upsert({
-        where: { bookingId: id },
-        update: { ownerConfirmedAt: new Date(), conditionNotes },
-        create: { bookingId: id, ownerConfirmedAt: new Date(), conditionNotes },
-      });
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: id,
-          actorId: userId,
-          eventType: 'READY_FOR_PICKUP',
-          fromStatus: 'APPROVED',
-          toStatus: 'READY_FOR_PICKUP',
-          note: conditionNotes,
-        },
-      });
-    });
-    return this.getBookingDetail(userId, id);
+    return this.runTransition(
+      userId,
+      id,
+      'ready-for-pickup',
+      ['APPROVED'],
+      'READY_FOR_PICKUP',
+      'marked ready for pickup',
+      {},
+      async (tx, inside) => {
+        await tx.handover.upsert({
+          where: { bookingId: id },
+          update: { ownerConfirmedAt: new Date(), conditionNotes },
+          create: { bookingId: id, ownerConfirmedAt: new Date(), conditionNotes },
+        });
+        await tx.bookingEvent.create({
+          data: {
+            bookingId: id,
+            actorId: userId,
+            eventType: 'READY_FOR_PICKUP',
+            fromStatus: inside.status,
+            toStatus: 'READY_FOR_PICKUP',
+            note: conditionNotes,
+          },
+        });
+      },
+    );
   }
 
   /** Borrower confirms collection. Only then does the booking
@@ -572,25 +723,32 @@ export class BookingsService {
       });
     }
     const note = dto.note ? dto.note : null;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({ where: { id }, data: { status: 'ACTIVE' } });
-      await tx.handover.upsert({
-        where: { bookingId: id },
-        update: { borrowerConfirmedAt: new Date() },
-        create: { bookingId: id, borrowerConfirmedAt: new Date() },
-      });
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: id,
-          actorId: userId,
-          eventType: 'COLLECTED',
-          fromStatus: 'READY_FOR_PICKUP',
-          toStatus: 'ACTIVE',
-          note,
-        },
-      });
-    });
-    return this.getBookingDetail(userId, id);
+    return this.runTransition(
+      userId,
+      id,
+      'confirm-pickup',
+      ['READY_FOR_PICKUP'],
+      'ACTIVE',
+      'collected yet',
+      {},
+      async (tx, inside) => {
+        await tx.handover.upsert({
+          where: { bookingId: id },
+          update: { borrowerConfirmedAt: new Date() },
+          create: { bookingId: id, borrowerConfirmedAt: new Date() },
+        });
+        await tx.bookingEvent.create({
+          data: {
+            bookingId: id,
+            actorId: userId,
+            eventType: 'COLLECTED',
+            fromStatus: inside.status,
+            toStatus: 'ACTIVE',
+            note,
+          },
+        });
+      },
+    );
   }
 
   /** Borrower requests a return. Creates the ReturnRecord with
@@ -609,34 +767,41 @@ export class BookingsService {
       });
     }
     const conditionNotes = dto.conditionNotes ? dto.conditionNotes : null;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({ where: { id }, data: { status: 'RETURN_REQUESTED' } });
-      await tx.returnRecord.upsert({
-        where: { bookingId: id },
-        update: { borrowerRequestedAt: new Date(), conditionNotes },
-        create: { bookingId: id, borrowerRequestedAt: new Date(), conditionNotes },
-      });
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: id,
-          actorId: userId,
-          eventType: 'RETURN_REQUESTED',
-          fromStatus: 'ACTIVE',
-          toStatus: 'RETURN_REQUESTED',
-          note: conditionNotes,
-        },
-      });
-      const returnContext = await this.loadNotificationContext(tx, id);
-      await this.notifications.createInTransaction(tx, {
-        userId: returnContext.ownerId,
-        type: 'RETURN_REQUESTED',
-        title: 'Return requested',
-        body: `${returnContext.borrowerName} asked to return ${returnContext.listingTitle}.`,
-        targetType: 'BOOKING',
-        targetId: id,
-      });
-    });
-    return this.getBookingDetail(userId, id);
+    return this.runTransition(
+      userId,
+      id,
+      'request-return',
+      ['ACTIVE'],
+      'RETURN_REQUESTED',
+      'returned yet',
+      {},
+      async (tx, inside) => {
+        await tx.returnRecord.upsert({
+          where: { bookingId: id },
+          update: { borrowerRequestedAt: new Date(), conditionNotes },
+          create: { bookingId: id, borrowerRequestedAt: new Date(), conditionNotes },
+        });
+        await tx.bookingEvent.create({
+          data: {
+            bookingId: id,
+            actorId: userId,
+            eventType: 'RETURN_REQUESTED',
+            fromStatus: inside.status,
+            toStatus: 'RETURN_REQUESTED',
+            note: conditionNotes,
+          },
+        });
+        const returnContext = await this.loadNotificationContext(tx, id);
+        await this.notifications.createInTransaction(tx, {
+          userId: returnContext.ownerId,
+          type: 'RETURN_REQUESTED',
+          title: 'Return requested',
+          body: `${returnContext.borrowerName} asked to return ${returnContext.listingTitle}.`,
+          targetType: 'BOOKING',
+          targetId: id,
+        });
+      },
+    );
   }
 
   /** Owner inspects and confirms the return. This completes the
@@ -657,45 +822,49 @@ export class BookingsService {
       });
     }
     const note = dto.note ? dto.note : null;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.booking.update({
-        where: { id },
-        data: { status: 'COMPLETED', completedAt: new Date() },
-      });
-      await tx.returnRecord.upsert({
-        where: { bookingId: id },
-        update: { ownerConfirmedAt: new Date() },
-        create: { bookingId: id, ownerConfirmedAt: new Date() },
-      });
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: id,
-          actorId: userId,
-          eventType: 'COMPLETED',
-          fromStatus: 'RETURN_REQUESTED',
-          toStatus: 'COMPLETED',
-          note,
-        },
-      });
-      const completeContext = await this.loadNotificationContext(tx, id);
-      await this.notifications.createInTransaction(tx, {
-        userId: completeContext.borrowerId,
-        type: 'BOOKING_COMPLETED',
-        title: 'Booking completed',
-        body: `Your borrowing of ${completeContext.listingTitle} is complete. Please leave a review!`,
-        targetType: 'BOOKING',
-        targetId: id,
-      });
-      await this.notifications.createInTransaction(tx, {
-        userId: completeContext.ownerId,
-        type: 'BOOKING_COMPLETED',
-        title: 'Booking completed',
-        body: `${completeContext.borrowerName} returned ${completeContext.listingTitle}.`,
-        targetType: 'BOOKING',
-        targetId: id,
-      });
-    });
-    return this.getBookingDetail(userId, id);
+    return this.runTransition(
+      userId,
+      id,
+      'confirm-return',
+      ['RETURN_REQUESTED'],
+      'COMPLETED',
+      'confirmed as returned',
+      { completedAt: new Date() },
+      async (tx, inside) => {
+        await tx.returnRecord.upsert({
+          where: { bookingId: id },
+          update: { ownerConfirmedAt: new Date() },
+          create: { bookingId: id, ownerConfirmedAt: new Date() },
+        });
+        await tx.bookingEvent.create({
+          data: {
+            bookingId: id,
+            actorId: userId,
+            eventType: 'COMPLETED',
+            fromStatus: inside.status,
+            toStatus: 'COMPLETED',
+            note,
+          },
+        });
+        const completeContext = await this.loadNotificationContext(tx, id);
+        await this.notifications.createInTransaction(tx, {
+          userId: completeContext.borrowerId,
+          type: 'BOOKING_COMPLETED',
+          title: 'Booking completed',
+          body: `Your borrowing of ${completeContext.listingTitle} is complete. Please leave a review!`,
+          targetType: 'BOOKING',
+          targetId: id,
+        });
+        await this.notifications.createInTransaction(tx, {
+          userId: completeContext.ownerId,
+          type: 'BOOKING_COMPLETED',
+          title: 'Booking completed',
+          body: `${completeContext.borrowerName} returned ${completeContext.listingTitle}.`,
+          targetType: 'BOOKING',
+          targetId: id,
+        });
+      },
+    );
   }
 
   // -- Disputes (Phase 6, blueprint §5.8) -------------------------
@@ -792,7 +961,7 @@ export class BookingsService {
   async uploadEvidence(
     userId: string,
     id: string,
-    file: { buffer: Buffer; size: number } | undefined,
+    file: UploadedImageFile | undefined,
   ): Promise<EvidenceResponse> {
     const booking = await this.loadBookingForParticipant(userId, id);
     if (!EVIDENCE_STATUSES.includes(booking.status)) {
@@ -819,6 +988,16 @@ export class BookingsService {
       throw new BadRequestException({
         code: 'INVALID_IMAGE',
         message: 'Image must be a JPEG, PNG or WebP image.',
+      });
+    }
+    // Correction (review C, blueprint §12.4): the declared MIME
+    // type and filename extension must agree with the detected
+    // signature — an inconsistent upload is rejected instead of
+    // silently trusted.
+    if (!declaredMatchesDetected(file, detected)) {
+      throw new BadRequestException({
+        code: 'INVALID_IMAGE',
+        message: 'The file type does not match its contents.',
       });
     }
     let processed: ProcessedImage;
@@ -923,13 +1102,29 @@ export class BookingsService {
       select: { id: true },
     });
     if (stale.length === 0) return 0;
-    await this.prisma.$transaction(
-      stale.flatMap((booking) => [
-        this.prisma.booking.update({
+    // Correction (review A2): two sweeps racing each other used
+    // to expire the same booking twice and write two EXPIRED
+    // events. Each row is locked and re-read inside the
+    // transaction, and the conditional update must touch exactly
+    // one row; only then is the event written. A second sweep
+    // finds the booking already EXPIRED and does nothing.
+    let expired = 0;
+    await this.prisma.$transaction(async (tx) => {
+      for (const booking of stale) {
+        await Promise.resolve(
+          tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${booking.id}::uuid FOR UPDATE`,
+        );
+        const inside = await tx.booking.findUnique({
           where: { id: booking.id },
+          select: { status: true, startAt: true },
+        });
+        if (inside === null || inside.status !== 'PENDING' || inside.startAt > now) continue;
+        const updated = await tx.booking.updateMany({
+          where: { id: booking.id, status: 'PENDING', startAt: { lte: now } },
           data: { status: 'EXPIRED' },
-        }),
-        this.prisma.bookingEvent.create({
+        });
+        if (updated.count !== 1) continue;
+        await tx.bookingEvent.create({
           data: {
             bookingId: booking.id,
             actorId: null,
@@ -938,10 +1133,11 @@ export class BookingsService {
             toStatus: 'EXPIRED',
             note: 'The request expired because its start date passed without a decision.',
           },
-        }),
-      ]),
-    );
-    return stale.length;
+        });
+        expired += 1;
+      }
+    });
+    return expired;
   }
 
   // -- Helpers -----------------------------------------------------
@@ -1093,13 +1289,13 @@ export class BookingsService {
     listingId: string,
     startAt: Date,
     endAt: Date,
-    excludeId: string,
+    excludeId?: string,
   ): Promise<boolean> {
     const count = await tx.booking.count({
       where: {
         listingId,
         status: { in: CONFIRMED_BOOKING_STATUSES },
-        id: { not: excludeId },
+        ...(excludeId !== undefined ? { id: { not: excludeId } } : {}),
         startAt: { lt: endAt },
         endAt: { gt: startAt },
       },

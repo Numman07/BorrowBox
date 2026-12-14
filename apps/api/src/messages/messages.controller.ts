@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -15,6 +16,7 @@ import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { SessionUser } from '../auth/session.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { GetMessagesQueryDto } from './dto/get-messages.dto';
 import { MessagesService } from './messages.service';
 
 /**
@@ -29,8 +31,12 @@ export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 
   @Get(':id/messages')
-  async getMessages(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.messagesService.getMessages(user.id, user.role, id);
+  async getMessages(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: GetMessagesQueryDto,
+  ) {
+    return this.messagesService.getMessages(user.id, user.role, id, query);
   }
 
   @Post(':id/messages')

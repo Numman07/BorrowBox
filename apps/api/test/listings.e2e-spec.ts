@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import sharp from 'sharp';
 import type { Env } from '../src/config/env.validation';
 import {
@@ -343,6 +344,67 @@ describe('listings e2e', () => {
       const res = await guest.get('/api/v1/listings?q=camera&sort=relevance');
       expect(res.status).toBe(200);
       expect(asList(res).items[0].slug).toBe('camera-tripod-stand');
+    });
+
+    it('uses the full-text index for a search (EXPLAIN shows the GIN index)', async () => {
+      // Correction (review E): the predicate and the index must
+      // use the same expression. With only the 12 seeded listings
+      // the planner prefers a sequential scan, so insert enough
+      // representative rows for it to choose the index, run the
+      // exact query the service runs, and assert the index
+      // appears in the plan. No plan is forced: if the planner
+      // did not choose the index, this test would fail.
+      const categoryId = categoryIdBySlug.get('photography');
+      expect(categoryId).toBeDefined();
+      // 5000 rows with only 1% matching 'camera': selective
+      // enough for the planner to prefer the index over a scan.
+      const rows = Array.from({ length: 5000 }, (_, i) => ({
+        title: i % 100 === 0 ? `Synthetic camera item ${i}` : `Synthetic household item ${i}`,
+        description:
+          i % 100 === 0 ? 'A camera for the index test.' : 'A household item for the index test.',
+        slug: `synthetic-index-item-${RUN}-${i}`,
+        categoryId: categoryId!,
+        ownerId,
+        condition: 'GOOD' as const,
+        lendingMode: 'FREE' as const,
+        pickupArea: 'Dhanmondi, Dhaka',
+        status: 'PUBLISHED' as const,
+        publishedAt: new Date(),
+      }));
+      await ctx.prisma.listing.createMany({ data: rows });
+      // Fresh statistics, or the planner works from the old
+      // 12-row estimates and never considers the index.
+      await ctx.prisma.$executeRaw`ANALYZE "listings"`;
+      const plan = await ctx.prisma.$queryRaw<{ 'QUERY PLAN': string }[]>(
+        Prisma.sql`EXPLAIN SELECT l."id" FROM "listings" l WHERE l."status" = 'PUBLISHED' AND l."deleted_at" IS NULL AND to_tsvector('english', l."title" || ' ' || l."description") @@ to_tsquery('english', 'camera')`,
+      );
+      const text = plan.map((row) => row['QUERY PLAN']).join('\n');
+      expect(text).toContain('listings_title_description_fts_idx');
+      // And the API itself returns the right result set for it:
+      // the 2 seeded camera listings plus the 50 synthetic ones.
+      // (Relevance ordering itself is covered by the
+      // title-match-first test on seeded data alone — the tiny
+      // synthetic documents outrank the longer seeded ones.)
+      const guest = new TestClient(ctx.server);
+      const res = await guest.get('/api/v1/listings?q=camera');
+      expect(res.status).toBe(200);
+      expect(asList(res).total).toBe(52);
+    });
+    it('search is rate-limited: the 121st search in a minute is 429, then allowed again after a reset', async () => {
+      // Correction (review C, blueprint §12.5): 120 searches per
+      // minute per IP.
+      const guest = new TestClient(ctx.server);
+      for (let i = 0; i < 120; i += 1) {
+        const res = await guest.get('/api/v1/listings?q=camera');
+        expect(res.status).toBe(200);
+      }
+      const limited = await guest.get('/api/v1/listings?q=camera');
+      expect(limited.status).toBe(429);
+      expect((limited.body as { code?: string }).code).toBe('RATE_LIMITED');
+      expect(limited.headers['retry-after']).toBeDefined();
+      ctx.rateLimits.clear();
+      const again = await guest.get('/api/v1/listings?q=camera');
+      expect(again.status).toBe(200);
     });
   });
 
@@ -736,6 +798,11 @@ describe('listings e2e', () => {
       const text = await owner.attachImage(listing.id, Buffer.from('hello world'), 'note.txt');
       expect(text.status).toBe(400);
       expect(text.body.code).toBe('INVALID_IMAGE');
+      // PNG bytes named .jpg: the declared type disagrees with
+      // the detected signature (correction C, blueprint §12.4).
+      const mismatched = await owner.attachImage(listing.id, PNG_1X1, 'pixel.jpg');
+      expect(mismatched.status).toBe(400);
+      expect(mismatched.body.code).toBe('INVALID_IMAGE');
       const svg = await owner.attachImage(
         listing.id,
         Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
@@ -788,6 +855,28 @@ describe('listings e2e', () => {
       const ninth = await owner.attachImage(listing.id, PNG_1X1, 'pixel-9.png');
       expect(ninth.status).toBe(409);
       expect(ninth.body.code).toBe('IMAGE_LIMIT_REACHED');
+    });
+
+    it('upload is rate-limited: the 61st image upload in a minute is 429, then allowed again after a reset', async () => {
+      // Correction (review C, blueprint §12.5; second self-review
+      // F-1): 60 uploads per minute per IP. One upload per fresh
+      // listing, so the 8-image-per-listing limit is never the
+      // thing under test.
+      for (let i = 0; i < 60; i += 1) {
+        const listing = await createListing(owner, { title: `Rate Limit Upload ${RUN} ${i}` });
+        const res = await owner.attachImage(listing.id, PNG_1X1, 'pixel.png');
+        expect(res.status).toBe(201);
+      }
+      const limitedListing = await createListing(owner, {
+        title: `Rate Limit Upload ${RUN} limited`,
+      });
+      const limited = await owner.attachImage(limitedListing.id, PNG_1X1, 'pixel.png');
+      expect(limited.status).toBe(429);
+      expect((limited.body as { code?: string }).code).toBe('RATE_LIMITED');
+      expect(limited.headers['retry-after']).toBeDefined();
+      ctx.rateLimits.clear();
+      const again = await owner.attachImage(limitedListing.id, PNG_1X1, 'pixel.png');
+      expect(again.status).toBe(201);
     });
 
     it('re-encodes a large image down to 1600px and strips EXIF', async () => {

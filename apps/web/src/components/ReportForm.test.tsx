@@ -5,6 +5,7 @@ import ReportForm from './ReportForm';
 import type * as ApiModule from '../lib/api';
 
 const mockCreate = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUploadEvidence = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockUser = {
   id: 'user-1',
   displayName: 'Reporter',
@@ -18,6 +19,7 @@ vi.mock('../lib/api', async (importOriginal) => {
     ...actual,
     reportsApi: {
       create: (...args: unknown[]) => mockCreate(...args),
+      uploadEvidence: (...args: unknown[]) => mockUploadEvidence(...args),
     },
   };
 });
@@ -42,6 +44,7 @@ describe('ReportForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreate.mockResolvedValue({ id: 'report-1', status: 'OPEN' });
+    mockUploadEvidence.mockResolvedValue({ id: 'attachment-1' });
   });
 
   it('stays hidden behind a Report button until opened', () => {
@@ -92,5 +95,54 @@ describe('ReportForm', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     await waitFor(() => expect(screen.getByText('You already have an open report.')).toBeTruthy());
+  });
+
+  async function submitReport(): Promise<void> {
+    renderForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Report this listing' }));
+    fireEvent.change(screen.getByLabelText('What happened?'), {
+      target: { value: 'This is a weapon, not a tool.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
+    await waitFor(() => expect(screen.getByText(/Report submitted/i)).toBeTruthy());
+  }
+
+  it('offers evidence upload after the report is created, and uploads each file once', async () => {
+    await submitReport();
+    const file = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Add evidence photos'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload evidence' }));
+    await waitFor(() => expect(mockUploadEvidence).toHaveBeenCalledWith('report-1', file));
+    await waitFor(() => expect(screen.getByText('Uploaded')).toBeTruthy());
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockUploadEvidence).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries only the failed upload, without re-creating the report', async () => {
+    const { ApiError } = await import('../lib/api');
+    await submitReport();
+    const good = new File(['good'], 'good.jpg', { type: 'image/jpeg' });
+    const bad = new File(['bad'], 'bad.jpg', { type: 'image/jpeg' });
+    mockUploadEvidence
+      .mockResolvedValueOnce({ id: 'attachment-1' })
+      .mockRejectedValueOnce(
+        new ApiError(400, 'INVALID_IMAGE', 'Image must be a JPEG, PNG or WebP image.'),
+      );
+    fireEvent.change(screen.getByLabelText('Add evidence photos'), {
+      target: { files: [good, bad] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload evidence' }));
+    await waitFor(() => expect(mockUploadEvidence).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText('Uploaded')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Image must be a JPEG/)).toBeTruthy());
+    // Retry the failed file only: the good file is not uploaded
+    // again, and the report is never re-created.
+    mockUploadEvidence.mockResolvedValueOnce({ id: 'attachment-2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(mockUploadEvidence).toHaveBeenCalledTimes(3));
+    expect(mockUploadEvidence).toHaveBeenLastCalledWith('report-1', bad);
+    expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 });

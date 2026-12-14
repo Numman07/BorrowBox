@@ -274,6 +274,13 @@ model Session {
   expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
   lastUsedAt    DateTime? @map("last_used_at") @db.Timestamptz(3)
   revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// When the user last proved their password in this session
+  /// chain (correction C). Set at login/register, copied on
+  /// rotation (rotation is not a fresh login). NULL means the
+  /// session predates this field and counts as not recently
+  /// authenticated. Used for the reauthentication check on
+  /// admin role changes.
+  authenticatedAt DateTime? @map("authenticated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -361,8 +368,9 @@ model Category {
 /// description (blueprint §5.3) uses the GIN index created by
 /// migration 20261213003000_add_listing_fulltext_index. Prisma's
 /// `@@fulltext` is not supported on PostgreSQL, so the index is
-/// hand-written SQL in that migration; the service uses Prisma's
-/// `search` filter and `_relevance` ordering against it.
+/// hand-written SQL in that migration; the service queries the
+/// same expression verbatim with $queryRaw (correction E), so the
+/// planner can use this index.
 model Listing {
   id                  String           @id @default(uuid()) @db.Uuid
   ownerId             String           @map("owner_id") @db.Uuid
@@ -639,6 +647,9 @@ model Dispute {
   description  String?            @db.Text
   status       DisputeStatus      @default(OPEN)
   resolution   DisputeResolution?
+  /// Staff-only resolution note (correction A3). Participants see
+  /// only the generic summary in the DISPUTE_RESOLVED event.
+  resolutionNote String?         @map("resolution_note") @db.Text
   resolvedById String?            @map("resolved_by_id") @db.Uuid
   resolvedAt   DateTime?          @map("resolved_at") @db.Timestamptz(3)
   createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)

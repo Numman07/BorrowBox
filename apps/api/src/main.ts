@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Logger, ValidationPipe } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, SwaggerModule, type ComponentsObject } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -90,6 +90,103 @@ async function bootstrap(): Promise<void> {
     .addTag('Admin', 'Moderation, disputes, users, categories, audit logs')
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+
+  // Correction (review E): registering the cookie schemes alone
+  // does not say which routes require them. Post-process the
+  // document: every operation except the explicitly public ones
+  // declares both cookies as required, and every non-GET
+  // operation documents the x-csrf-token header. Public here
+  // means "no session required" (health, the auth entry points,
+  // public reads); the auth entry points still need a CSRF
+  // cookie, which the docs description notes. The list is
+  // fail-closed: a route missing from it is documented as
+  // protected.
+  const PUBLIC_OPERATIONS = new Set([
+    'GET /api/v1/health/live',
+    'GET /api/v1/health/ready',
+    'POST /api/v1/auth/register',
+    'POST /api/v1/auth/login',
+    'POST /api/v1/auth/forgot-password',
+    'POST /api/v1/auth/reset-password',
+    'POST /api/v1/auth/verify-email',
+    'GET /api/v1/categories',
+    'GET /api/v1/listings',
+    'GET /api/v1/listings/{slug}',
+    'GET /api/v1/listings/{slug}/images/{imageId}',
+    'GET /api/v1/listings/{id}/availability',
+    'GET /api/v1/users/{id}/public',
+    'GET /api/v1/users/{id}/avatar',
+    'GET /api/v1/users/{id}/reviews',
+  ]);
+  const CSRF_HEADER = {
+    name: 'x-csrf-token',
+    in: 'header',
+    required: true,
+    description:
+      'CSRF token matching the borrowbox_csrf cookie. Required on every state-changing request.',
+    schema: { type: 'string' },
+  };
+  for (const [path, pathItem] of Object.entries(swaggerDocument.paths ?? {})) {
+    for (const [method, operation] of Object.entries(pathItem as Record<string, unknown>)) {
+      if (typeof operation !== 'object' || operation === null) continue;
+      const op = operation as Record<string, unknown>;
+      const isPublic = PUBLIC_OPERATIONS.has(`${method.toUpperCase()} ${path}`);
+      if (!isPublic) {
+        op.security = [{ borrowbox_session: [], borrowbox_csrf: [] }];
+      }
+      if (method.toUpperCase() !== 'get') {
+        const parameters = (op.parameters as unknown[] | undefined) ?? [];
+        if (!parameters.some((p) => (p as Record<string, unknown>).name === 'x-csrf-token')) {
+          op.parameters = [...parameters, CSRF_HEADER];
+        }
+      }
+      // Standard error responses (shared shape { statusCode,
+      // code, message, requestId }). Public operations cannot
+      // return 401/403; mutations can also return 409.
+      const responses = (op.responses as Record<string, unknown> | undefined) ?? {};
+      const error = (description: string): Record<string, unknown> => ({
+        description,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
+      });
+      if (responses['400'] === undefined) responses['400'] = error('Validation failed.');
+      if (!isPublic) {
+        if (responses['401'] === undefined) responses['401'] = error('Not authenticated.');
+        if (responses['403'] === undefined) responses['403'] = error('Forbidden.');
+      }
+      if (responses['404'] === undefined) responses['404'] = error('Not found.');
+      if (method.toUpperCase() !== 'get' && responses['409'] === undefined) {
+        responses['409'] = error('Conflict with the current state.');
+      }
+      op.responses = responses;
+    }
+  }
+  // Shared error shape, referenced by the standard responses
+  // above. The runtime error filter always returns this shape.
+  const components: ComponentsObject = swaggerDocument.components ?? {};
+  const schemas: Record<string, unknown> = { ...(components.schemas ?? {}) };
+  schemas.ErrorResponse = {
+    type: 'object',
+    required: ['statusCode', 'code', 'message', 'requestId'],
+    properties: {
+      statusCode: { type: 'integer', example: 400 },
+      code: { type: 'string', example: 'VALIDATION_ERROR' },
+      message: { type: 'string', example: 'Password must be at least 12 characters.' },
+      requestId: { type: 'string', example: '9f2c1a7e-4b5d-4c8a-9e1f-2a3b4c5d6e7f' },
+      details: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            field: { type: 'string', example: 'password' },
+            message: { type: 'string', example: 'Password must be at least 12 characters.' },
+          },
+        },
+      },
+    },
+  };
+  components.schemas = schemas as typeof components.schemas;
+  swaggerDocument.components = components;
+
   SwaggerModule.setup('api/docs', app, swaggerDocument);
 
   await app.listen(port);

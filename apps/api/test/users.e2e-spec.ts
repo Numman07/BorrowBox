@@ -323,6 +323,32 @@ describe('Profiles', () => {
       'base64',
     );
 
+    /** A synthetic JPEG carrying EXIF (camera make + GPS), built
+     * with sharp so the test does not depend on a fixture file. */
+    async function exifJpeg(): Promise<Buffer> {
+      const sharp = (await import('sharp')).default;
+      return sharp({
+        create: {
+          width: 8,
+          height: 8,
+          channels: 3,
+          background: { r: 200, g: 30, b: 30 },
+        },
+      })
+        .jpeg()
+        .withMetadata({
+          exif: {
+            IFD0: {
+              Make: 'TestCamera',
+              Model: 'BorrowBox-Test-1',
+              GPSLatitude: '23.8103',
+              GPSLongitude: '90.4125',
+            },
+          },
+        })
+        .toBuffer();
+    }
+
     async function avatarPathFor(userId: string): Promise<string | null> {
       const profile = await ctx.prisma.userProfile.findUnique({
         where: { userId },
@@ -346,7 +372,15 @@ describe('Profiles', () => {
       const served = await client.get(`/api/v1/users/${me.body.id}/avatar`);
       expect(served.status).toBe(200);
       expect(served.headers['content-type']).toBe('image/png');
-      expect(Buffer.compare(Buffer.from(served.body as unknown as Buffer), png1x1)).toBe(0);
+      // The avatar is re-encoded on upload (correction C), so the
+      // served bytes differ from the original — but it must still
+      // decode to the same 1x1 PNG with no embedded metadata.
+      const sharp = (await import('sharp')).default;
+      const servedMeta = await sharp(Buffer.from(served.body as unknown as Buffer)).metadata();
+      expect(servedMeta.format).toBe('png');
+      expect(servedMeta.width).toBe(1);
+      expect(servedMeta.height).toBe(1);
+      expect(servedMeta.exif).toBeUndefined();
       // Avatars are embedded cross-origin by the web app; the
       // CORP header must allow that (same fix as listing images).
       expect(served.headers['cross-origin-resource-policy']).toBe('cross-origin');
@@ -354,6 +388,48 @@ describe('Profiles', () => {
       const path = await avatarPathFor(me.body.id as string);
       expect(path).not.toBeNull();
       if (path !== null) await rm(path, { force: true });
+    });
+
+    it('strips EXIF and GPS from an uploaded avatar', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      const me = await client.get('/api/v1/users/me');
+      const jpeg = await exifJpeg();
+      // Sanity: the fixture really carries the metadata.
+      const sharp = (await import('sharp')).default;
+      const fixtureMeta = await sharp(jpeg).metadata();
+      expect(fixtureMeta.exif).toBeDefined();
+      expect(jpeg.toString('latin1')).toContain('TestCamera');
+
+      const res = await client.attachAvatar(jpeg, 'photo.jpg');
+      expect(res.status).toBe(200);
+      const served = await client.get(`/api/v1/users/${me.body.id}/avatar`);
+      expect(served.status).toBe(200);
+      expect(served.headers['content-type']).toBe('image/jpeg');
+      const servedBuffer = Buffer.from(served.body as unknown as Buffer);
+      const servedMeta = await sharp(servedBuffer).metadata();
+      expect(servedMeta.exif).toBeUndefined();
+      expect(servedMeta.icc).toBeUndefined();
+      expect(servedBuffer.toString('latin1')).not.toContain('TestCamera');
+      expect(servedBuffer.toString('latin1')).not.toContain('23.8103');
+
+      const path = await avatarPathFor(me.body.id as string);
+      expect(path).not.toBeNull();
+      if (path !== null) await rm(path, { force: true });
+    });
+
+    it('rejects an upload whose declared type disagrees with its contents, and a malformed image', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email);
+      // PNG bytes named .jpg: the declared MIME (image/jpeg)
+      // and extension disagree with the detected PNG.
+      const mismatched = await client.attachAvatar(png1x1, 'avatar.jpg');
+      expect(mismatched.status).toBe(400);
+      expect(mismatched.body.code).toBe('INVALID_IMAGE');
+      // A truncated PNG decodes as nothing: rejected.
+      const truncated = await client.attachAvatar(png1x1.subarray(0, 20), 'avatar.png');
+      expect(truncated.status).toBe(400);
+      expect(truncated.body.code).toBe('INVALID_IMAGE');
     });
 
     it('rejects a text file and an SVG as avatars', async () => {

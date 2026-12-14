@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { projectContext } from './context';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -75,7 +76,7 @@ async function seedUser(
 }
 
 async function loggedInContext(browser: Browser, user: SeededUser): Promise<BrowserContext> {
-  const context = await browser.newContext();
+  const context = await projectContext(browser);
   await context.addCookies([
     {
       name: 'borrowbox_session',
@@ -185,9 +186,7 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
-test('admin resolves a dispute through the UI and the booking returns to Active', async ({
-  browser,
-}) => {
+test('admin resolves a dispute through the UI and the booking completes', async ({ browser }) => {
   test.skip(test.info().project.name !== 'chromium', 'admin journey runs on desktop only');
   const stamp = Date.now();
   const title = `Playwright Admin Drill ${stamp}`;
@@ -226,11 +225,15 @@ test('admin resolves a dispute through the UI and the booking returns to Active'
   // listing title instead: it appears in this dispute's row.
   await expect(adminPage.getByText(title).first()).toBeVisible();
 
-  // Resolve as NO_VIOLATION: the booking returns to the
-  // status it had before the dispute (Active). Scope to this
-  // dispute's row: the seeded dispute has identical controls.
+  // Resolve as NO_VIOLATION with the booking outcome
+  // COMPLETED (correction A3: every resolution is terminal).
+  // Scope to this dispute's row: the seeded dispute has
+  // identical controls.
   const disputeRow = adminPage.locator('li', { hasText: title }).first();
   await disputeRow.getByLabel(/Resolution for dispute/).selectOption({ label: 'No violation' });
+  await disputeRow
+    .getByLabel(/Booking outcome for dispute/)
+    .selectOption({ label: 'Complete the booking' });
   await disputeRow
     .getByLabel(/Resolution note for dispute/)
     .fill('The crack was pre-existing wear, visible in the listing photos.');
@@ -238,10 +241,10 @@ test('admin resolves a dispute through the UI and the booking returns to Active'
   await expect(adminPage.getByText('Resolved: NO_VIOLATION')).toBeVisible();
 
   await borrowerPage.reload();
-  await expect(borrowerPage.getByText('Active').first()).toBeVisible();
+  await expect(borrowerPage.getByText('Completed').first()).toBeVisible();
   await expect(borrowerPage.getByText('Dispute resolved')).toBeVisible();
   await ownerPage.reload();
-  await expect(ownerPage.getByText('Active').first()).toBeVisible();
+  await expect(ownerPage.getByText('Completed').first()).toBeVisible();
 
   await assertNoOverflow(adminPage);
   await ownerContext.close();

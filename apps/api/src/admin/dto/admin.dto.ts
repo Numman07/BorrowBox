@@ -165,13 +165,23 @@ export class ModerateListingDto extends ReasonDto {
 }
 
 /**
- * Dispute resolution. The resolution note IS the reason: it
- * records the outcome for both participants and the audit log,
- * so no separate reason field is needed.
+ * Dispute resolution (correction A3).
+ *
+ * The moderation finding (resolution) and the booking outcome
+ * (bookingOutcome) are separate, explicit choices. Every
+ * resolution is terminal: the booking moves to COMPLETED or
+ * CANCELLED, never back to a live state. The finding alone
+ * determines the outcome for four resolutions; NO_VIOLATION
+ * (no violation found) requires the staff member to choose the
+ * outcome explicitly. The resolution note is staff-only; the
+ * participants see only the generic summary.
  */
 export class ResolveDisputeDto {
   @IsEnum(DisputeResolution)
   resolution!: DisputeResolution;
+
+  @IsEnum(['COMPLETED', 'CANCELLED'] as const)
+  bookingOutcome!: 'COMPLETED' | 'CANCELLED';
 
   @IsString()
   @Transform(({ value }: { value: unknown }) => trimString(value))

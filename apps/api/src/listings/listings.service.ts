@@ -11,7 +11,11 @@ import type { ListingStatus } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { StorageService } from '../storage/storage.service';
-import { detectImageType } from '../storage/image-validation';
+import {
+  declaredMatchesDetected,
+  detectImageType,
+  type UploadedImageFile,
+} from '../storage/image-validation';
 import {
   InvalidImageError,
   processListingImage,
@@ -122,57 +126,63 @@ export class ListingsService {
     }
     const tsQuery: string | undefined = rawTsQuery ?? undefined;
     const { from, to } = this.parseAvailabilityRange(dto);
-    const where: Prisma.ListingWhereInput = {
-      status: 'PUBLISHED',
-      deletedAt: null,
-      ...(tsQuery !== undefined
-        ? { OR: [{ title: { search: tsQuery } }, { description: { search: tsQuery } }] }
-        : {}),
-      ...(dto.category !== undefined ? { category: { slug: dto.category } } : {}),
-      ...(dto.condition !== undefined ? { condition: dto.condition } : {}),
-      ...(dto.lendingMode !== undefined ? { lendingMode: dto.lendingMode } : {}),
-      ...(dto.area !== undefined
-        ? { pickupArea: { contains: dto.area, mode: 'insensitive' } }
-        : {}),
-      ...(from !== undefined && to !== undefined
-        ? {
-            availabilityBlocks: {
-              none: { startAt: { lt: to }, endAt: { gt: from } },
-            },
-            bookings: {
-              none: {
-                status: { in: CONFIRMED_BOOKING_STATUSES },
-                startAt: { lt: to },
-                endAt: { gt: from },
-              },
-            },
-          }
-        : {}),
-    };
     const sort = dto.sort ?? (tsQuery !== undefined ? 'relevance' : 'newest');
-    const orderBy: Prisma.ListingOrderByWithRelationInput[] =
+
+    // Correction (review E): the search predicate and the GIN
+    // index must use the same expression. Prisma's `search`
+    // filter emitted to_tsvector(concat_ws(' ', description,
+    // title)) — a different expression from the index on
+    // to_tsvector('english', title || ' ' || description) — so
+    // the index never applied. This query uses the index
+    // expression verbatim, with ts_rank for relevance ordering.
+    // All values are parameters (Prisma.sql), never string
+    // interpolation. The query returns IDs only; the rows are
+    // then loaded through Prisma with the usual include, so the
+    // serializer is unchanged.
+    const fts = Prisma.sql`to_tsvector('english', l."title" || ' ' || l."description")`;
+    const where = Prisma.sql`
+      l."status" = 'PUBLISHED'
+      AND l."deleted_at" IS NULL
+      AND (${tsQuery === undefined ? Prisma.sql`TRUE` : Prisma.sql`${fts} @@ to_tsquery('english', ${tsQuery})`})
+      AND (${dto.category === undefined ? Prisma.sql`TRUE` : Prisma.sql`c."slug" = ${dto.category}`})
+      AND (${dto.condition === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."condition"::text = ${dto.condition}`})
+      AND (${dto.lendingMode === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."lending_mode"::text = ${dto.lendingMode}`})
+      AND (${dto.area === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."pickup_area" ILIKE ${`%${dto.area}%`}`})
+      AND (${
+        from === undefined || to === undefined
+          ? Prisma.sql`TRUE`
+          : Prisma.sql`NOT EXISTS (SELECT 1 FROM "availability_blocks" b WHERE b."listing_id" = l."id" AND b."start_at" < ${to} AND b."end_at" > ${from})`
+      })
+      AND (${
+        from === undefined || to === undefined
+          ? Prisma.sql`TRUE`
+          : Prisma.sql`NOT EXISTS (SELECT 1 FROM "bookings" bk WHERE bk."listing_id" = l."id" AND bk."status"::text IN (${Prisma.join(CONFIRMED_BOOKING_STATUSES)}) AND bk."start_at" < ${to} AND bk."end_at" > ${from})`
+      })
+    `;
+    const orderBy =
       sort === 'relevance' && tsQuery !== undefined
-        ? [
-            {
-              _relevance: { fields: ['title', 'description'], search: tsQuery, sort: 'desc' },
-            },
-            { createdAt: 'desc' },
-          ]
+        ? Prisma.sql`ORDER BY ts_rank(${fts}, to_tsquery('english', ${tsQuery})) DESC, l."created_at" DESC`
         : sort === 'updated'
-          ? [{ updatedAt: 'desc' }]
-          : [{ createdAt: 'desc' }];
-    const [total, rows] = await Promise.all([
-      this.prisma.listing.count({ where }),
-      this.prisma.listing.findMany({
-        where,
-        orderBy,
-        skip: (page - 1) * limit,
-        take: limit,
-        include: LISTING_INCLUDE,
-      }),
-    ]);
+          ? Prisma.sql`ORDER BY l."updated_at" DESC`
+          : Prisma.sql`ORDER BY l."created_at" DESC`;
+    const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>(
+      Prisma.sql`SELECT COUNT(*)::int AS total FROM "listings" l LEFT JOIN "categories" c ON c."id" = l."category_id" WHERE ${where}`,
+    );
+    const idRows = await this.prisma.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT l."id" FROM "listings" l LEFT JOIN "categories" c ON c."id" = l."category_id" WHERE ${where} ${orderBy} LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
+    );
+    const ids = idRows.map((row) => row.id);
+    const rows =
+      ids.length === 0
+        ? []
+        : await this.prisma.listing.findMany({
+            where: { id: { in: ids } },
+            include: LISTING_INCLUDE,
+          });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const ordered = ids.map((id) => byId.get(id)).filter((row) => row !== undefined);
     return {
-      items: rows.map((row) => toListingSummary(row)),
+      items: ordered.map((row) => toListingSummary(row)),
       page,
       limit,
       total,
@@ -475,13 +485,36 @@ export class ListingsService {
     }
     const next: ListingStatus =
       action === 'publish' ? 'PUBLISHED' : action === 'pause' ? 'PAUSED' : 'ARCHIVED';
-    const updated = await this.prisma.listing.update({
-      where: { id },
-      data: {
-        status: next,
-        ...(action === 'publish' ? { publishedAt: new Date() } : {}),
-      },
-      include: LISTING_INCLUDE,
+    // Correction (review A1): the status change runs under the
+    // listing row lock — the same lock approveBooking takes, in
+    // the same order — so a pause and an approval serialize
+    // instead of racing. The state is re-read under the lock
+    // and the update is conditional on the expected prior state.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const inside = await tx.listing.findUniqueOrThrow({ where: { id } });
+      if (!canTransition(inside.status, action)) {
+        throw new ConflictException({
+          code: 'LISTING_STATUS_INVALID',
+          message: `Cannot ${action} a ${inside.status.toLowerCase()} listing. Allowed from: ${allowedFromStatuses(action).join(', ').toLowerCase()}.`,
+        });
+      }
+      const changed = await tx.listing.updateMany({
+        where: { id, status: inside.status },
+        data: {
+          status: next,
+          ...(action === 'publish' ? { publishedAt: new Date() } : {}),
+        },
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException({
+          code: 'LISTING_STATUS_INVALID',
+          message: `Cannot ${action} a ${inside.status.toLowerCase()} listing.`,
+        });
+      }
+      return tx.listing.findUniqueOrThrow({ where: { id }, include: LISTING_INCLUDE });
     });
     const bookingTermsLocked = await this.hasTermsLockedBooking(id);
     return toListingDetail(updated, true, bookingTermsLocked);
@@ -503,9 +536,27 @@ export class ListingsService {
           'This listing has an active booking and cannot be deleted. Archive it instead so the booking history is kept.',
       });
     }
-    await this.prisma.listing.update({
-      where: { id },
-      data: { status: 'REMOVED', deletedAt: new Date() },
+    // Correction (review A1): the active-booking check is
+    // re-run under the listing row lock, so a booking approved
+    // between the check and the delete cannot be orphaned.
+    await this.prisma.$transaction(async (tx) => {
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const activeInside = await tx.booking.count({
+        where: { listingId: id, status: { in: ACTIVE_BOOKING_STATUSES } },
+      });
+      if (activeInside > 0) {
+        throw new ConflictException({
+          code: 'LISTING_HAS_ACTIVE_BOOKING',
+          message:
+            'This listing has an active booking and cannot be deleted. Archive it instead so the booking history is kept.',
+        });
+      }
+      await tx.listing.update({
+        where: { id },
+        data: { status: 'REMOVED', deletedAt: new Date() },
+      });
     });
   }
 
@@ -514,7 +565,7 @@ export class ListingsService {
   async uploadImage(
     userId: string,
     listingId: string,
-    file: { buffer: Buffer; size: number } | undefined,
+    file: UploadedImageFile | undefined,
     altText: string | undefined,
   ): Promise<ListingImageResponse> {
     const listing = await this.loadListingForOwner(userId, listingId);
@@ -544,6 +595,16 @@ export class ListingsService {
       throw new BadRequestException({
         code: 'INVALID_IMAGE',
         message: 'Image must be a JPEG, PNG or WebP image.',
+      });
+    }
+    // Correction (review C, blueprint §12.4): the declared MIME
+    // type and filename extension must agree with the detected
+    // signature — an inconsistent upload is rejected instead of
+    // silently trusted.
+    if (!declaredMatchesDetected(file, detected)) {
+      throw new BadRequestException({
+        code: 'INVALID_IMAGE',
+        message: 'The file type does not match its contents.',
       });
     }
     let processed: ProcessedImage;
@@ -724,6 +785,36 @@ export class ListingsService {
       }
     }
     const saved = await this.prisma.$transaction(async (tx) => {
+      // Correction (review A1): the overlap read above happens
+      // before the write transaction, so an approval could land
+      // between the read and the delete/create. The listing row
+      // is locked first — the same lock approveBooking takes, in
+      // the same order — and the overlap is re-read inside the
+      // transaction, so a concurrent approval and a block
+      // replacement serialize instead of racing.
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${listingId}::uuid FOR UPDATE`,
+      );
+      if (blocks.length > 0) {
+        const clashRows = await tx.booking.findMany({
+          where: {
+            listingId,
+            status: { in: CONFIRMED_BOOKING_STATUSES },
+            startAt: { lt: blocks[blocks.length - 1].endAt },
+            endAt: { gt: blocks[0].startAt },
+          },
+          select: { startAt: true, endAt: true },
+        });
+        const clashInside = clashRows.some((booking) =>
+          blocks.some((block) => block.startAt < booking.endAt && block.endAt > booking.startAt),
+        );
+        if (clashInside) {
+          throw new ConflictException({
+            code: 'AVAILABILITY_CONFLICT',
+            message: 'An availability block overlaps a confirmed booking.',
+          });
+        }
+      }
       await tx.availabilityBlock.deleteMany({ where: { listingId } });
       await tx.availabilityBlock.createMany({
         data: blocks.map((block) => ({

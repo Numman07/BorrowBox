@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { UserRole } from '@prisma/client';
+import type { Prisma, UserRole } from '@prisma/client';
 import { RateLimitStore } from '../auth/rate-limit.store';
 import { PrismaService } from '../database/prisma.service';
 
@@ -22,12 +22,21 @@ export interface MessageResponse {
 export interface ConversationResponse {
   conversationId: string | null;
   messages: MessageResponse[];
+  /** Older messages exist beyond this page (load them with `before`). */
+  hasMore: boolean;
+  /** Oldest / newest message id on this page (cursors). */
+  oldestId: string | null;
+  newestId: string | null;
 }
 
 const NOT_FOUND = { code: 'NOT_FOUND', message: 'Booking not found.' };
 
 /** At most 20 messages per user in a 5-minute window. */
 const MESSAGE_RATE_LIMIT = { max: 20, windowMs: 5 * 60 * 1000 };
+
+/** Thread page size (correction E): default 50, max 100. */
+const MESSAGE_PAGE_LIMIT = 50;
+const MESSAGE_MAX_LIMIT = 100;
 
 function toMessageResponse(row: {
   id: string;
@@ -95,23 +104,82 @@ export class MessagesService {
     }
   }
 
+  /**
+   * Read a thread page (correction E, blueprint §5.6).
+   *
+   * The thread is paged, never read whole: the latest page by
+   * default (limit 50, max 100), older pages with `before`, new
+   * messages with `after`. When both cursors are given, `after`
+   * wins and the request behaves exactly like an `after` poll.
+   * Ordering is stable on (createdAt, id)
+   * and the cursor is resolved to its row first, so a page never
+   * repeats or skips a message written between two reads. A
+   * cursor from another conversation is 404, like the booking
+   * itself. Reading never marks anything read.
+   */
   async getMessages(
     userId: string,
     role: UserRole,
     bookingId: string,
+    query: { limit?: number; before?: string; after?: string } = {},
   ): Promise<ConversationResponse> {
     await this.loadBookingForReader(userId, role, bookingId);
     const conversation = await this.prisma.conversation.findUnique({
       where: { bookingId },
       select: { id: true },
     });
-    if (conversation === null) return { conversationId: null, messages: [] };
+    if (conversation === null) {
+      return { conversationId: null, messages: [], hasMore: false, oldestId: null, newestId: null };
+    }
+    const limit = Math.min(Math.max(query.limit ?? MESSAGE_PAGE_LIMIT, 1), MESSAGE_MAX_LIMIT);
+    const direction = query.after !== undefined ? 'after' : 'before';
+    const cursorId = query.after ?? query.before;
+    let cursor: { createdAt: Date; id: string } | null = null;
+    if (cursorId !== undefined) {
+      const row = await this.prisma.message.findUnique({
+        where: { id: cursorId },
+        select: { id: true, conversationId: true, createdAt: true },
+      });
+      if (row === null || row.conversationId !== conversation.id) {
+        throw new NotFoundException(NOT_FOUND);
+      }
+      cursor = { createdAt: row.createdAt, id: row.id };
+    }
+    const where: Prisma.MessageWhereInput = { conversationId: conversation.id };
+    if (cursor !== null) {
+      // Stable (createdAt, id) tuple comparison: messages made
+      // in the same millisecond still order deterministically.
+      if (direction === 'after') {
+        where.OR = [
+          { createdAt: { gt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, id: { gt: cursor.id } },
+        ];
+      } else {
+        where.OR = [
+          { createdAt: { lt: cursor.createdAt } },
+          { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+        ];
+      }
+    }
+    // Newest-first with one extra row to learn whether an older
+    // page exists, then reversed back to chronological order.
     const rows = await this.prisma.message.findMany({
-      where: { conversationId: conversation.id },
-      orderBy: { createdAt: 'asc' },
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
       include: { sender: { select: { displayName: true } } },
     });
-    return { conversationId: conversation.id, messages: rows.map((row) => toMessageResponse(row)) };
+    const hasOlder = rows.length > limit;
+    const page = (hasOlder ? rows.slice(0, limit) : rows).reverse();
+    return {
+      conversationId: conversation.id,
+      messages: page.map((row) => toMessageResponse(row)),
+      // hasMore means "an older page exists". For an `after`
+      // poll there is no older direction — the client appends.
+      hasMore: direction === 'after' ? false : hasOlder,
+      oldestId: page[0]?.id ?? null,
+      newestId: page[page.length - 1]?.id ?? null,
+    };
   }
 
   async sendMessage(userId: string, bookingId: string, body: string): Promise<MessageResponse> {

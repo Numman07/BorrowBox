@@ -537,8 +537,15 @@ means "can log in and read, cannot write"; `SUSPENDED`
 means "cannot log in, sessions revoked at once". A staff
 member cannot change their own or another admin's status or
 role. Disputes resolve to one of five documented outcomes;
-`NO_VIOLATION` restores the booking's pre-dispute status
-from the `DISPUTED` event, and both participants are
+every resolution is terminal — the booking moves to COMPLETED
+or CANCELLED and is never restored to a live state. The
+moderation finding and the booking outcome are separate,
+explicit choices: `RESOLVED_RETURNED` and
+`RESOLVED_COMPENSATION_OFF_PLATFORM` complete the booking,
+`ACCOUNT_ACTION` and `UNRESOLVED` cancel it, and
+`NO_VIOLATION` needs the staff member to choose the outcome.
+The staff resolution note stays staff-only; participants see
+only the generic outcome summary, and both participants are
 notified. Full detail in `docs/trust/reviews.md`,
 `docs/trust/reports.md` and `docs/trust/admin.md`. The seed
 never creates staff users; on a local database promote one
@@ -583,8 +590,10 @@ npm run prisma:migrate:status # "Database schema is up to date!"
 
 API documentation: start the API and open
 `http://localhost:3000/api/docs` (Swagger UI) or
-`http://localhost:3000/api/docs-json` (OpenAPI JSON, 69 paths,
-11 tags). Auth is a server-side session cookie, so "Try it out"
+`http://localhost:3000/api/docs-json` (OpenAPI JSON, 70 paths,
+11 tags, real models with properties, security requirements on
+protected operations, CSRF header documented on mutations).
+Auth is a server-side session cookie, so "Try it out"
 from the docs page cannot log in — use the web UI or a scripted
 client (see `docs/guides/user-guide.md`).
 

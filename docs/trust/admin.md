@@ -89,13 +89,13 @@ is written with the resolution note, both participants get a
 audit row is written. A second resolve is 409
 `DISPUTE_ALREADY_RESOLVED`.
 
-| Resolution                           | Booking becomes               | Meaning                                                                                                                                               |
-| ------------------------------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RESOLVED_RETURNED`                  | `COMPLETED`                   | the item came back; the booking is done                                                                                                               |
-| `RESOLVED_COMPENSATION_OFF_PLATFORM` | `COMPLETED`                   | the parties settled outside the app; the app processes and promises nothing                                                                           |
-| `NO_VIOLATION`                       | the status before the dispute | taken from the latest `DISPUTED` event's `fromStatus`; if that is missing the resolution is refused (409 `DISPUTE_STATE_UNKNOWN`) rather than guessed |
-| `ACCOUNT_ACTION`                     | `CANCELLED`                   | the booking is cancelled and the account action is handled separately                                                                                 |
-| `UNRESOLVED`                         | `CANCELLED`                   | the dispute could not be resolved; the booking is cancelled                                                                                           |
+| Resolution                           | Booking becomes                           | Meaning                                                                                                                                                                   |
+| ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RESOLVED_RETURNED`                  | `COMPLETED`                               | the item came back; the booking is done                                                                                                                                   |
+| `RESOLVED_COMPENSATION_OFF_PLATFORM` | `COMPLETED`                               | the parties settled outside the app; the app processes and promises nothing                                                                                               |
+| `NO_VIOLATION`                       | COMPLETED or CANCELLED, chosen explicitly | no violation was found; the finding alone never restores the booking to a live state — the staff member picks the terminal outcome, and a missing choice is refused (400) |
+| `ACCOUNT_ACTION`                     | `CANCELLED`                               | the booking is cancelled and the account action is handled separately                                                                                                     |
+| `UNRESOLVED`                         | `CANCELLED`                               | the dispute could not be resolved; the booking is cancelled                                                                                                               |
 
 ## Making a first moderator
 

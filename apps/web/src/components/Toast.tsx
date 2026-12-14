@@ -4,12 +4,17 @@ import { useEffect, useState } from 'react';
  * Toast feedback (blueprint §7.1).
  *
  * Success actions announce themselves in a small toast at the
- * bottom-right instead of staying silent or relying on an inline
+ * top-right instead of staying silent or relying on an inline
  * alert the user may never scroll to. The region is aria-live
  * polite, so a screen reader announces the toast; toasts never
  * take focus and dismiss themselves after 4 seconds (or sooner
  * via the dismiss button). Errors keep using the inline Alert
  * next to the form that failed — a toast is only for success.
+ *
+ * Top-right, not bottom-right (correction B): the old
+ * bottom-right toast covered the booking submit button on the
+ * listing detail page while it was visible. The top-right
+ * toast cannot cover a bottom-anchored action.
  *
  * `showToast` lives in lib/toast.ts so this file only exports
  * the component.
@@ -41,7 +46,7 @@ export function ToastHost(): React.ReactElement {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
+      className="pointer-events-none fixed right-4 top-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
     >
       {toasts.map((toast) => (
         <div

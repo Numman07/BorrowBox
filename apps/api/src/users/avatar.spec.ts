@@ -1,4 +1,5 @@
-import { detectImageType, isSafeAvatarKey } from './users.service';
+import { detectImageType } from '../storage/image-validation';
+import { isSafeAvatarKey } from './users.service';
 
 /**
  * Avatar validation (blueprint §12.4): the file type is detected

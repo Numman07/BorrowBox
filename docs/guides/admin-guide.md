@@ -46,17 +46,22 @@ bookings, reports, disputes, reviews by status), **Reports**,
 - A dispute is opened from a booking (APPROVED,
   READY_FOR_PICKUP, ACTIVE or RETURN_REQUESTED). There is at
   most one open dispute per booking.
-- Resolution outcomes (each moves the booking to its documented
-  state, writes a `DISPUTE_RESOLVED` event, notifies both
-  participants and writes one audit row):
+- Resolution outcomes (each is terminal, moves the booking to
+  its documented state, writes a `DISPUTE_RESOLVED` event,
+  notifies both participants and writes one audit row):
   - `RESOLVED_RETURNED` → booking COMPLETED.
   - `RESOLVED_COMPENSATION_OFF_PLATFORM` → COMPLETED (the app
     processes or promises nothing — the agreement is between
     the two people).
-  - `NO_VIOLATION` → the pre-dispute status recorded in the
-    DISPUTED event; refused with 409 if that record is missing.
+  - `NO_VIOLATION` → the staff member chooses the booking
+    outcome explicitly: COMPLETED or CANCELLED. The finding
+    alone never restores the booking to a live state.
   - `ACCOUNT_ACTION` → CANCELLED.
   - `UNRESOLVED` → CANCELLED.
+    A finding with an outcome it does not allow is refused
+    (400 `VALIDATION_ERROR`). The staff resolution note stays
+    staff-only; participants see only the generic outcome
+    summary.
 - A resolved dispute cannot be re-resolved (409
   `DISPUTE_ALREADY_RESOLVED`).
 

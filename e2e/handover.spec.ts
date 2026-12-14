@@ -2,6 +2,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { projectContext } from './context';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -76,7 +77,7 @@ async function seedUser(displayName: string, email: string): Promise<SeededUser>
 }
 
 async function loggedInContext(browser: Browser, user: SeededUser): Promise<BrowserContext> {
-  const context = await browser.newContext();
+  const context = await projectContext(browser);
   await context.addCookies([
     {
       name: 'borrowbox_session',
@@ -342,6 +343,15 @@ test('mobile: lifecycle steps without horizontal overflow', async ({ browser, pa
   const ownerContext = await loggedInContext(browser, owner);
   await createPublishedListing(ownerContext, title);
   await ownerContext.close();
+
+  // Correction (review D5): the manual context must carry the
+  // Pixel 7 viewport — verify it against the project's own
+  // viewport, instead of assuming the mobile project gave it one.
+  const mobileProbe = await loggedInContext(browser, borrower);
+  const probePage = await mobileProbe.newPage();
+  expect(probePage.viewportSize()).toEqual(test.info().project.use.viewport);
+  await probePage.close();
+  await mobileProbe.close();
 
   // The mobile project's page already has the Pixel 7 viewport;
   // give it the borrower's session before navigating.

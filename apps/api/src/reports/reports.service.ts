@@ -9,7 +9,11 @@ import type { ReportReason, TargetType, UserRole } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { StorageService } from '../storage/storage.service';
-import { detectImageType } from '../storage/image-validation';
+import {
+  declaredMatchesDetected,
+  detectImageType,
+  type UploadedImageFile,
+} from '../storage/image-validation';
 import { InvalidImageError, processListingImage } from '../storage/image-processing';
 import type { ProcessedImage } from '../storage/image-processing';
 
@@ -127,7 +131,7 @@ export class ReportsService {
   async uploadEvidence(
     userId: string,
     reportId: string,
-    file: { buffer: Buffer; size: number } | undefined,
+    file: UploadedImageFile | undefined,
   ): Promise<EvidenceResponse> {
     const report = await this.loadReportForReporter(userId, reportId);
     if (report.status !== 'OPEN' && report.status !== 'IN_REVIEW') {
@@ -154,6 +158,16 @@ export class ReportsService {
       throw new BadRequestException({
         code: 'INVALID_IMAGE',
         message: 'Image must be a JPEG, PNG or WebP image.',
+      });
+    }
+    // Correction (review C, blueprint §12.4): the declared MIME
+    // type and filename extension must agree with the detected
+    // signature — an inconsistent upload is rejected instead of
+    // silently trusted.
+    if (!declaredMatchesDetected(file, detected)) {
+      throw new BadRequestException({
+        code: 'INVALID_IMAGE',
+        message: 'The file type does not match its contents.',
       });
     }
     let processed: ProcessedImage;

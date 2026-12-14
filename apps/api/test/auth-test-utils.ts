@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module';
 import { MailService } from '../src/mail/mail.service';
 import { InMemoryMailProvider } from '../src/mail/in-memory-mail.provider';
 import { RateLimitStore } from '../src/auth/rate-limit.store';
+import { resolveTestDatabaseUrl, TEST_DATABASE_NAME } from './db/test-database-url';
 import { PrismaService } from '../src/database/prisma.service';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { requestIdMiddleware } from '../src/common/request-id.middleware';
@@ -38,6 +39,12 @@ export interface AuthTestApp {
 }
 
 export async function createAuthTestApp(): Promise<AuthTestApp> {
+  // Correction (review C): API e2e specs run against the
+  // disposable test database, never the development database.
+  // The URL is resolved and validated (exactly borrowbox_test
+  // on localhost) before the app boots, and the app's own
+  // database is asserted again after boot.
+  process.env.DATABASE_URL = resolveTestDatabaseUrl();
   const mail = new InMemoryMailProvider();
   const moduleFixture: TestingModule = await Test.createTestingModule({
     imports: [AppModule],
@@ -72,12 +79,15 @@ export async function createAuthTestApp(): Promise<AuthTestApp> {
   );
   await app.init();
 
+  const prisma = app.get(PrismaService);
+  await assertDisposableTestDatabase(prisma);
+
   return {
     app,
     server: app.getHttpServer() as Server,
     mail,
     rateLimits: app.get(RateLimitStore),
-    prisma: app.get(PrismaService),
+    prisma,
   };
 }
 
@@ -107,7 +117,29 @@ export async function cleanupTestUsers(
   prisma: PrismaService,
   prefix = TEST_USER_PREFIX,
 ): Promise<void> {
+  // Fail closed: never delete users from a database that is not
+  // the disposable test database (correction C).
+  await assertDisposableTestDatabase(prisma);
   await prisma.user.deleteMany({ where: { email: { startsWith: prefix } } });
+}
+
+/**
+ * Confirm the connected database is exactly the disposable test
+ * database (correction C). Every API e2e write path goes through
+ * here: the app boots against it (createAuthTestApp) and cleanup
+ * refuses anything else. A wrong target — the development
+ * database, the shadow database, a production database — fails
+ * before a single row is written or deleted.
+ */
+export async function assertDisposableTestDatabase(prisma: PrismaService): Promise<void> {
+  const rows = await prisma.$queryRaw<{ current_database: string }[]>`SELECT current_database()`;
+  const name = rows[0]?.current_database;
+  if (name !== TEST_DATABASE_NAME) {
+    throw new Error(
+      `refusing to run API e2e tests against database "${name ?? 'unknown'}": ` +
+        `expected the disposable test database "${TEST_DATABASE_NAME}"`,
+    );
+  }
 }
 
 export interface E2EProfileBody {

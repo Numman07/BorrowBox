@@ -15,6 +15,11 @@ module.exports = {
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }],
   },
+  // Runs before any test file is imported: routes the API e2e
+  // app at the disposable test database (correction C — see
+  // test/setup-test-env.ts). Unit specs do not connect, so the
+  // assignment is harmless for them.
+  setupFiles: ['<rootDir>/test/setup-test-env.ts'],
   moduleFileExtensions: ['ts', 'js', 'json'],
   collectCoverageFrom: ['src/**/*.ts'],
   coverageDirectory: '<rootDir>/coverage',

@@ -22,44 +22,16 @@ import {
   type PublicUserResponse,
 } from './user-serializers';
 
-/** Avatar image types the upload accepts (blueprint §12.4). */
-export const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-
-const MAGIC_BYTES: Array<{
-  mime: (typeof AVATAR_MIME_TYPES)[number];
-  ext: string;
-  bytes: number[];
-}> = [
-  { mime: 'image/jpeg', ext: 'jpg', bytes: [0xff, 0xd8, 0xff] },
-  { mime: 'image/png', ext: 'png', bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-];
-
-/** Detect an image type from its file signature (magic bytes).
- * WebP is RIFF....WEBP (bytes 0–3 RIFF, bytes 8–11 WEBP). The
- * browser-supplied MIME type is never trusted (blueprint §12.4). */
-export function detectImageType(
-  buffer: Buffer,
-): { mime: (typeof AVATAR_MIME_TYPES)[number]; ext: string } | null {
-  for (const candidate of MAGIC_BYTES) {
-    if (candidate.bytes.every((b, i) => buffer[i] === b)) {
-      return { mime: candidate.mime, ext: candidate.ext };
-    }
-  }
-  if (
-    buffer.length >= 12 &&
-    buffer[0] === 0x52 && // R
-    buffer[1] === 0x49 && // I
-    buffer[2] === 0x46 && // F
-    buffer[3] === 0x46 && // F
-    buffer[8] === 0x57 && // W
-    buffer[9] === 0x45 && // E
-    buffer[10] === 0x42 && // B
-    buffer[11] === 0x50 // P
-  ) {
-    return { mime: 'image/webp', ext: 'webp' };
-  }
-  return null;
-}
+import {
+  declaredMatchesDetected,
+  detectImageType,
+  type UploadedImageFile,
+} from '../storage/image-validation';
+import {
+  InvalidImageError,
+  processListingImage,
+  type ProcessedImage,
+} from '../storage/image-processing';
 
 /** Avatar filenames are random UUIDs + a server-detected extension.
  * Only this shape is ever accepted as a storage key, so a path
@@ -223,10 +195,18 @@ export class UsersService {
     return toPublicUser(user, profile);
   }
 
-  /** Validate an uploaded avatar by its file signature and store
-   * it under a random name (blueprint §12.4). Returns the public
-   * avatar URL. The previous avatar file is removed best-effort. */
-  async uploadAvatar(userId: string, file: { buffer: Buffer; size: number }): Promise<string> {
+  /** Validate an uploaded avatar and store it under a random
+   * name (blueprint §12.4). Returns the public avatar URL. The
+   * previous avatar file is removed best-effort.
+   *
+   * Correction (review C): the avatar used to store the original
+   * bytes, keeping the test EXIF. It now runs through the same
+   * safe decode/re-encode path as listing and evidence photos,
+   * which strips EXIF/GPS, enforces decode and dimension bounds,
+   * and checks the declared MIME/extension against the detected
+   * signature. A failed database write discards the new file
+   * instead of leaving it orphaned. */
+  async uploadAvatar(userId: string, file: UploadedImageFile): Promise<string> {
     const detected = detectImageType(file.buffer);
     if (detected === null) {
       throw new BadRequestException({
@@ -241,19 +221,41 @@ export class UsersService {
         message: `Avatar must be at most ${Math.round(maxBytes / 1024 / 1024)} MB.`,
       });
     }
+    if (!declaredMatchesDetected(file, detected)) {
+      throw new BadRequestException({
+        code: 'INVALID_IMAGE',
+        message: 'The file type does not match its contents.',
+      });
+    }
+    let processed: ProcessedImage;
+    try {
+      processed = await processListingImage(file.buffer, detected);
+    } catch (error) {
+      if (error instanceof InvalidImageError) {
+        throw new BadRequestException({ code: 'INVALID_IMAGE', message: error.message });
+      }
+      throw error;
+    }
     const dir = this.avatarDir();
     await mkdir(dir, { recursive: true });
-    const key = `${randomUUID()}.${detected.ext}`;
+    const key = `${randomUUID()}.${processed.ext}`;
     const profile = await this.prisma.userProfile.findUnique({
       where: { userId },
       select: { avatarKey: true },
     });
-    await writeFile(join(dir, key), file.buffer);
-    await this.prisma.userProfile.upsert({
-      where: { userId },
-      update: { avatarKey: key },
-      create: { userId, avatarKey: key },
-    });
+    await writeFile(join(dir, key), processed.buffer);
+    try {
+      await this.prisma.userProfile.upsert({
+        where: { userId },
+        update: { avatarKey: key },
+        create: { userId, avatarKey: key },
+      });
+    } catch (error) {
+      // Discard the failed write: the new file must not linger
+      // without a row pointing at it.
+      await rm(join(dir, key), { force: true }).catch(() => undefined);
+      throw error;
+    }
     // Remove the previous avatar file (best-effort, never fatal).
     if (profile?.avatarKey !== null && profile?.avatarKey !== undefined) {
       await rm(join(dir, profile.avatarKey), { force: true }).catch(() => undefined);

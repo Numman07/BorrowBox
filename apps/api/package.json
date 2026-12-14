@@ -53,8 +53,8 @@
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
-    "test": "jest --config jest.config.js",
-    "test:cov": "jest --config jest.config.js --coverage",
+    "test": "jest --config jest.config.js --runInBand",
+    "test:cov": "jest --config jest.config.js --runInBand --coverage",
     "test:db": "jest --config jest.db.config.js --runInBand",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

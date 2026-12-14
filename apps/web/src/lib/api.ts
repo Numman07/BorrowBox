@@ -555,12 +555,18 @@ export interface Message {
 export interface Conversation {
   conversationId: string | null;
   messages: Message[];
+  hasMore: boolean;
+  oldestId: string | null;
+  newestId: string | null;
 }
 
 export const messagesApi = {
-  get(bookingId: string): Promise<Conversation> {
+  get(
+    bookingId: string,
+    params?: { limit?: number; before?: string; after?: string },
+  ): Promise<Conversation> {
     return apiFetch<Conversation>(
-      `/api/v1/bookings/${encodeURIComponent(bookingId)}/messages`,
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/messages${buildQuery(params ?? {})}`,
     ).then((r) => r.body);
   },
   send(bookingId: string, body: string): Promise<Message> {
@@ -703,6 +709,39 @@ export const reportsApi = {
   }): Promise<{ id: string; status: string }> {
     return json('/api/v1/reports', 'POST', input);
   },
+
+  /**
+   * Upload one evidence photo for an already-created report
+   * (correction B). The report itself is never re-created:
+   * a failed upload is retried on its own.
+   */
+  async uploadEvidence(reportId: string, file: File): Promise<{ id: string }> {
+    await ensureCsrfCookie();
+    const token = readCookie('borrowbox_csrf');
+    const form = new FormData();
+    form.append('image', file);
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/reports/${encodeURIComponent(reportId)}/evidence`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: token ? { 'X-CSRF-Token': token } : {},
+        body: form,
+      },
+    );
+    const text = await res.text();
+    const body: unknown = text === '' ? null : (JSON.parse(text) as unknown);
+    if (!res.ok) {
+      const errorBody = (body ?? {}) as Record<string, unknown>;
+      throw new ApiError(
+        res.status,
+        typeof errorBody.code === 'string' ? errorBody.code : 'ERROR',
+        typeof errorBody.message === 'string' ? errorBody.message : 'Upload failed.',
+        Array.isArray(errorBody.details) ? (errorBody.details as FieldError[]) : [],
+      );
+    }
+    return body as { id: string };
+  },
 };
 
 export interface AdminDashboard {
@@ -811,9 +850,80 @@ export interface Paginated<T> {
   limit: number;
 }
 
+export interface AdminReportCase {
+  id: string;
+  reporterId: string;
+  reporterDisplayName: string;
+  targetType: string;
+  targetId: string;
+  targetSummary: string | null;
+  reason: string;
+  description: string;
+  status: string;
+  assignedToId: string | null;
+  assigneeDisplayName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  evidence: {
+    id: string;
+    uploaderDisplayName: string;
+    mimeType: string;
+    sizeBytes: number;
+    createdAt: string;
+    url: string;
+  }[];
+}
+
+export interface AdminDisputeCase {
+  id: string;
+  bookingId: string;
+  listingTitle: string;
+  ownerId: string;
+  ownerDisplayName: string;
+  borrowerId: string;
+  borrowerDisplayName: string;
+  reason: string;
+  description: string | null;
+  status: string;
+  resolution: string | null;
+  resolutionNote: string | null;
+  openedByDisplayName: string;
+  resolvedByDisplayName: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  booking: { id: string; status: string; startAt: string; endAt: string; createdAt: string };
+  timeline: {
+    id: string;
+    eventType: string;
+    fromStatus: string | null;
+    toStatus: string | null;
+    note: string | null;
+    actorDisplayName: string | null;
+    createdAt: string;
+  }[];
+  evidence: {
+    id: string;
+    uploaderDisplayName: string;
+    mimeType: string;
+    sizeBytes: number;
+    createdAt: string;
+    url: string;
+  }[];
+}
+
 export const adminApi = {
   dashboard(): Promise<AdminDashboard> {
     return apiFetch<AdminDashboard>('/api/v1/admin/dashboard').then((r) => r.body);
+  },
+  getReportCase(id: string): Promise<AdminReportCase> {
+    return apiFetch<AdminReportCase>(`/api/v1/admin/reports/${encodeURIComponent(id)}`).then(
+      (r) => r.body,
+    );
+  },
+  getDisputeCase(id: string): Promise<AdminDisputeCase> {
+    return apiFetch<AdminDisputeCase>(`/api/v1/admin/disputes/${encodeURIComponent(id)}`).then(
+      (r) => r.body,
+    );
   },
   listReports(
     params: Record<string, string | number | undefined>,
@@ -877,9 +987,11 @@ export const adminApi = {
     id: string,
     resolution: string,
     resolutionNote: string,
+    bookingOutcome: 'COMPLETED' | 'CANCELLED',
   ): Promise<{ id: string; status: string; resolution: string }> {
     return json(`/api/v1/admin/disputes/${encodeURIComponent(id)}`, 'PATCH', {
       resolution,
+      bookingOutcome,
       resolutionNote,
     });
   },

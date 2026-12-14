@@ -60,6 +60,41 @@ export function mimeForExtension(ext: string): ImageMimeType | 'image/svg+xml' |
   }
 }
 
+/** An uploaded file as Multer delivers it (the controllers type
+ * it narrowly; the extra fields are present at runtime). */
+export interface UploadedImageFile {
+  buffer: Buffer;
+  size: number;
+  mimetype?: string;
+  originalname?: string;
+}
+
+/**
+ * The declared type must agree with the detected signature
+ * (correction C, blueprint §12.4). The signature decides what
+ * the file is; a declared MIME or extension that disagrees with
+ * it is rejected as inconsistent instead of silently trusted.
+ * A missing declared MIME or extension is tolerated (some
+ * clients send none); a declared value outside the accepted
+ * image types is not.
+ */
+export function declaredMatchesDetected(
+  file: UploadedImageFile,
+  detected: { mime: ImageMimeType; ext: string },
+): boolean {
+  if (file.mimetype !== undefined && !IMAGE_MIME_TYPES.includes(file.mimetype as ImageMimeType)) {
+    return false;
+  }
+  if (file.mimetype !== undefined && file.mimetype !== detected.mime) return false;
+  const name = file.originalname ?? '';
+  const dot = name.lastIndexOf('.');
+  if (dot > 0) {
+    const ext = name.slice(dot + 1).toLowerCase();
+    if (mimeForExtension(ext) !== detected.mime) return false;
+  }
+  return true;
+}
+
 /** Uploaded listing-image storage keys are always
  * `listings/<uuid>.<ext>`. Only this shape is ever accepted, so a
  * path traversal through a storage key is impossible. */

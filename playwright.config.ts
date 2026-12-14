@@ -1,14 +1,29 @@
 import { defineConfig, devices } from '@playwright/test';
+import { resolveTestDatabaseUrl } from './apps/api/test/db/test-database-url';
+
+// Correction (review D2): the browser run uses the disposable
+// test database, never the development database. The URL is
+// resolved and validated here (exactly borrowbox_test on
+// localhost) and put in the environment, so the API server the
+// run starts, every spec's PrismaClient and the global setup all
+// connect to the same database. A spec's `dotenv.config` call
+// never overrides an already-set variable.
+const TEST_DATABASE_URL = resolveTestDatabaseUrl();
+process.env.TEST_DATABASE_URL = TEST_DATABASE_URL;
+process.env.DATABASE_URL = TEST_DATABASE_URL;
 
 /**
  * Browser end-to-end tests (Phase 3+).
  *
- * The API and the web app run from their production builds against
- * the development database (the root .env DATABASE_URL). Run via
- * `npm run test:e2e`, which migrates and builds first.
+ * The API and the web app run from their production builds
+ * against the disposable test database (see global-setup.ts,
+ * which removes only test-owned rows, migrates, seeds twice and
+ * verifies the starting counts). Run via `npm run test:e2e`,
+ * which migrates and builds first.
  */
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   forbidOnly: true,
   retries: 0,
@@ -36,7 +51,7 @@ export default defineConfig({
       // The browser journey reads the verification link from the
       // local outbox, so the API runs with the local mail provider
       // for this test even though the shared .env disables mail.
-      env: { EMAIL_PROVIDER: 'local' },
+      env: { EMAIL_PROVIDER: 'local', DATABASE_URL: TEST_DATABASE_URL },
     },
     {
       command: 'npm run preview --workspace=@borrowbox/web',
