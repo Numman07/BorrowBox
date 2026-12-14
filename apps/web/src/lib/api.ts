@@ -383,6 +383,82 @@ export const listingsApi = {
   },
 };
 
+export interface BookingParticipant {
+  id: string;
+  displayName: string;
+  approximateArea: string | null;
+  avatarUrl: string | null;
+}
+
+export interface BookingEvent {
+  id: string;
+  eventType: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  actor: { id: string; displayName: string } | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface Booking {
+  id: string;
+  listing: {
+    id: string;
+    slug: string;
+    title: string;
+    images: ListingImage[];
+  };
+  owner: BookingParticipant;
+  borrower: BookingParticipant;
+  startAt: string;
+  endAt: string;
+  status: string;
+  requestMessage: string | null;
+  approvedAt: string | null;
+  cancelledAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  events?: BookingEvent[];
+}
+
+export interface PaginatedBookings {
+  items: Booking[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export const bookingsApi = {
+  request(
+    listingId: string,
+    data: {
+      startAt: string;
+      endAt: string;
+      acceptPickupRules: boolean;
+      requestMessage?: string;
+    },
+  ): Promise<Booking> {
+    return json(`/api/v1/listings/${encodeURIComponent(listingId)}/bookings`, 'POST', data);
+  },
+  list(params: Record<string, string | number | undefined>): Promise<PaginatedBookings> {
+    return apiFetch<PaginatedBookings>(`/api/v1/bookings${buildQuery(params)}`).then((r) => r.body);
+  },
+  get(id: string): Promise<Booking> {
+    return apiFetch<Booking>(`/api/v1/bookings/${encodeURIComponent(id)}`).then((r) => r.body);
+  },
+  approve(id: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/approve`, 'POST', {});
+  },
+  reject(id: string, reason?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/reject`, 'POST', { reason });
+  },
+  cancel(id: string, reason?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/cancel`, 'POST', { reason });
+  },
+};
+
 export async function checkApiHealth(): Promise<boolean> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/health/live`);

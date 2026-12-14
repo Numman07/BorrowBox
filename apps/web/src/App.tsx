@@ -7,6 +7,8 @@ import BrowsePage from './pages/BrowsePage';
 import ListingDetailPage from './pages/ListingDetailPage';
 import ListingFormPage from './pages/ListingFormPage';
 import MyListingsPage from './pages/MyListingsPage';
+import BookingsPage from './pages/BookingsPage';
+import BookingDetailPage from './pages/BookingDetailPage';
 import RegisterPage from './pages/RegisterPage';
 import LoginPage from './pages/LoginPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -86,9 +88,14 @@ function Header(): React.ReactElement {
             Safety
           </a>
           {user !== null ? (
-            <Link className="hover:text-cyan-800" to="/my-listings">
-              My listings
-            </Link>
+            <>
+              <Link className="hover:text-cyan-800" to="/my-listings">
+                My listings
+              </Link>
+              <Link className="hover:text-cyan-800" to="/bookings">
+                My bookings
+              </Link>
+            </>
           ) : null}
         </nav>
         <div className="flex items-center gap-3">
@@ -139,6 +146,9 @@ function Header(): React.ReactElement {
             <Link className="shrink-0 hover:text-cyan-800" to="/my-listings">
               My listings
             </Link>
+            <Link className="shrink-0 hover:text-cyan-800" to="/bookings">
+              My bookings
+            </Link>
             <Link className="shrink-0 hover:text-cyan-800" to="/listings/new">
               Create a listing
             </Link>
@@ -179,6 +189,8 @@ export default function App(): React.ReactElement {
               <Route path="/listings/:slug" element={<ListingDetailPage />} />
               <Route path="/listings/:slug/edit" element={<EditListingPage />} />
               <Route path="/my-listings" element={<MyListingsPage />} />
+              <Route path="/bookings" element={<BookingsPage />} />
+              <Route path="/bookings/:id" element={<BookingDetailPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />

@@ -44,6 +44,10 @@ explicitly, so they must be run from the repository root.
 | `20261212170001_auth_sessions_and_tokens`                   | Phase 3: `DeletionRequestStatus` enum and the four auth tables (`sessions`, `email_verification_tokens`, `password_reset_tokens`, `account_deletion_requests`) with their indexes. The spurious `period` DROP DEFAULT line was removed by hand (see below). |
 | `20261213003000_add_listing_fulltext_index`                 | Phase 4: hand-written GIN index on `to_tsvector('english', title                                                                                                                                                                                            |     | ' ' |     | description)` for listing search. No schema change — Prisma cannot express this index (`@@fulltext`is unsupported on PostgreSQL), so the migration is SQL only. See`docs/listings/search.md`. |
 
+Phase 5 added no migration: the booking engine uses the
+Phase 2 `bookings`/`booking_events` tables and the Phase 4
+full-text index as they are.
+
 ## Hand-edited SQL in the migration
 
 Prisma cannot express CHECK constraints or exclusion constraints,

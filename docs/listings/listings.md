@@ -110,9 +110,10 @@ Blueprint §11.3, plus additions marked here. All under `/api/v1`.
 | `GET`    | `/listings/:id/availability`        | blocks + booked ranges                                    |
 | `PUT`    | `/listings/:id/availability-blocks` | replace all blocks                                        |
 
-The booking CTA on the detail page is honestly disabled for
-logged-in non-owners ("Booking requests open in Phase 5") and a
-login link for guests — no fake booking flow.
+The booking CTA on the detail page is the real request form for
+logged-in non-owners (Phase 5: start/end dates, optional
+message, pickup-rule acceptance) and a login link for guests —
+no fake booking flow.
 
 ## Frontend pages
 

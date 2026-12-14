@@ -66,15 +66,16 @@ describe('ListingDetailPage', () => {
     );
   }
 
-  it('a logged-in non-owner sees the disabled request button and the Phase 5 note', async () => {
+  it('a logged-in non-owner sees the booking request form (Phase 5)', async () => {
     mockUser = { id: 'user-2', displayName: 'Tanvir' };
     renderPage();
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Test Drill' })).toBeInTheDocument();
     });
-    const button = screen.getByRole('button', { name: 'Request to borrow' });
-    expect(button).toBeDisabled();
-    expect(screen.getByText(/Booking requests open in Phase 5\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send booking request' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Start date')).toBeInTheDocument();
+    expect(screen.getByLabelText('End date')).toBeInTheDocument();
+    expect(screen.queryByText(/Booking requests open in Phase 5\./)).not.toBeInTheDocument();
   });
 
   it('the owner sees the owner panel instead of the request button', async () => {
@@ -83,7 +84,7 @@ describe('ListingDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('This is your listing.')).toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: 'Request to borrow' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send booking request' })).not.toBeInTheDocument();
   });
 
   it('a guest is sent to log in', async () => {

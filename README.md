@@ -315,10 +315,9 @@ Landing shell at `http://localhost:5173` — hero with live search,
 the eight launch categories, recently listed items, how-it-works,
 and safety guidance, plus a live API status badge that calls
 `/api/v1/health/live` (it honestly shows "API offline" when the
-API is not running). Browse, listing detail, my listings and the
-create/edit form are real pages (see Listings & discovery). No
-buttons pretend to work: the booking button is honestly disabled
-until Phase 5.
+API is not running). Browse, listing detail, my listings, my
+bookings and the create/edit form are real pages (see Listings &
+discovery and Booking engine). No buttons pretend to work.
 
 ## Authentication & profiles (Phase 3)
 
@@ -381,19 +380,53 @@ Full detail in `docs/listings/listings.md`,
   images are served `private, no-store`.
 - Frontend pages: `/browse` (filters in the URL), `/listings/:slug`,
   `/my-listings`, `/listings/new`, `/listings/:slug/edit`.
-  The booking button is disabled with an honest note until
-  Phase 5.
+  Booking requests are real since Phase 5 (see Booking engine).
 
-## Quality gates (all verified in Phase 4)
+## Booking engine (Phase 5)
+
+Booking requests, approval, rejection, cancellation and expiry,
+with the state machine enforced by the service, not the client.
+Full detail in `docs/bookings/bookings.md`.
+
+- `POST /listings/:id/bookings`, `GET /bookings`
+  (borrowed/lent/incoming, status filter, bounded pagination:
+  default 20, max 50), `GET /bookings/:id`,
+  `POST /bookings/:id/approve|reject|cancel` (all under
+  `/api/v1`, session + CSRF required).
+- A request needs a PUBLISHED listing, a non-owner borrower,
+  ACTIVE participants, a future half-open `[startAt, endAt)`
+  range of at most `BOOKING_MAX_DAYS` (default 30) and
+  acceptance of the pickup rules. Overlapping PENDING requests
+  are allowed; overlap with a confirmed booking or an
+  availability block is 409.
+- Approval locks the listing row and the booking row, rechecks
+  everything inside the transaction, then sets APPROVED +
+  `approvedAt` and writes exactly one APPROVED event in the
+  same transaction. The Phase 2 GiST exclusion constraint is
+  the backstop; two concurrent overlapping approvals yield
+  exactly one APPROVED booking, one PENDING booking, one
+  approval event and a useful 409 for the loser.
+- A PENDING booking whose start passes expires: an hourly
+  sweep plus lazy expiry on reads and before every decision
+  (409 `BOOKING_EXPIRED`), one system event per booking.
+  The sweep uses a native timer, not `@nestjs/schedule`
+  (version 12 is ESM-only and cannot load under this project's
+  CommonJS Jest setup).
+- Frontend pages: `/bookings` (Borrowed / Lent / Incoming
+  requests), `/bookings/:id` (timeline + only the actions the
+  current user may take in this state), and the real request
+  form on `/listings/:slug` for logged-in non-owners.
+
+## Quality gates (all verified in Phase 5)
 
 ```bash
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 23 suites, 224 tests, all pass
+npm test            # Jest + Supertest — 26 suites, 265 tests, all pass
 npm run test:db     # database integration — 6 suites, 38 tests, all pass
-npm run test:web    # Vitest + Testing Library — 6 files, 20 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 5 passed, 5 skipped by design
+npm run test:web    # Vitest + Testing Library — 9 files, 32 tests, all pass
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 8 passed, 8 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
@@ -428,15 +461,17 @@ curl localhost:3000/api/v1/health/ready  # HTTP 503, {"status":"error","checks":
 
 `npm test` runs Jest in `apps/api` (config: `apps/api/jest.config.js`):
 
-| Suite                                                         | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/config/env.validation.spec.ts` (34 tests)                | Valid config accepted with defaults; missing/invalid `DATABASE_URL`, `SESSION_SECRET`, `PORT`, `NODE_ENV`, `WEB_ORIGIN`, `MAX_UPLOAD_BYTES` rejected; short secret rejected in production; placeholder and whitespace-only secrets rejected in production; incomplete `DATABASE_URL`s (missing user/host/database) rejected; `WEB_ORIGIN` with credentials, path, query or fragment rejected; error messages proven not to contain secret values |
-| `test/health.e2e-spec.ts` (2 tests)                           | Real app boot: `GET /health/live` → 200; `GET /health/ready` → 200 with the real database                                                                                                                                                                                                                                                                                                                                                        |
-| `test/health-unavailable.e2e-spec.ts` (3 tests)               | Real `HealthModule` with an unreachable database: `GET /health/ready` → 503; `GET /health/live` → 200; `GET /health/ready` → 503 within the bounded probe time when the database hangs instead of refusing                                                                                                                                                                                                                                       |
-| `test/test-database-url.spec.ts` (17 tests)                   | Shared test-URL resolver: explicit `TEST_DATABASE_URL` (env or root `.env`), derivation from `DATABASE_URL`, CI case where `DATABASE_URL` already names `borrowbox_test`; refuses blank, malformed, development, shadow, other-database, substring-trap (`borrowbox_test_evil`), remote-host and wrong-protocol targets, and missing URLs; refusal messages proven not to contain the password                                                   |
-| `test/global-setup.spec.ts` (4 tests)                         | `globalSetup` refuses development, shadow, remote-host and blank targets without ever invoking the migration command (mocked `execSync` never called)                                                                                                                                                                                                                                                                                            |
-| `test/listings.e2e-spec.ts` (46 tests)                        | Real app + real database: categories; public search (full-text, filters, pagination, date availability, relevance); create/transition/update/delete rules; slug uniqueness; IDOR; hidden states; booking-terms lock (changed vs unchanged values, FEE → FREE clears the fee); image upload/delete/limits/re-encode/EXIF strip/cache headers; availability blocks; my listings; suspended users                                                   |
-| `src/listings/*.spec.ts` + `src/storage/*.spec.ts` (35 tests) | Slug generation; tsquery sanitization (incl. Bangla combining marks); listing policy (transitions, editable statuses, locked/active booking sets); image validation (magic bytes, safe keys) and processing (resize to 1600 px, EXIF strip, truncated/oversized rejection); DTO metadata (value imports, not `import type`)                                                                                                                      |
+| Suite                                                         | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/config/env.validation.spec.ts` (34 tests)                | Valid config accepted with defaults; missing/invalid `DATABASE_URL`, `SESSION_SECRET`, `PORT`, `NODE_ENV`, `WEB_ORIGIN`, `MAX_UPLOAD_BYTES` rejected; short secret rejected in production; placeholder and whitespace-only secrets rejected in production; incomplete `DATABASE_URL`s (missing user/host/database) rejected; `WEB_ORIGIN` with credentials, path, query or fragment rejected; error messages proven not to contain secret values                                                                                                                                                                                        |
+| `test/health.e2e-spec.ts` (2 tests)                           | Real app boot: `GET /health/live` → 200; `GET /health/ready` → 200 with the real database                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `test/health-unavailable.e2e-spec.ts` (3 tests)               | Real `HealthModule` with an unreachable database: `GET /health/ready` → 503; `GET /health/live` → 200; `GET /health/ready` → 503 within the bounded probe time when the database hangs instead of refusing                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `test/test-database-url.spec.ts` (17 tests)                   | Shared test-URL resolver: explicit `TEST_DATABASE_URL` (env or root `.env`), derivation from `DATABASE_URL`, CI case where `DATABASE_URL` already names `borrowbox_test`; refuses blank, malformed, development, shadow, other-database, substring-trap (`borrowbox_test_evil`), remote-host and wrong-protocol targets, and missing URLs; refusal messages proven not to contain the password                                                                                                                                                                                                                                          |
+| `test/global-setup.spec.ts` (4 tests)                         | `globalSetup` refuses development, shadow, remote-host and blank targets without ever invoking the migration command (mocked `execSync` never called)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `test/listings.e2e-spec.ts` (46 tests)                        | Real app + real database: categories; public search (full-text, filters, pagination, date availability, relevance); create/transition/update/delete rules; slug uniqueness; IDOR; hidden states; booking-terms lock (changed vs unchanged values, FEE → FREE clears the fee); image upload/delete/limits/re-encode/EXIF strip/cache headers; availability blocks; my listings; suspended users                                                                                                                                                                                                                                          |
+| `test/bookings.e2e-spec.ts` (29 tests)                        | Real app + real database: request validation (dates, rules, duration), self-booking, hidden listings, confirmed-booking and availability-block conflicts, adjacent intervals, overlapping pendings; reads and IDOR (404 for strangers, 401 for guests), pagination and status filter; approve/reject/cancel rules, wrong-actor 403, wrong-state 409, no duplicate events on retries, block-after-request rollback; concurrent overlapping approvals through the real API (exactly one APPROVED, one PENDING, one event); expiry on read, on approve and through the sweep (idempotent), and no expired booking under the PENDING filter |
+| `src/bookings/*.spec.ts` (12 tests)                           | Booking policy machine (transitions, actors, terminal states); DTO metadata regression (value imports, not `import type`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/listings/*.spec.ts` + `src/storage/*.spec.ts` (35 tests) | Slug generation; tsquery sanitization (incl. Bangla combining marks); listing policy (transitions, editable statuses, locked/active booking sets); image validation (magic bytes, safe keys) and processing (resize to 1600 px, EXIF strip, truncated/oversized rejection); DTO metadata (value imports, not `import type`)                                                                                                                                                                                                                                                                                                             |
 
 CI (`.github/workflows/ci.yml`) runs the same checks against a
 `postgres:16-alpine` service container, then builds both apps.
@@ -483,7 +518,7 @@ lockfile with development dependencies omitted.
   and repeat both audits before deployment. The review kept Prisma 6
   and did not force a major upgrade or override this package.
 
-## Known limitations (Phase 4)
+## Known limitations (Phase 5)
 
 - PostgreSQL runs as a locally installed service (`pg_ctlcluster`),
   not via Docker (Docker is not installed on this machine) and not via
@@ -504,11 +539,13 @@ lockfile with development dependencies omitted.
   them directly and nothing special is needed. Full workaround
   commands: `docs/database/migrations.md`. If the Prisma version
   changes, the cache must be re-seeded for the new engine commit.
-- Listings are done; bookings, messaging, reviews and admin
-  APIs arrive in Phases 5–8. The database enforces the rules
-  (including overlap protection), but no HTTP endpoint writes to
-  the booking tables yet, and the booking button is honestly
-  disabled until Phase 5.
+- Listings and bookings are done; messaging, reviews and admin
+  APIs arrive in Phases 7–8, handover/return in Phase 6.
+  Booking writes have no dedicated rate limit yet (same as
+  listing writes); no idempotency key on booking creation (the
+  frontend disables double-submit, and approval is protected by
+  the transaction + exclusion constraint). No notifications yet
+  — the BookingEvent timeline is the audit trail (Phase 7).
 - **CORP broke every listing photo (found from the evidence
   screenshots, 2026-12-13 ~01:32 Dhaka):** Helmet's default
   `Cross-Origin-Resource-Policy: same-origin` made the browser
@@ -542,10 +579,11 @@ lockfile with development dependencies omitted.
   `borrowbox_ci` role against a throwaway PostgreSQL service
   container with test-only credentials. The workflow has not yet
   run on GitHub Actions. The full command order was reproduced
-  locally with the exact CI role and database names during Phase 3
-  (13 Dec 2026): all gates passed, 224 + 38 + 20 tests and a
-  5-project Playwright journey, no forced-exit or open-handle
-  warnings with `--detectOpenHandles`. The workflow seeds the
+  locally with the exact CI role and database names during Phase 5
+  (13 Dec 2026): all gates passed, 265 + 38 + 32 tests and a
+  Playwright journey of 8 passed / 8 skipped by design, no
+  forced-exit or open-handle warnings with
+  `--detectOpenHandles`. The workflow seeds the
   CI test database twice: once before the API tests (the
   listings tests and browser journeys assert the seeded
   categories and listings) and again before the browser
@@ -570,14 +608,15 @@ lockfile with development dependencies omitted.
   returns 503 within ~3s instead of hanging the request. Shutdown
   (`$disconnect`) is likewise bounded and never throws, so a dead
   database cannot block app teardown.
-- The booking state machine is defined in the schema (enum) but
-  transition legality is not enforced by the database — that is
-  the Phase 5 booking service's job.
+- The booking state machine is defined in the schema (enum) and
+  transition legality is enforced by the booking service
+  (`docs/bookings/bookings.md`) — the database does not enforce
+  transitions, by design (see `docs/database/schema.md`).
 
 ## Roadmap
 
 Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
 **Phase 2 Database ✓**, **Phase 3 Auth & Profiles ✓**,
-**Phase 4 Listings ✓**, Phase 5 Booking Engine, Phase 6 Handover & Return,
+**Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, Phase 6 Handover & Return,
 Phase 7 Communication, Phase 8 Trust & Admin, Phase 9 UX Hardening,
 Phase 10 QA & Release.

@@ -84,6 +84,7 @@ export async function createAuthTestApp(): Promise<AuthTestApp> {
 export const TEST_USER_PREFIX = 'auth-e2e-';
 export const USERS_TEST_PREFIX = 'users-e2e-';
 export const LISTINGS_TEST_PREFIX = 'listings-e2e-';
+export const BOOKINGS_TEST_PREFIX = 'bookings-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
   return `${prefix}${randomUUID()}@borrowbox.local`;

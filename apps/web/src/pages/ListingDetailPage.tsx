@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ApiError,
   API_BASE_URL,
@@ -10,6 +10,7 @@ import {
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert } from '../components/ui';
+import BookingRequestForm from '../components/BookingRequestForm';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -33,11 +34,11 @@ function formatRange(startAt: string, endAt: string): string {
 }
 
 /** Public listing detail (blueprint §7): gallery, description,
- * condition, rules, availability, owner summary. The booking
- * request itself arrives in Phase 5 — the page says so honestly
- * instead of showing a button that does nothing. */
+ * condition, rules, availability, owner summary and — for a
+ * logged-in non-owner — the real booking request form (Phase 5). */
 export default function ListingDetailPage(): React.ReactElement {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [listing, setListing] = useState<Listing | null>(null);
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -211,17 +212,17 @@ export default function ListingDetailPage(): React.ReactElement {
               </div>
             ) : (
               <div className="mt-4">
-                <button
-                  type="button"
-                  disabled
-                  className="w-full cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-sm font-semibold text-slate-500"
-                >
-                  Request to borrow
-                </button>
-                <p className="mt-2 text-sm text-slate-600">
-                  Booking requests open in Phase 5. For now you can check the availability and the
-                  owner’s details below.
-                </p>
+                {listing.status === 'PUBLISHED' ? (
+                  <BookingRequestForm
+                    listingId={listing.id}
+                    rules={listing.rules}
+                    onRequested={(booking) => void navigate(`/bookings/${booking.id}`)}
+                  />
+                ) : (
+                  <p className="text-sm text-slate-600">
+                    This listing is not available to borrow right now.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -262,9 +263,7 @@ export default function ListingDetailPage(): React.ReactElement {
             {availability === null ? (
               <p className="mt-2 text-sm text-slate-600">Loading…</p>
             ) : unavailable.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">
-                No blocked dates right now. Booking opens in Phase 5.
-              </p>
+              <p className="mt-2 text-sm text-slate-600">No blocked dates right now.</p>
             ) : (
               <ul className="mt-2 space-y-1 text-sm text-slate-700">
                 {unavailable.map((range, index) => (

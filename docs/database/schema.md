@@ -52,9 +52,9 @@ filter (see `docs/listings/search.md`). Blueprint §10.
 | `DeletionRequestStatus` | `PENDING`, `COMPLETED`, `CANCELLED` (Phase 3 — account deletion requests)                                                                                                         |
 
 Booking statuses follow the §14 state machine. The database does
-not enforce transition legality — that is the Phase 5 booking
-service's job, which must never accept an arbitrary status from a
-client. The state machine is: PENDING → APPROVED / REJECTED /
+not enforce transition legality — the Phase 5 booking service
+does (`apps/api/src/bookings/booking-policy.ts`), and it never
+accepts an arbitrary status from a client. The state machine is: PENDING → APPROVED / REJECTED /
 CANCELLED / EXPIRED; APPROVED → READY_FOR_PICKUP / CANCELLED /
 DISPUTED; READY_FOR_PICKUP → ACTIVE / DISPUTED / CANCELLED; ACTIVE →
 RETURN_REQUESTED / DISPUTED; RETURN_REQUESTED → COMPLETED /
@@ -126,7 +126,8 @@ Phase 4 upload service, not the schema.
 `id`, `listingId` (FK, Cascade), `startAt`, `endAt`,
 `reason?` (500), `createdById?` (FK → users, SetNull),
 `createdAt`, `updatedAt`. Blocks are advisory in Phase 2; the
-Phase 5 booking service checks them before approving.
+Phase 5 booking service checks them on request and before
+approving (409 `AVAILABILITY_CONFLICT` when blocked).
 
 ### Booking (`bookings`)
 
