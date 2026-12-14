@@ -20,6 +20,10 @@ vi.mock('../lib/api', async (importOriginal) => {
   };
 });
 
+vi.mock('../lib/auth', () => ({
+  useAuth: () => ({ user: null }),
+}));
+
 const LISTING: Listing = {
   id: 'listing-1',
   slug: 'test-camera',

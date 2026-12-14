@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { listingImageSrc, type Listing } from '../lib/api';
+import SaveButton from './SaveButton';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -9,8 +10,24 @@ const CONDITION_LABELS: Record<string, string> = {
   WORN: 'Worn',
 };
 
-/** A listing card for browse results and the home page. */
-export default function ListingCard({ listing }: { listing: Listing }): React.ReactElement {
+/**
+ * A listing card for browse results and the home page.
+ *
+ * When `showSave` is set (logged-in user, not the owner), the card
+ * carries a save toggle below the details — outside the card's
+ * links, so there is no nested interactive element. Guests and
+ * owners get no toggle on cards; guests are asked to log in on
+ * the detail page instead.
+ */
+export default function ListingCard({
+  listing,
+  saved = false,
+  showSave = false,
+}: {
+  listing: Listing;
+  saved?: boolean;
+  showSave?: boolean;
+}): React.ReactElement {
   const firstImage = listing.images[0];
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -27,7 +44,7 @@ export default function ListingCard({ listing }: { listing: Listing }): React.Re
           />
         ) : (
           <div
-            className="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-4xl font-bold text-slate-300"
+            className="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-4xl font-bold text-slate-500"
             aria-hidden="true"
           >
             {listing.title.charAt(0)}
@@ -56,6 +73,11 @@ export default function ListingCard({ listing }: { listing: Listing }): React.Re
             {listing.owner.displayName}
           </Link>
         </p>
+        {showSave ? (
+          <div className="mt-3">
+            <SaveButton listingId={listing.id} listingTitle={listing.title} initialSaved={saved} />
+          </div>
+        ) : null}
       </div>
     </article>
   );

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, bookingsApi, type Booking } from '../lib/api';
 import { Alert, Field, SubmitButton, inputClassName } from './ui';
+import { showToast } from '../lib/toast';
 
 /** Booking request form (blueprint §5.4): start/end dates, pickup
  * rule acceptance and an optional message. Dates are sent as
@@ -52,6 +53,7 @@ export default function BookingRequestForm({
         acceptPickupRules: true,
         ...(message.trim() === '' ? {} : { requestMessage: message.trim() }),
       });
+      showToast('Booking request sent. The owner will review it.');
       onRequested(booking);
     } catch (err: unknown) {
       if (err instanceof ApiError) {

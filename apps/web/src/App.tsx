@@ -22,6 +22,10 @@ import ChangePasswordPage from './pages/ChangePasswordPage';
 import DeleteAccountPage from './pages/DeleteAccountPage';
 import PublicProfilePage from './pages/PublicProfilePage';
 import AdminPage from './pages/AdminPage';
+import SavedPage from './pages/SavedPage';
+import SafetyPage from './pages/SafetyPage';
+import LegalPage from './pages/LegalPage';
+import { ToastHost } from './components/Toast';
 
 type ApiStatus = 'checking' | 'online' | 'offline';
 
@@ -88,9 +92,9 @@ function Header(): React.ReactElement {
           <a className="hover:text-cyan-800" href="/#how-it-works">
             How it works
           </a>
-          <a className="hover:text-cyan-800" href="/#safety">
+          <Link className="hover:text-cyan-800" to="/safety">
             Safety
-          </a>
+          </Link>
           {user !== null ? (
             <>
               <Link className="hover:text-cyan-800" to="/my-listings">
@@ -98,6 +102,9 @@ function Header(): React.ReactElement {
               </Link>
               <Link className="hover:text-cyan-800" to="/bookings">
                 My bookings
+              </Link>
+              <Link className="hover:text-cyan-800" to="/saved">
+                Saved items
               </Link>
               {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
                 <Link className="hover:text-cyan-800" to="/admin">
@@ -135,7 +142,7 @@ function Header(): React.ReactElement {
               </Link>
               <Link
                 to="/register"
-                className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+                className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
               >
                 Register
               </Link>
@@ -158,6 +165,9 @@ function Header(): React.ReactElement {
             </Link>
             <Link className="shrink-0 hover:text-cyan-800" to="/bookings">
               My bookings
+            </Link>
+            <Link className="shrink-0 hover:text-cyan-800" to="/saved">
+              Saved items
             </Link>
             {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
               <Link className="shrink-0 hover:text-cyan-800" to="/admin">
@@ -218,6 +228,12 @@ export default function App(): React.ReactElement {
               <Route path="/profile/delete" element={<DeleteAccountPage />} />
               <Route path="/users/:id" element={<PublicProfilePage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/saved" element={<SavedPage />} />
+              <Route path="/safety" element={<SafetyPage />} />
+              <Route path="/terms" element={<LegalPage />} />
+              <Route path="/privacy" element={<LegalPage />} />
+              <Route path="/guidelines" element={<LegalPage />} />
+              <Route path="/cookies" element={<LegalPage />} />
               <Route
                 path="*"
                 element={
@@ -236,9 +252,27 @@ export default function App(): React.ReactElement {
           <footer className="border-t border-slate-200 bg-white">
             <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <p>© 2026 BorrowBox — community borrowing platform.</p>
+              <nav aria-label="Legal and safety" className="flex flex-wrap gap-x-4 gap-y-1">
+                <Link to="/safety" className="hover:text-cyan-800 hover:underline">
+                  Help &amp; safety
+                </Link>
+                <Link to="/terms" className="hover:text-cyan-800 hover:underline">
+                  Terms
+                </Link>
+                <Link to="/privacy" className="hover:text-cyan-800 hover:underline">
+                  Privacy
+                </Link>
+                <Link to="/guidelines" className="hover:text-cyan-800 hover:underline">
+                  Community guidelines
+                </Link>
+                <Link to="/cookies" className="hover:text-cyan-800 hover:underline">
+                  Cookies
+                </Link>
+              </nav>
               <p>Free and open-source. No paid service is required to run it.</p>
             </div>
           </footer>
+          <ToastHost />
         </div>
       </AuthProvider>
     </BrowserRouter>

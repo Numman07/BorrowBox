@@ -12,7 +12,7 @@ import type {
   AdminUser,
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
+import { Alert, Field, Skeleton, SubmitButton, inputClassName } from '../components/ui';
 
 type Section =
   'dashboard' | 'reports' | 'disputes' | 'users' | 'listings' | 'reviews' | 'categories' | 'audit';
@@ -22,7 +22,7 @@ const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'reports', label: 'Reports', adminOnly: false },
   { id: 'disputes', label: 'Disputes', adminOnly: false },
   { id: 'users', label: 'Users', adminOnly: true },
-  { id: 'listings', label: 'Listings', adminOnly: true },
+  { id: 'listings', label: 'Listings', adminOnly: false },
   { id: 'reviews', label: 'Reviews', adminOnly: false },
   { id: 'categories', label: 'Categories', adminOnly: true },
   { id: 'audit', label: 'Audit log', adminOnly: true },
@@ -98,9 +98,127 @@ function ActionForm({
       <button
         type="submit"
         disabled={busy || reason.trim() === ''}
-        className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-60"
+        className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {label}
+      </button>
+      {error !== null ? <Alert kind="error">{error}</Alert> : null}
+    </form>
+  );
+}
+
+/** Change a user's role (admin only). The API refuses changing
+ * your own role or another admin's, and records the change in
+ * the audit log. */
+function RoleForm({
+  currentRole,
+  onSubmit,
+}: {
+  currentRole: string;
+  onSubmit: (role: string, reason: string) => Promise<void>;
+}): React.ReactElement {
+  const [role, setRole] = useState(currentRole);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit(role, reason.trim());
+      setDone(true);
+      setReason('');
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+      else setError('Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) {
+    return <p className="text-sm text-emerald-700">Done.</p>;
+  }
+  return (
+    <form onSubmit={(event) => void submit(event)} className="mt-2 flex flex-col gap-2 sm:flex-row">
+      <select
+        value={role}
+        onChange={(event) => setRole(event.target.value)}
+        aria-label="New role"
+        className={inputClassName}
+      >
+        {['USER', 'MODERATOR', 'ADMIN'].map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+      <input
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        placeholder="Reason for the role change"
+        aria-label="Reason for the role change"
+        className={inputClassName}
+      />
+      <button
+        type="submit"
+        disabled={busy || reason.trim() === ''}
+        className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        Change role
+      </button>
+      {error !== null ? <Alert kind="error">{error}</Alert> : null}
+    </form>
+  );
+}
+
+/** Rename a category (admin only). The slug never changes. */
+function RenameCategoryForm({
+  categoryId,
+  currentName,
+  onRenamed,
+}: {
+  categoryId: string;
+  currentName: string;
+  onRenamed: () => void;
+}): React.ReactElement {
+  const [name, setName] = useState(currentName);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (name.trim() === '' || name.trim() === currentName) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminApi.updateCategory(categoryId, name.trim());
+      onRenamed();
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+      else setError('Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="flex flex-wrap items-center gap-2">
+      <input
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        aria-label={`Rename ${currentName}`}
+        className="w-40 rounded-lg border border-slate-300 px-2 py-1 text-sm shadow-sm focus:border-cyan-700 focus:outline-2 focus:outline-cyan-700"
+      />
+      <button
+        type="submit"
+        disabled={busy || name.trim() === '' || name.trim() === currentName}
+        className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-1 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        Rename
       </button>
       {error !== null ? <Alert kind="error">{error}</Alert> : null}
     </form>
@@ -110,8 +228,8 @@ function ActionForm({
 /**
  * Admin and moderation (blueprint §5.8, §11.5).
  *
- * Staff only: moderators see the dashboard, reports, disputes
- * and reviews queues; admins additionally see users, listings,
+ * Staff only: moderators see the dashboard, reports, disputes,
+ * listings and reviews queues; admins additionally see users,
  * categories and the audit log. Non-staff users are redirected
  * to the home page by the guard below (the API enforces the
  * same split with 403s).
@@ -137,6 +255,9 @@ export default function AdminPage(): React.ReactElement {
   const [newCategorySlug, setNewCategorySlug] = useState('');
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [categoryBusy, setCategoryBusy] = useState(false);
+  const [auditAction, setAuditAction] = useState('');
+  const [auditTargetType, setAuditTargetType] = useState('');
+  const [auditFilter, setAuditFilter] = useState<{ action?: string; targetType?: string }>({});
 
   const isStaff = user !== null && (user.role === 'MODERATOR' || user.role === 'ADMIN');
   const isAdmin = user !== null && user.role === 'ADMIN';
@@ -169,16 +290,19 @@ export default function AdminPage(): React.ReactElement {
         setReports(reportList.items);
         setDisputes(disputeList.items);
         setReviews(reviewList.items);
+        // Listings are staff-wide (moderators moderate listings);
+        // users, categories and the audit log stay admin-only.
+        const listingList = await adminApi.listListings({});
+        if (cancelled) return;
+        setListings(listingList.items);
         if (isAdmin) {
-          const [userList, listingList, categoryList, auditList] = await Promise.all([
+          const [userList, categoryList, auditList] = await Promise.all([
             adminApi.listUsers({}),
-            adminApi.listListings({}),
             adminApi.listCategories(),
-            adminApi.listAuditLogs({}),
+            adminApi.listAuditLogs(auditFilter),
           ]);
           if (cancelled) return;
           setUsers(userList.items);
-          setListings(listingList.items);
           setCategories(categoryList);
           setAuditLogs(auditList.items);
         }
@@ -196,7 +320,7 @@ export default function AdminPage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [isStaff, isAdmin, refreshKey]);
+  }, [isStaff, isAdmin, refreshKey, auditFilter]);
 
   if (!isStaff) {
     return (
@@ -276,9 +400,11 @@ export default function AdminPage(): React.ReactElement {
 
       <div className="mt-6 space-y-6">
         {status === 'loading' ? (
-          <p className="text-sm text-slate-600" role="status">
-            Loading admin data…
-          </p>
+          <div className="space-y-3" aria-live="polite">
+            <Skeleton className="h-8 w-48" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
         ) : status === 'error' ? (
           <Alert kind="error">{error ?? 'Could not load the admin area.'}</Alert>
         ) : status === 'forbidden' ? (
@@ -383,7 +509,7 @@ export default function AdminPage(): React.ReactElement {
                       <button
                         type="button"
                         onClick={() => void updateReportStatus(report)}
-                        className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+                        className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
                       >
                         Update
                       </button>
@@ -447,7 +573,7 @@ export default function AdminPage(): React.ReactElement {
                         <button
                           type="button"
                           onClick={() => void resolveDispute(dispute)}
-                          className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+                          className="shrink-0 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
                         >
                           Resolve
                         </button>
@@ -477,6 +603,14 @@ export default function AdminPage(): React.ReactElement {
                     </p>
                     <div className="mt-2 space-y-2">
                       <ActionForm
+                        label="Restore account"
+                        placeholder="Reason for restoring to active"
+                        onSubmit={async (reason) => {
+                          await adminApi.updateUserStatus(listed.id, 'ACTIVE', reason);
+                          refresh();
+                        }}
+                      />
+                      <ActionForm
                         label="Limit account"
                         placeholder="Reason for limiting"
                         onSubmit={async (reason) => {
@@ -489,6 +623,13 @@ export default function AdminPage(): React.ReactElement {
                         placeholder="Reason for suspending"
                         onSubmit={async (reason) => {
                           await adminApi.updateUserStatus(listed.id, 'SUSPENDED', reason);
+                          refresh();
+                        }}
+                      />
+                      <RoleForm
+                        currentRole={listed.role}
+                        onSubmit={async (role, reason) => {
+                          await adminApi.updateUserRole(listed.id, role, reason);
                           refresh();
                         }}
                       />
@@ -506,7 +647,7 @@ export default function AdminPage(): React.ReactElement {
               </ul>
             )}
           </SectionCard>
-        ) : section === 'listings' && isAdmin ? (
+        ) : section === 'listings' && isStaff ? (
           <SectionCard title="Listings">
             {listings.length === 0 ? (
               <p className="text-sm text-slate-600">No listings.</p>
@@ -571,7 +712,7 @@ export default function AdminPage(): React.ReactElement {
                         onClick={() =>
                           void adminApi.moderateReview(review.id, 'APPROVED').then(() => refresh())
                         }
-                        className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600"
+                        className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
                       >
                         Approve
                       </button>
@@ -618,15 +759,76 @@ export default function AdminPage(): React.ReactElement {
             {categoryError !== null ? <Alert kind="error">{categoryError}</Alert> : null}
             <ul className="mt-4 space-y-2 text-sm">
               {categories.map((category) => (
-                <li key={category.id}>
+                <li key={category.id} className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{category.name}</span> · {category.slug} ·{' '}
                   {category.listingCount} {category.listingCount === 1 ? 'listing' : 'listings'}
+                  <RenameCategoryForm
+                    categoryId={category.id}
+                    currentName={category.name}
+                    onRenamed={refresh}
+                  />
                 </li>
               ))}
             </ul>
           </SectionCard>
         ) : section === 'audit' && isAdmin ? (
           <SectionCard title="Audit log">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setAuditFilter({
+                  ...(auditAction === '' ? {} : { action: auditAction }),
+                  ...(auditTargetType === '' ? {} : { targetType: auditTargetType }),
+                });
+              }}
+              className="mb-4 flex flex-col gap-2 sm:flex-row"
+            >
+              <Field label="Action">
+                <input
+                  value={auditAction}
+                  onChange={(event) => setAuditAction(event.target.value)}
+                  placeholder="e.g. USER_STATUS"
+                  className={inputClassName}
+                />
+              </Field>
+              <Field label="Target type">
+                <select
+                  value={auditTargetType}
+                  onChange={(event) => setAuditTargetType(event.target.value)}
+                  className={inputClassName}
+                >
+                  <option value="">Any type</option>
+                  {[
+                    'USER',
+                    'LISTING',
+                    'BOOKING',
+                    'MESSAGE',
+                    'REVIEW',
+                    'REPORT',
+                    'DISPUTE',
+                    'CATEGORY',
+                  ].map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="flex items-end gap-2">
+                <SubmitButton busy={false}>Apply filters</SubmitButton>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuditAction('');
+                    setAuditTargetType('');
+                    setAuditFilter({});
+                  }}
+                  className="rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700"
+                >
+                  Clear
+                </button>
+              </div>
+            </form>
             {auditLogs.length === 0 ? (
               <p className="text-sm text-slate-600">No audit entries.</p>
             ) : (

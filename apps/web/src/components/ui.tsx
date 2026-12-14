@@ -74,18 +74,55 @@ export function Alert({
 
 export function SubmitButton({
   busy,
+  disabled,
   children,
 }: {
   busy: boolean;
+  /**
+   * Disabled for a reason other than "submitting" (for example no
+   * file chosen yet). The button keeps its real label — it must
+   * not say "Please wait…" when nothing is happening (Phase 9
+   * fix for the evidence-upload wart).
+   */
+  disabled?: boolean;
   children: ReactNode;
 }): React.ReactElement {
   return (
     <button
       type="submit"
-      disabled={busy}
-      className="w-full rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-600 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
+      disabled={busy || disabled === true}
+      className="w-full rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-800 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {busy ? 'Please wait…' : children}
     </button>
+  );
+}
+
+/**
+ * Skeleton placeholder (blueprint §7.1).
+ *
+ * A loading state that holds the shape of the content about to
+ * arrive, so the page does not jump when the data lands. The
+ * blocks are aria-hidden (the loading is announced by the
+ * surrounding aria-live region instead) and the pulse animation
+ * is disabled for users who prefer reduced motion (see
+ * index.css).
+ */
+export function Skeleton({ className }: { className: string }): React.ReactElement {
+  return (
+    <div aria-hidden="true" className={`animate-pulse rounded-lg bg-slate-200 ${className}`} />
+  );
+}
+
+export function ListingCardSkeleton(): React.ReactElement {
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <Skeleton className="aspect-[4/3] w-full" />
+      <div className="space-y-2 p-4">
+        <Skeleton className="h-5 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    </div>
   );
 }

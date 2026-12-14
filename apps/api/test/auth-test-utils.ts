@@ -91,6 +91,7 @@ export const NOTIFICATIONS_TEST_PREFIX = 'notifications-e2e-';
 export const REVIEWS_TEST_PREFIX = 'reviews-e2e-';
 export const REPORTS_TEST_PREFIX = 'reports-e2e-';
 export const ADMIN_TEST_PREFIX = 'admin-e2e-';
+export const SAVED_TEST_PREFIX = 'saved-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
   return `${prefix}${randomUUID()}@borrowbox.local`;

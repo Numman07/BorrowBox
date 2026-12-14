@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { listingsApi, type Category, type Listing } from '../lib/api';
+import { listingsApi, savedApi, type Category, type Listing } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import ListingCard from '../components/ListingCard';
 
@@ -29,6 +29,21 @@ export default function Landing(): React.ReactElement {
   const [searchText, setSearchText] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [recent, setRecent] = useState<Listing[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (user === null) return;
+    let cancelled = false;
+    void savedApi
+      .listIds()
+      .then((ids) => {
+        if (!cancelled) setSavedIds(ids);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +145,12 @@ export default function Landing(): React.ReactElement {
           </div>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {recent.map((listing) => (
-              <ListingCard key={listing.id} listing={listing} />
+              <ListingCard
+                key={listing.id}
+                listing={listing}
+                saved={savedIds.has(listing.id)}
+                showSave={user !== null && user.id !== listing.owner.id}
+              />
             ))}
           </div>
         </section>
@@ -201,6 +221,12 @@ export default function Landing(): React.ReactElement {
           <li>Never share exact home addresses, phone numbers or ID documents publicly.</li>
           <li>Report anything unsafe — every report is reviewed by a moderator.</li>
         </ul>
+        <p className="mt-4 text-sm">
+          <Link to="/safety" className="font-medium text-cyan-700 hover:underline">
+            Read the full Help &amp; safety page
+          </Link>{' '}
+          — borrowing rules, prohibited items and answers to common questions.
+        </p>
         <p className="mt-4 text-sm text-slate-500">
           BorrowBox facilitates community coordination. It does not guarantee item safety,
           ownership, identity, payment or dispute outcomes.

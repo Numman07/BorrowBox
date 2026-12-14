@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ApiError, listingsApi, type Listing } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -27,6 +27,23 @@ export default function MyListingsPage(): React.ReactElement {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Phase 9: keyboard focus for the inline delete confirm. When
+  // the confirm row appears, focus moves to its confirm button;
+  // cancelling returns focus to that row's Delete button. Without
+  // this, the clicked button unmounts and focus drops to <body>.
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deleteButtonRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const lastConfirmId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (confirmDeleteId !== null) {
+      lastConfirmId.current = confirmDeleteId;
+      confirmButtonRef.current?.focus();
+    } else if (lastConfirmId.current !== null) {
+      deleteButtonRefs.current.get(lastConfirmId.current)?.focus();
+      lastConfirmId.current = null;
+    }
+  }, [confirmDeleteId]);
 
   useEffect(() => {
     if (user === null) return;
@@ -102,7 +119,7 @@ export default function MyListingsPage(): React.ReactElement {
         </div>
         <Link
           to="/listings/new"
-          className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+          className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
         >
           Create a listing
         </Link>
@@ -150,7 +167,7 @@ export default function MyListingsPage(): React.ReactElement {
           </p>
           <Link
             to="/listings/new"
-            className="mt-4 inline-block rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+            className="mt-4 inline-block rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
           >
             Create a listing
           </Link>
@@ -216,26 +233,39 @@ export default function MyListingsPage(): React.ReactElement {
                     </button>
                   ) : null}
                   {confirmDeleteId === item.id ? (
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => {
-                        setConfirmDeleteId(null);
-                        void runAction(
-                          item.id,
-                          () => listingsApi.remove(item.id),
-                          'Listing deleted.',
-                        );
-                      }}
-                      className="rounded-lg border border-red-300 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Confirm delete?
-                    </button>
+                    <span role="group" aria-label={`Delete ${item.title}?`} className="flex gap-1">
+                      <button
+                        type="button"
+                        ref={confirmButtonRef}
+                        disabled={busyId === item.id}
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          void runAction(
+                            item.id,
+                            () => listingsApi.remove(item.id),
+                            'Listing deleted.',
+                          );
+                        }}
+                        className="rounded-lg border border-red-300 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-2 focus:outline-offset-1 focus:outline-red-700 disabled:opacity-50"
+                      >
+                        Confirm delete?
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-1 focus:outline-cyan-700"
+                      >
+                        Cancel
+                      </button>
+                    </span>
                   ) : (
                     <button
                       type="button"
+                      ref={(el) => {
+                        deleteButtonRefs.current.set(item.id, el);
+                      }}
                       onClick={() => setConfirmDeleteId(item.id)}
-                      className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-1 focus:outline-cyan-700"
                     >
                       Delete
                     </button>

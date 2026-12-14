@@ -8,11 +8,14 @@ import {
   type PublicReviews,
   type PublicUser,
 } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import ReportForm from '../components/ReportForm';
 
 /** A user's public profile (blueprint §12.6): only public fields.
  * Suspended and deletion-pending accounts are hidden (404). */
 export default function PublicProfilePage(): React.ReactElement {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const [profile, setProfile] = useState<PublicUser | null>(null);
   const [reviews, setReviews] = useState<PublicReviews | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -106,6 +109,17 @@ export default function PublicProfilePage(): React.ReactElement {
               </Link>{' '}
               to see what members are lending.
             </p>
+            {user === null || user.id !== profile.id ? (
+              <div className="mt-6 border-t border-slate-100 pt-4">
+                <h2 className="text-base font-semibold">Something wrong with this member?</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  If this member breaks the rules, report them. A moderator reviews every report.
+                </p>
+                <div className="mt-3">
+                  <ReportForm targetType="USER" targetId={profile.id} targetLabel="user" />
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
         {profile !== null && reviews !== null ? (

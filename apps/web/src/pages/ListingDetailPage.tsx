@@ -5,12 +5,15 @@ import {
   API_BASE_URL,
   listingsApi,
   listingImageSrc,
+  savedApi,
   type Availability,
   type Listing,
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert } from '../components/ui';
+import { Alert, Skeleton } from '../components/ui';
 import BookingRequestForm from '../components/BookingRequestForm';
+import SaveButton from '../components/SaveButton';
+import ReportForm from '../components/ReportForm';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -43,6 +46,7 @@ export default function ListingDetailPage(): React.ReactElement {
   const [listing, setListing] = useState<Listing | null>(null);
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [saved, setSaved] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
 
   useEffect(() => {
@@ -54,6 +58,16 @@ export default function ListingDetailPage(): React.ReactElement {
         if (cancelled) return;
         setListing(found);
         setStatus('ready');
+        // Saved state is best-effort: a failure here must not
+        // block the listing itself.
+        if (user !== null && user.id !== found.owner.id) {
+          savedApi
+            .isSaved(found.id)
+            .then((flag) => {
+              if (!cancelled) setSaved(flag.saved);
+            })
+            .catch(() => undefined);
+        }
         const res = await listingsApi.getAvailability(found.id);
         if (!cancelled) setAvailability(res);
       } catch (err: unknown) {
@@ -65,12 +79,21 @@ export default function ListingDetailPage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, user]);
 
   if (status === 'loading') {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <p className="text-sm text-slate-600">Loading listing…</p>
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6" aria-live="polite">
+        <Skeleton className="h-8 w-2/3" />
+        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
+          <Skeleton className="aspect-[4/3] w-full" />
+          <div className="space-y-3">
+            <Skeleton className="h-6 w-full" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -190,7 +213,7 @@ export default function ListingDetailPage(): React.ReactElement {
                 <p className="text-sm text-slate-600">This is your listing.</p>
                 <Link
                   to={`/listings/${listing.slug}/edit`}
-                  className="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cyan-600"
+                  className="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cyan-800"
                 >
                   Edit listing
                 </Link>
@@ -205,13 +228,18 @@ export default function ListingDetailPage(): React.ReactElement {
               <div className="mt-4">
                 <Link
                   to="/login"
-                  className="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cyan-600"
+                  className="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cyan-800"
                 >
                   Log in to request this item
                 </Link>
               </div>
             ) : (
-              <div className="mt-4">
+              <div className="mt-4 space-y-3">
+                <SaveButton
+                  listingId={listing.id}
+                  listingTitle={listing.title}
+                  initialSaved={saved}
+                />
                 {listing.status === 'PUBLISHED' ? (
                   <BookingRequestForm
                     listingId={listing.id}
@@ -274,6 +302,19 @@ export default function ListingDetailPage(): React.ReactElement {
               </ul>
             )}
           </div>
+
+          {!isOwner ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold">Something wrong?</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                If this listing breaks the rules or looks unsafe, report it. A moderator reviews
+                every report.
+              </p>
+              <div className="mt-3">
+                <ReportForm targetType="LISTING" targetId={listing.id} targetLabel="listing" />
+              </div>
+            </div>
+          ) : null}
         </aside>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, listingsApi, type Category, type Listing } from '../lib/api';
-import { Alert, Field, inputClassName } from '../components/ui';
+import { ApiError, listingsApi, savedApi, type Category, type Listing } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { Alert, Field, ListingCardSkeleton, inputClassName } from '../components/ui';
 import ListingCard from '../components/ListingCard';
 
 const CONDITIONS = [
@@ -27,9 +28,11 @@ const SORTS = [
 
 /** Browse and search public listings (blueprint §5.3, §7). */
 export default function BrowsePage(): React.ReactElement {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Listing[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -55,6 +58,20 @@ export default function BrowsePage(): React.ReactElement {
     availableTo !== '' ||
     sort !== 'newest' ||
     page !== 1;
+
+  useEffect(() => {
+    if (user === null) return;
+    let cancelled = false;
+    void savedApi
+      .listIds()
+      .then((ids) => {
+        if (!cancelled) setSavedIds(ids);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -234,7 +251,11 @@ export default function BrowsePage(): React.ReactElement {
 
       <div className="mt-6" aria-live="polite">
         {loading ? (
-          <p className="text-sm text-slate-600">Loading listings…</p>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <ListingCardSkeleton key={index} />
+            ))}
+          </div>
         ) : error !== null ? (
           <Alert kind="error">{error}</Alert>
         ) : items.length === 0 ? (
@@ -247,7 +268,7 @@ export default function BrowsePage(): React.ReactElement {
               <button
                 type="button"
                 onClick={() => setSearchParams(new URLSearchParams())}
-                className="mt-4 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600"
+                className="mt-4 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
               >
                 Clear filters
               </button>
@@ -260,7 +281,12 @@ export default function BrowsePage(): React.ReactElement {
             </p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((item) => (
-                <ListingCard key={item.id} listing={item} />
+                <ListingCard
+                  key={item.id}
+                  listing={item}
+                  saved={savedIds.has(item.id)}
+                  showSave={user !== null && user.id !== item.owner.id}
+                />
               ))}
             </div>
             {totalPages > 1 ? (

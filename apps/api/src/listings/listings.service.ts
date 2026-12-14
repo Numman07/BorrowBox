@@ -364,6 +364,8 @@ export class ListingsService {
     dto: UpdateListingDto,
   ): Promise<ListingDetailResponse> {
     const listing = await this.loadListingForOwner(userId, id);
+    // Phase 9: a LIMITED owner may read but not write their listings.
+    await this.requireActiveUser(userId);
     if (!EDITABLE_STATUSES.includes(listing.status)) {
       throw new ConflictException({
         code: 'LISTING_STATUS_INVALID',
@@ -463,6 +465,8 @@ export class ListingsService {
     action: ListingAction,
   ): Promise<ListingDetailResponse> {
     const listing = await this.loadListingForOwner(userId, id);
+    // Phase 9: a LIMITED owner may read but not write their listings.
+    await this.requireActiveUser(userId);
     if (!canTransition(listing.status, action)) {
       throw new ConflictException({
         code: 'LISTING_STATUS_INVALID',
@@ -487,6 +491,8 @@ export class ListingsService {
    * active booking exists, so booking history is never orphaned. */
   async deleteListing(userId: string, id: string): Promise<void> {
     await this.loadListingForOwner(userId, id);
+    // Phase 9: a LIMITED owner may read but not write their listings.
+    await this.requireActiveUser(userId);
     const active = await this.prisma.booking.count({
       where: { listingId: id, status: { in: ACTIVE_BOOKING_STATUSES } },
     });
@@ -512,6 +518,8 @@ export class ListingsService {
     altText: string | undefined,
   ): Promise<ListingImageResponse> {
     const listing = await this.loadListingForOwner(userId, listingId);
+    // Phase 9: a LIMITED owner may read but not write their listings.
+    await this.requireActiveUser(userId);
     if (!EDITABLE_STATUSES.includes(listing.status)) {
       throw new ConflictException({
         code: 'LISTING_STATUS_INVALID',
@@ -605,6 +613,8 @@ export class ListingsService {
 
   async deleteImage(userId: string, listingId: string, imageId: string): Promise<void> {
     const listing = await this.loadListingForOwner(userId, listingId);
+    // Phase 9: a LIMITED owner may read but not write their listings.
+    await this.requireActiveUser(userId);
     if (!EDITABLE_STATUSES.includes(listing.status)) {
       throw new ConflictException({
         code: 'LISTING_STATUS_INVALID',
@@ -649,6 +659,8 @@ export class ListingsService {
     dto: ReplaceAvailabilityBlocksDto,
   ): Promise<AvailabilityBlockResponse[]> {
     const listing = await this.loadListingForOwner(userId, listingId);
+    // Phase 9: a LIMITED owner may read but not write their listings.
+    await this.requireActiveUser(userId);
     if (!EDITABLE_STATUSES.includes(listing.status)) {
       throw new ConflictException({
         code: 'LISTING_STATUS_INVALID',

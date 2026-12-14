@@ -21,6 +21,10 @@ vi.mock('../lib/api', async (importOriginal) => {
   };
 });
 
+vi.mock('../lib/auth', () => ({
+  useAuth: () => ({ user: null }),
+}));
+
 function makeProfile(overrides: Partial<PublicUser> = {}): PublicUser {
   return {
     id: 'user-2',

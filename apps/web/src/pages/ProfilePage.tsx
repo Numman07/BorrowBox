@@ -195,7 +195,7 @@ export default function ProfilePage(): React.ReactElement {
                   type="button"
                   onClick={() => void onAvatarUpload()}
                   disabled={avatarBusy}
-                  className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-60"
+                  className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
                 >
                   {avatarBusy ? 'Uploading…' : 'Upload photo'}
                 </button>

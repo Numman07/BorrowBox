@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, notificationsApi, type NotificationItem } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert } from '../components/ui';
+import { Alert, Skeleton } from '../components/ui';
 
 function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -144,7 +144,11 @@ export default function NotificationsPage(): React.ReactElement {
       ) : null}
 
       {status === 'loading' ? (
-        <p className="mt-6 text-slate-600">Loading notifications…</p>
+        <div className="mt-6 space-y-3" aria-live="polite">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <Skeleton key={index} className="h-16 w-full" />
+          ))}
+        </div>
       ) : status === 'error' ? (
         <div className="mt-6">
           <Alert kind="error">Notifications could not be loaded. Please try again.</Alert>

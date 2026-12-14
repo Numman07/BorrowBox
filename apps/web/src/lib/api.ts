@@ -649,6 +649,62 @@ export const reviewsApi = {
   },
 };
 
+export interface SavedFlag {
+  saved: boolean;
+  listingId: string;
+}
+
+/** Saved items (blueprint §7.2): the user's private bookmarks. */
+export const savedApi = {
+  list(params: Record<string, string | number | undefined>): Promise<PaginatedListings> {
+    return apiFetch<PaginatedListings>(`/api/v1/saved${buildQuery(params)}`).then((r) => r.body);
+  },
+  isSaved(listingId: string): Promise<SavedFlag> {
+    return apiFetch<SavedFlag>(`/api/v1/saved/${encodeURIComponent(listingId)}`).then(
+      (r) => r.body,
+    );
+  },
+  save(listingId: string): Promise<SavedFlag> {
+    return json(`/api/v1/saved/${encodeURIComponent(listingId)}`, 'POST', {});
+  },
+  unsave(listingId: string): Promise<SavedFlag> {
+    return json(`/api/v1/saved/${encodeURIComponent(listingId)}`, 'DELETE', {});
+  },
+  /** All saved listing ids for the logged-in user (pages of 50). */
+  async listIds(): Promise<Set<string>> {
+    const ids = new Set<string>();
+    let page = 1;
+    for (;;) {
+      const res = await this.list({ page, limit: 50 });
+      for (const item of res.items) ids.add(item.id);
+      if (page >= res.totalPages) return ids;
+      page += 1;
+    }
+  },
+};
+
+export const REPORT_REASONS = [
+  { value: 'SCAM_SUSPICION', label: 'Possible scam' },
+  { value: 'UNSAFE_ITEM', label: 'Unsafe item' },
+  { value: 'INACCURATE_LISTING', label: 'Inaccurate listing' },
+  { value: 'HARASSMENT', label: 'Harassment' },
+  { value: 'PROHIBITED_ITEM', label: 'Prohibited item' },
+  { value: 'SUSPICIOUS_BEHAVIOUR', label: 'Suspicious behaviour' },
+  { value: 'OTHER', label: 'Something else' },
+] as const;
+
+/** Reporting (blueprint §5.8): the user-facing report form. */
+export const reportsApi = {
+  create(input: {
+    targetType: 'USER' | 'LISTING' | 'MESSAGE' | 'BOOKING' | 'REVIEW';
+    targetId: string;
+    reason: string;
+    description: string;
+  }): Promise<{ id: string; status: string }> {
+    return json('/api/v1/reports', 'POST', input);
+  },
+};
+
 export interface AdminDashboard {
   users: { total: number; byStatus: Record<string, number>; moderators: number; admins: number };
   listings: { total: number; byStatus: Record<string, number> };

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError, bookingsApi, messagesApi, type Booking, type Message } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, SubmitButton, inputClassName } from '../components/ui';
+import ReportForm from '../components/ReportForm';
 
 function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -169,19 +170,27 @@ export default function MessagesPage(): React.ReactElement {
           messages.map((message) => {
             const mine = message.senderId === user.id;
             return (
-              <div key={message.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                <div
-                  className={`max-w-[80%] rounded-lg px-4 py-3 ${
-                    mine ? 'bg-cyan-700 text-white' : 'border border-slate-200 bg-white'
-                  }`}
-                >
-                  <p className="text-xs font-medium opacity-80">
-                    {mine ? 'You' : message.senderDisplayName} · {formatDateTime(message.createdAt)}
-                  </p>
-                  {/* Rendered as React text on purpose: a message
-                      body is never interpreted as HTML. */}
-                  <p className="mt-1 whitespace-pre-wrap break-words">{message.body}</p>
+              <div key={message.id}>
+                <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-[80%] rounded-lg px-4 py-3 ${
+                      mine ? 'bg-cyan-700 text-white' : 'border border-slate-200 bg-white'
+                    }`}
+                  >
+                    <p className="text-xs font-medium opacity-80">
+                      {mine ? 'You' : message.senderDisplayName} ·{' '}
+                      {formatDateTime(message.createdAt)}
+                    </p>
+                    {/* Rendered as React text on purpose: a message
+                        body is never interpreted as HTML. */}
+                    <p className="mt-1 whitespace-pre-wrap break-words">{message.body}</p>
+                  </div>
                 </div>
+                {!mine ? (
+                  <div className="mt-1 flex justify-start">
+                    <ReportForm targetType="MESSAGE" targetId={message.id} targetLabel="message" />
+                  </div>
+                ) : null}
               </div>
             );
           })

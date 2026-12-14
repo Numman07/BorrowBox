@@ -224,6 +224,7 @@ model User {
   disputesResolved   Dispute[]           @relation("DisputeResolver")
   attachments        Attachment[]
   auditLogs          AuditLog[]
+  savedItems         SavedItem[]
 
   // Phase 3 — authentication (blueprint §12.1).
   sessions               Session[]
@@ -403,6 +404,7 @@ model Listing {
   images             ListingImage[]
   availabilityBlocks AvailabilityBlock[]
   bookings           Booking[]
+  savedBy            SavedItem[]
 
   @@index([status, categoryId, createdAt])
   @@index([ownerId, status])
@@ -667,6 +669,22 @@ model Attachment {
   @@index([uploaderId])
   @@index([targetType, targetId])
   @@map("attachments")
+}
+
+model SavedItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  listingId String   @map("listing_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  /// One save per user per listing (blueprint §7.2).
+  @@unique([userId, listingId])
+  @@index([userId])
+  @@index([listingId])
+  @@map("saved_items")
 }
 
 model AuditLog {

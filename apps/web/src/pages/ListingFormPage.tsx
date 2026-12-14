@@ -94,6 +94,23 @@ export default function ListingFormPage(): React.ReactElement {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  // Phase 9: keyboard focus for the inline delete confirm (same
+  // pattern as MyListingsPage): focus the confirm button when it
+  // appears, return focus to Delete on cancel. The previous-value
+  // guard keeps the effect from stealing focus on first mount.
+  const confirmDeleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasConfirming = useRef(false);
+
+  useEffect(() => {
+    if (confirmDelete) {
+      wasConfirming.current = true;
+      confirmDeleteButtonRef.current?.focus();
+    } else if (wasConfirming.current) {
+      wasConfirming.current = false;
+      deleteButtonRef.current?.focus();
+    }
+  }, [confirmDelete]);
 
   useEffect(() => {
     let cancelled = false;
@@ -665,7 +682,7 @@ export default function ListingFormPage(): React.ReactElement {
                     type="button"
                     disabled={uploading}
                     onClick={() => void onUpload()}
-                    className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-60"
+                    className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
                   >
                     {uploading
                       ? 'Uploading…'
@@ -771,7 +788,7 @@ export default function ListingFormPage(): React.ReactElement {
                 type="button"
                 disabled={savingBlocks}
                 onClick={() => void onSaveBlocks()}
-                className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-60"
+                className="rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
               >
                 {savingBlocks ? 'Saving…' : 'Save availability'}
               </button>
@@ -807,7 +824,7 @@ export default function ListingFormPage(): React.ReactElement {
                   type="button"
                   disabled={actionBusy}
                   onClick={() => void onStatusAction('publish')}
-                  className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-600 disabled:opacity-60"
+                  className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
                 >
                   Publish
                 </button>
@@ -839,19 +856,30 @@ export default function ListingFormPage(): React.ReactElement {
                 View public page
               </Link>
               {confirmDelete ? (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => void onDelete()}
-                  className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
-                >
-                  Confirm delete?
-                </button>
+                <span role="group" aria-label="Delete this listing?" className="flex gap-2">
+                  <button
+                    type="button"
+                    ref={confirmDeleteButtonRef}
+                    disabled={actionBusy}
+                    onClick={() => void onDelete()}
+                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-2 focus:outline-offset-2 focus:outline-red-700 disabled:opacity-60"
+                  >
+                    Confirm delete?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700"
+                  >
+                    Cancel
+                  </button>
+                </span>
               ) : (
                 <button
                   type="button"
+                  ref={deleteButtonRef}
                   onClick={() => setConfirmDelete(true)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700"
                 >
                   Delete
                 </button>

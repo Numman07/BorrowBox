@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, bookingsApi, type Booking } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert } from '../components/ui';
+import { Alert, Skeleton } from '../components/ui';
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: 'Pending',
@@ -116,7 +116,11 @@ export default function BookingsPage(): React.ReactElement {
       </div>
 
       {status === 'loading' ? (
-        <p className="mt-6 text-sm text-slate-600">Loading bookings…</p>
+        <div className="mt-6 space-y-3" aria-live="polite">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-16 w-full" />
+          ))}
+        </div>
       ) : status === 'error' ? (
         <div className="mt-6">
           <Alert kind="error">Could not load your bookings. Please try again.</Alert>
