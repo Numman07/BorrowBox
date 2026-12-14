@@ -41,6 +41,31 @@ existence never leaks.
   The service also checks `requireActiveUser` (409
   `ACCOUNT_NOT_ACTIVE`) as defence in depth.
 
+## Pagination (dual cursors)
+
+The thread is paged, never read whole. `GET
+/bookings/:id/messages` returns the latest page by default
+(`limit` 50, max 100), oldest first, as `{ conversationId,
+messages, hasMore, oldestId, newestId }`:
+
+- **Older pages:** pass `before=<oldestId>` from the previous
+  response. `hasMore` says whether another older page exists.
+- **New messages (polling):** pass `after=<newestId>`. The
+  response contains only messages newer than the cursor, and
+  `hasMore` is always `false` in this direction — the client
+  appends.
+- **Both cursors:** if `before` and `after` are sent together,
+  `after` wins and the request behaves exactly like an `after`
+  poll. This precedence is deliberate (a poll racing a
+  load-older click must not rewind the thread) and is covered
+  by an API test.
+- **Cursor validity:** a cursor is resolved to its message row
+  first. An unknown cursor, or one from another conversation,
+  is 404 — the same response as a missing booking, so cursor
+  probing leaks nothing. Ordering is stable on
+  `(createdAt, id)`, so a page never repeats or skips a
+  message written between two reads.
+
 ## Read state
 
 Reading never marks anything read. `GET /bookings/:id/messages`

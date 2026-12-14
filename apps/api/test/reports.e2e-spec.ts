@@ -13,6 +13,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 
 /**
  * Reports e2e (blueprint §5.8, §11.4).
@@ -89,7 +90,7 @@ describe('reports e2e', () => {
 
   async function cleanupBookings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: REPORTS_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(REPORTS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -99,7 +100,7 @@ describe('reports e2e', () => {
     });
     const bookingIds = bookings.map((booking) => booking.id);
     const reports = await ctx.prisma.report.findMany({
-      where: { reporter: { email: { startsWith: REPORTS_TEST_PREFIX } } },
+      where: { reporter: { email: { startsWith: runScopedPrefix(REPORTS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const reportIds = reports.map((report) => report.id);
@@ -118,7 +119,7 @@ describe('reports e2e', () => {
     // remove every attachment uploaded by a test user of this spec.
     if (deleteUsers) {
       const orphaned = await ctx.prisma.attachment.findMany({
-        where: { uploader: { email: { startsWith: REPORTS_TEST_PREFIX } } },
+        where: { uploader: { email: { startsWith: runScopedPrefix(REPORTS_TEST_PREFIX) } } },
         select: { storageKey: true },
       });
       for (const row of orphaned) {
@@ -127,7 +128,7 @@ describe('reports e2e', () => {
         );
       }
       await ctx.prisma.attachment.deleteMany({
-        where: { uploader: { email: { startsWith: REPORTS_TEST_PREFIX } } },
+        where: { uploader: { email: { startsWith: runScopedPrefix(REPORTS_TEST_PREFIX) } } },
       });
       await cleanupTestUsers(ctx.prisma, REPORTS_TEST_PREFIX);
     }
@@ -247,6 +248,31 @@ describe('reports e2e', () => {
     expect(onUser.targetType).toBe('USER');
   });
 
+  test('concurrent duplicate reports: one 201, one 409, one open row', async () => {
+    const listing = await createPublishedListing(owner);
+    const attempt = () =>
+      borrower.post('/api/v1/reports', {
+        targetType: 'LISTING',
+        targetId: listing.id,
+        reason: 'OTHER',
+        description: 'Concurrent duplicate check.',
+      });
+    const results = await Promise.all([attempt(), attempt()]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const conflict = results.find((r) => r.status === 409);
+    expect((conflict?.body as { code: string }).code).toBe('REPORT_ALREADY_OPEN');
+    expect(
+      await ctx.prisma.report.count({
+        where: {
+          reporterId: borrowerId,
+          targetType: 'LISTING',
+          targetId: listing.id,
+          status: { in: ['OPEN', 'IN_REVIEW'] },
+        },
+      }),
+    ).toBe(1);
+  });
+
   test('report creation is rate-limited: the 11th report in a minute is 429, then allowed again after a reset', async () => {
     // Correction (review C, blueprint §12.5): 10 reports per
     // minute per IP. Each report needs its own target, or the
@@ -260,7 +286,7 @@ describe('reports e2e', () => {
         targetType: 'LISTING',
         targetId: listings[i].id,
         reason: 'INACCURATE_LISTING',
-        description: `Report ${i + 1}.`,
+        description: `Report number ${i + 1} for the rate-limit check.`,
       });
       expect(res.status).toBe(201);
     }
@@ -268,7 +294,7 @@ describe('reports e2e', () => {
       targetType: 'LISTING',
       targetId: listings[10].id,
       reason: 'INACCURATE_LISTING',
-      description: 'Report 11.',
+      description: 'Report number 11 for the rate-limit check.',
     });
     expect(limited.status).toBe(429);
     expect((limited.body as { code?: string }).code).toBe('RATE_LIMITED');

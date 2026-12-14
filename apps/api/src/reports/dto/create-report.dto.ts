@@ -28,7 +28,7 @@ export class CreateReportDto {
   @IsString()
   @Transform(({ value }: { value: unknown }) => trimString(value))
   @IsNotEmpty({ message: 'Please describe what happened.' })
-  @MinLength(1)
+  @MinLength(10, { message: 'Please describe what happened in at least 10 characters.' })
   @MaxLength(2000, { message: 'A description can be at most 2000 characters.' })
   description!: string;
 }

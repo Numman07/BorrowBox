@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, bookingsApi, listingImageSrc, type Booking } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { formatDate, formatDateTime } from '../lib/format';
 import { Alert, Field, Skeleton, SubmitButton, inputClassName } from '../components/ui';
 import ReviewForm from '../components/ReviewForm';
 import ReportForm from '../components/ReportForm';
@@ -35,24 +36,6 @@ const EVENT_LABELS: Record<string, string> = {
   EXPIRED: 'Expired',
 };
 
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(iso));
-}
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(iso));
-}
-
 /** Booking detail (blueprint §5.4, §14): participants, dates,
  * event timeline and the actions the current user may take in
  * this state. Actions the user cannot take are never shown. */
@@ -61,6 +44,7 @@ export default function BookingDetailPage(): React.ReactElement {
   const { user } = useAuth();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
+  const [renderedAt] = useState(() => Date.now());
   const [reason, setReason] = useState('');
   const [conditionNotes, setConditionNotes] = useState('');
   const [note, setNote] = useState('');
@@ -263,9 +247,14 @@ export default function BookingDetailPage(): React.ReactElement {
   const canConfirmPickup = isBorrower && booking.status === 'READY_FOR_PICKUP';
   const canRequestReturn = isBorrower && booking.status === 'ACTIVE';
   const canConfirmReturn = isOwner && booking.status === 'RETURN_REQUESTED';
+  // Completed bookings stay disputable for 7 days after return
+  // (blueprint §4.3); the API enforces the same window.
   const canDispute =
     isParticipant &&
-    ['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED'].includes(booking.status);
+    (['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED'].includes(booking.status) ||
+      (booking.status === 'COMPLETED' &&
+        booking.completedAt !== null &&
+        renderedAt - new Date(booking.completedAt).getTime() <= 7 * 24 * 60 * 60 * 1000));
   const canUploadEvidence =
     isParticipant &&
     ['APPROVED', 'READY_FOR_PICKUP', 'ACTIVE', 'RETURN_REQUESTED', 'DISPUTED'].includes(
@@ -321,7 +310,8 @@ export default function BookingDetailPage(): React.ReactElement {
               <div className="flex gap-2">
                 <dt className="font-medium text-slate-700">Dates</dt>
                 <dd>
-                  {formatDate(booking.startAt)} – {formatDate(booking.endAt)}
+                  {formatDate(booking.startAt, user?.profile?.timezone)} –{' '}
+                  {formatDate(booking.endAt, user?.profile?.timezone)}
                 </dd>
               </div>
               <div className="flex gap-2">
@@ -361,13 +351,13 @@ export default function BookingDetailPage(): React.ReactElement {
               {booking.approvedAt !== null ? (
                 <div className="flex gap-2">
                   <dt className="font-medium text-slate-700">Approved</dt>
-                  <dd>{formatDateTime(booking.approvedAt)}</dd>
+                  <dd>{formatDateTime(booking.approvedAt, user?.profile?.timezone)}</dd>
                 </div>
               ) : null}
               {booking.cancelledAt !== null ? (
                 <div className="flex gap-2">
                   <dt className="font-medium text-slate-700">Cancelled</dt>
-                  <dd>{formatDateTime(booking.cancelledAt)}</dd>
+                  <dd>{formatDateTime(booking.cancelledAt, user?.profile?.timezone)}</dd>
                 </div>
               ) : null}
             </dl>
@@ -382,7 +372,9 @@ export default function BookingDetailPage(): React.ReactElement {
                     {EVENT_LABELS[event.eventType] ?? event.eventType}
                     {event.actor !== null ? ` · ${event.actor.displayName}` : ' · BorrowBox'}
                   </p>
-                  <p className="text-slate-600">{formatDateTime(event.createdAt)}</p>
+                  <p className="text-slate-600">
+                    {formatDateTime(event.createdAt, user?.profile?.timezone)}
+                  </p>
                   {event.note !== null ? <p className="mt-1 text-slate-700">{event.note}</p> : null}
                 </li>
               ))}
@@ -403,7 +395,7 @@ export default function BookingDetailPage(): React.ReactElement {
                   <dt className="font-medium text-slate-700">Owner ready</dt>
                   <dd>
                     {booking.handover.ownerConfirmedAt !== null
-                      ? formatDateTime(booking.handover.ownerConfirmedAt)
+                      ? formatDateTime(booking.handover.ownerConfirmedAt, user?.profile?.timezone)
                       : 'Not yet'}
                   </dd>
                 </div>
@@ -411,7 +403,10 @@ export default function BookingDetailPage(): React.ReactElement {
                   <dt className="font-medium text-slate-700">Borrower collected</dt>
                   <dd>
                     {booking.handover.borrowerConfirmedAt !== null
-                      ? formatDateTime(booking.handover.borrowerConfirmedAt)
+                      ? formatDateTime(
+                          booking.handover.borrowerConfirmedAt,
+                          user?.profile?.timezone,
+                        )
                       : 'Not yet'}
                   </dd>
                 </div>
@@ -433,7 +428,10 @@ export default function BookingDetailPage(): React.ReactElement {
                   <dt className="font-medium text-slate-700">Return requested</dt>
                   <dd>
                     {booking.returnRecord.borrowerRequestedAt !== null
-                      ? formatDateTime(booking.returnRecord.borrowerRequestedAt)
+                      ? formatDateTime(
+                          booking.returnRecord.borrowerRequestedAt,
+                          user?.profile?.timezone,
+                        )
                       : 'Not yet'}
                   </dd>
                 </div>
@@ -441,7 +439,10 @@ export default function BookingDetailPage(): React.ReactElement {
                   <dt className="font-medium text-slate-700">Return confirmed</dt>
                   <dd>
                     {booking.returnRecord.ownerConfirmedAt !== null
-                      ? formatDateTime(booking.returnRecord.ownerConfirmedAt)
+                      ? formatDateTime(
+                          booking.returnRecord.ownerConfirmedAt,
+                          user?.profile?.timezone,
+                        )
                       : 'Not yet'}
                   </dd>
                 </div>
@@ -465,7 +466,8 @@ export default function BookingDetailPage(): React.ReactElement {
                       {dispute.reason} · {dispute.status === 'OPEN' ? 'Open' : dispute.status}
                     </p>
                     <p className="text-slate-600">
-                      Opened by {dispute.openedBy.displayName} · {formatDateTime(dispute.createdAt)}
+                      Opened by {dispute.openedBy.displayName} ·{' '}
+                      {formatDateTime(dispute.createdAt, user?.profile?.timezone)}
                     </p>
                     {dispute.description !== null ? (
                       <p className="mt-1 text-slate-700">{dispute.description}</p>
@@ -500,7 +502,8 @@ export default function BookingDetailPage(): React.ReactElement {
                         Evidence photo
                       </a>{' '}
                       <span className="text-slate-600">
-                        · {Math.round(item.sizeBytes / 1024)} KB · {formatDateTime(item.createdAt)}
+                        · {Math.round(item.sizeBytes / 1024)} KB ·{' '}
+                        {formatDateTime(item.createdAt, user?.profile?.timezone)}
                       </span>
                     </li>
                   ))}

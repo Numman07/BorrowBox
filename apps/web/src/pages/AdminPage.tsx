@@ -23,7 +23,7 @@ const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', adminOnly: false },
   { id: 'reports', label: 'Reports', adminOnly: false },
   { id: 'disputes', label: 'Disputes', adminOnly: false },
-  { id: 'users', label: 'Users', adminOnly: true },
+  { id: 'users', label: 'Users', adminOnly: false },
   { id: 'listings', label: 'Listings', adminOnly: false },
   { id: 'reviews', label: 'Reviews', adminOnly: false },
   { id: 'categories', label: 'Categories', adminOnly: true },
@@ -37,7 +37,9 @@ const PAGE_LIMIT = 20;
  * queues used to load only the first page and discard the
  * totals, so an older record could never be reached or acted
  * on. The buttons are real buttons, keyboard-reachable, with
- * the page and total announced.
+ * the page and total announced. The pager sits above the
+ * queue (follow-up F3): below a full page of rows it was
+ * 80+ Tab stops away at phone width.
  */
 function Pager({
   label,
@@ -372,21 +374,24 @@ export default function AdminPage(): React.ReactElement {
         setDisputeTotal(disputeList.total);
         setReviews(reviewList.items);
         setReviewTotal(reviewList.total);
-        // Listings are staff-wide (moderators moderate listings);
-        // users, categories and the audit log stay admin-only.
-        const listingList = await adminApi.listListings({ page: listingPage });
+        // Listings and users are staff-wide (moderators
+        // moderate listings and restrict ordinary accounts);
+        // categories and the audit log stay admin-only.
+        const [listingList, userList] = await Promise.all([
+          adminApi.listListings({ page: listingPage }),
+          adminApi.listUsers({ page: userPage }),
+        ]);
         if (cancelled) return;
         setListings(listingList.items);
         setListingTotal(listingList.total);
+        setUsers(userList.items);
+        setUserTotal(userList.total);
         if (isAdmin) {
-          const [userList, categoryList, auditList] = await Promise.all([
-            adminApi.listUsers({ page: userPage }),
+          const [categoryList, auditList] = await Promise.all([
             adminApi.listCategories(),
             adminApi.listAuditLogs({ ...auditFilter, page: auditPage }),
           ]);
           if (cancelled) return;
-          setUsers(userList.items);
-          setUserTotal(userList.total);
           setCategories(categoryList);
           setAuditLogs(auditList.items);
           setAuditTotal(auditList.total);
@@ -563,7 +568,16 @@ export default function AdminPage(): React.ReactElement {
             <Skeleton className="h-24 w-full" />
           </div>
         ) : status === 'error' ? (
-          <Alert kind="error">{error ?? 'Could not load the admin area.'}</Alert>
+          <div className="space-y-3">
+            <Alert kind="error">{error ?? 'Could not load the admin area.'}</Alert>
+            <button
+              type="button"
+              onClick={refresh}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Try again
+            </button>
+          </div>
         ) : status === 'forbidden' ? (
           <Alert kind="error">You do not have access to this area.</Alert>
         ) : section === 'dashboard' && dashboard !== null ? (
@@ -600,6 +614,40 @@ export default function AdminPage(): React.ReactElement {
                 <dd className="text-slate-600">{dashboard.reviews.total} total</dd>
               </div>
             </dl>
+            <h3 className="mt-6 font-semibold">Platform health</h3>
+            <dl className="mt-2 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+              {(
+                [
+                  ['Listing conversion', dashboard.analytics.listingConversion, 'rate'],
+                  ['Approval rate', dashboard.analytics.approvalRate, 'rate'],
+                  ['Completion rate', dashboard.analytics.completionRate, 'rate'],
+                  ['Cancellation rate', dashboard.analytics.cancellationRate, 'rate'],
+                  ['Dispute rate', dashboard.analytics.disputeRate, 'rate'],
+                  ['Repeat usage', dashboard.analytics.repeatUsageRate, 'rate'],
+                  [
+                    'Median first response',
+                    dashboard.analytics.medianTimeToFirstResponseHours,
+                    'hours',
+                  ],
+                  [
+                    'Median safety response',
+                    dashboard.analytics.medianSafetyResponseHours,
+                    'hours',
+                  ],
+                ] as [string, number | null, 'rate' | 'hours'][]
+              ).map(([label, value, kind]) => (
+                <div key={label}>
+                  <dt className="font-medium text-slate-600">{label}</dt>
+                  <dd className="mt-1 text-lg font-bold">
+                    {value === null
+                      ? 'No data yet'
+                      : kind === 'rate'
+                        ? `${Math.round(value * 100)}%`
+                        : `${value} h`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
             <h3 className="mt-6 font-semibold">Recent reports</h3>
             {dashboard.recentReports.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">No reports yet.</p>
@@ -628,6 +676,7 @@ export default function AdminPage(): React.ReactElement {
           </SectionCard>
         ) : section === 'reports' ? (
           <SectionCard title="Reports">
+            <Pager label="reports" page={reportPage} total={reportTotal} onPage={setReportPage} />
             {reports.length === 0 ? (
               <p className="text-sm text-slate-600">No reports.</p>
             ) : (
@@ -724,10 +773,15 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <Pager label="reports" page={reportPage} total={reportTotal} onPage={setReportPage} />
           </SectionCard>
         ) : section === 'disputes' ? (
           <SectionCard title="Disputes">
+            <Pager
+              label="disputes"
+              page={disputePage}
+              total={disputeTotal}
+              onPage={setDisputePage}
+            />
             {disputes.length === 0 ? (
               <p className="text-sm text-slate-600">No disputes.</p>
             ) : (
@@ -884,15 +938,10 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <Pager
-              label="disputes"
-              page={disputePage}
-              total={disputeTotal}
-              onPage={setDisputePage}
-            />
           </SectionCard>
-        ) : section === 'users' && isAdmin ? (
+        ) : section === 'users' && isStaff ? (
           <SectionCard title="Users">
+            <Pager label="users" page={userPage} total={userTotal} onPage={setUserPage} />
             {users.length === 0 ? (
               <p className="text-sm text-slate-600">No users.</p>
             ) : (
@@ -928,13 +977,15 @@ export default function AdminPage(): React.ReactElement {
                           refresh();
                         }}
                       />
-                      <RoleForm
-                        currentRole={listed.role}
-                        onSubmit={async (role, reason) => {
-                          await adminApi.updateUserRole(listed.id, role, reason);
-                          refresh();
-                        }}
-                      />
+                      {isAdmin ? (
+                        <RoleForm
+                          currentRole={listed.role}
+                          onSubmit={async (role, reason) => {
+                            await adminApi.updateUserRole(listed.id, role, reason);
+                            refresh();
+                          }}
+                        />
+                      ) : null}
                       <ActionForm
                         label="Warn user"
                         placeholder="Warning message"
@@ -948,10 +999,15 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <Pager label="users" page={userPage} total={userTotal} onPage={setUserPage} />
           </SectionCard>
         ) : section === 'listings' && isStaff ? (
           <SectionCard title="Listings">
+            <Pager
+              label="listings"
+              page={listingPage}
+              total={listingTotal}
+              onPage={setListingPage}
+            />
             {listings.length === 0 ? (
               <p className="text-sm text-slate-600">No listings.</p>
             ) : (
@@ -992,15 +1048,10 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <Pager
-              label="listings"
-              page={listingPage}
-              total={listingTotal}
-              onPage={setListingPage}
-            />
           </SectionCard>
         ) : section === 'reviews' ? (
           <SectionCard title="Reviews awaiting moderation">
+            <Pager label="reviews" page={reviewPage} total={reviewTotal} onPage={setReviewPage} />
             {reviews.length === 0 ? (
               <p className="text-sm text-slate-600">No pending reviews.</p>
             ) : (
@@ -1038,7 +1089,6 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <Pager label="reviews" page={reviewPage} total={reviewTotal} onPage={setReviewPage} />
           </SectionCard>
         ) : section === 'categories' && isAdmin ? (
           <SectionCard title="Categories">
@@ -1083,6 +1133,12 @@ export default function AdminPage(): React.ReactElement {
           </SectionCard>
         ) : section === 'audit' && isAdmin ? (
           <SectionCard title="Audit log">
+            <Pager
+              label="audit entries"
+              page={auditPage}
+              total={auditTotal}
+              onPage={setAuditPage}
+            />
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1153,12 +1209,6 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <Pager
-              label="audit entries"
-              page={auditPage}
-              total={auditTotal}
-              onPage={setAuditPage}
-            />
           </SectionCard>
         ) : null}
       </div>

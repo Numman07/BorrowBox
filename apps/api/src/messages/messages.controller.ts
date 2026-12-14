@@ -10,7 +10,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { MarkedResponseDto } from '../common/response.dto';
+import { ConversationResponseDto, ChatMessageResponseDto } from './dto/message-response.dto';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -31,6 +33,7 @@ export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 
   @Get(':id/messages')
+  @ApiOkResponse({ type: ConversationResponseDto })
   async getMessages(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -41,6 +44,7 @@ export class MessagesController {
 
   @Post(':id/messages')
   @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: ChatMessageResponseDto })
   async sendMessage(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -51,6 +55,7 @@ export class MessagesController {
 
   @Post(':id/messages/read')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: MarkedResponseDto })
   async markRead(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.messagesService.markRead(user.id, id);
   }

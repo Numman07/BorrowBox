@@ -1,5 +1,6 @@
 import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { HealthResponseDto } from './health-response.dto';
 import type { Response } from 'express';
 import { HealthService } from './health.service';
 
@@ -20,11 +21,17 @@ export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
   @Get('live')
+  @ApiOkResponse({ type: HealthResponseDto })
   live(): HealthResponse {
     return { status: 'ok', checks: { app: 'ok' } };
   }
 
   @Get('ready')
+  @ApiOkResponse({ type: HealthResponseDto })
+  @ApiServiceUnavailableResponse({
+    type: HealthResponseDto,
+    description: 'PostgreSQL does not answer.',
+  })
   async ready(@Res() res: Response): Promise<void> {
     const databaseOk = await this.healthService.checkDatabase();
     const body: HealthResponse = {

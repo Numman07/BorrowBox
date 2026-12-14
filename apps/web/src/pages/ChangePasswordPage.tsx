@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ApiError, usersApi } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert, AuthCard, Field, SubmitButton, inputClassName } from '../components/ui';
+import { Alert, AuthCard, Field, SubmitButton, PasswordInput } from '../components/ui';
 
 /** Change password (blueprint §12.1): requires the current
  * password (re-authentication) and revokes other sessions. */
@@ -63,25 +63,19 @@ export default function ChangePasswordPage(): React.ReactElement {
         <form onSubmit={(event) => void onSubmit(event)} className="space-y-4" noValidate>
           {generalError ? <Alert kind="error">{generalError}</Alert> : null}
           <Field label="Current password" error={errors.currentPassword}>
-            <input
-              className={inputClassName}
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
               value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              onChange={setCurrentPassword}
               disabled={busy}
-              required
             />
           </Field>
           <Field label="New password (at least 12 characters)" error={errors.newPassword}>
-            <input
-              className={inputClassName}
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={setNewPassword}
               disabled={busy}
-              required
             />
           </Field>
           <SubmitButton busy={busy}>Change password</SubmitButton>

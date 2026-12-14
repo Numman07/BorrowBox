@@ -54,7 +54,7 @@ describe('ListingFormPage (create)', () => {
     const user = userEvent.setup();
     renderPage();
     await user.type(screen.getByLabelText('Title'), 'Test Book');
-    await user.type(screen.getByLabelText('Description'), 'A book for testing.');
+    await user.type(screen.getByLabelText('Description'), 'A book for testing the listing form.');
     await user.selectOptions(screen.getByLabelText('Category'), 'cat-books');
     await user.type(screen.getByLabelText(/Pickup area/), 'Dhanmondi, Dhaka');
     await user.click(screen.getByRole('button', { name: 'Create listing' }));
@@ -62,7 +62,7 @@ describe('ListingFormPage (create)', () => {
       expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Test Book',
-          description: 'A book for testing.',
+          description: 'A book for testing the listing form.',
           categoryId: 'cat-books',
           condition: 'GOOD',
           lendingMode: 'FREE',
@@ -93,18 +93,18 @@ describe('ListingFormPage (create)', () => {
   it('shows API field errors', async () => {
     mockCreate.mockRejectedValue(
       new ApiError(400, 'VALIDATION_ERROR', 'Please correct the highlighted fields.', [
-        { field: 'title', message: 'Title must be at least 2 characters.' },
+        { field: 'title', message: 'Title must be at least 5 characters.' },
       ]),
     );
     const user = userEvent.setup();
     renderPage();
     await user.type(screen.getByLabelText('Title'), 'x');
-    await user.type(screen.getByLabelText('Description'), 'A book for testing.');
+    await user.type(screen.getByLabelText('Description'), 'A book for testing the listing form.');
     await user.selectOptions(screen.getByLabelText('Category'), 'cat-books');
     await user.type(screen.getByLabelText(/Pickup area/), 'Dhanmondi, Dhaka');
     await user.click(screen.getByRole('button', { name: 'Create listing' }));
     await waitFor(() => {
-      expect(screen.getByText('Title must be at least 2 characters.')).toBeInTheDocument();
+      expect(screen.getByText('Title must be at least 5 characters.')).toBeInTheDocument();
     });
   });
 });

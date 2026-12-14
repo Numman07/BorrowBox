@@ -16,7 +16,15 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { IMAGE_FILE_RESPONSE, MessageResponseDto } from '../common/response.dto';
+import {
+  AvailabilityBlocksResponseDto,
+  AvailabilityResponseDto,
+  ListingDetailResponseDto,
+  ListingImageResponseDto,
+  PaginatedListingsResponseDto,
+} from './dto/listing-response.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RateLimit } from '../auth/rate-limit.decorator';
 import type { UploadedImageFile } from '../storage/image-validation';
@@ -54,18 +62,21 @@ export class ListingsController {
 
   @Get()
   @RateLimit({ prefix: 'listing-search', max: 120, windowMs: 60 * 1000 })
+  @ApiOkResponse({ type: PaginatedListingsResponseDto })
   async search(@Query() query: SearchListingsDto) {
     return this.listings.searchListings(query);
   }
 
   @Get('mine')
   @UseGuards(SessionAuthGuard)
+  @ApiOkResponse({ type: PaginatedListingsResponseDto })
   async myListings(@CurrentUser() user: SessionUser, @Query() query: MyListingsQueryDto) {
     return this.listings.getMyListings(user.id, query);
   }
 
   @Get(':slug')
   @UseGuards(OptionalSessionAuthGuard)
+  @ApiOkResponse({ type: ListingDetailResponseDto })
   async getBySlug(@Param('slug') slug: string, @OptionalCurrentUser() viewer: SessionUser | null) {
     const detail = await this.listings.getListingDetail(slug, viewer?.id ?? null);
     if (detail === null) {
@@ -77,12 +88,14 @@ export class ListingsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiCreatedResponse({ type: ListingDetailResponseDto })
   async create(@CurrentUser() user: SessionUser, @Body() dto: CreateListingDto) {
     return this.listings.createListing(user.id, dto);
   }
 
   @Patch(':id')
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: ListingDetailResponseDto })
   async update(
     @CurrentUser() user: SessionUser,
     @Param('id') id: string,
@@ -94,6 +107,7 @@ export class ListingsController {
   @Post(':id/publish')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: ListingDetailResponseDto })
   async publish(@CurrentUser() user: SessionUser, @Param('id') id: string) {
     return this.changeStatus(user, id, 'publish');
   }
@@ -101,6 +115,7 @@ export class ListingsController {
   @Post(':id/pause')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: ListingDetailResponseDto })
   async pause(@CurrentUser() user: SessionUser, @Param('id') id: string) {
     return this.changeStatus(user, id, 'pause');
   }
@@ -108,6 +123,7 @@ export class ListingsController {
   @Post(':id/archive')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: ListingDetailResponseDto })
   async archive(@CurrentUser() user: SessionUser, @Param('id') id: string) {
     return this.changeStatus(user, id, 'archive');
   }
@@ -118,6 +134,7 @@ export class ListingsController {
 
   @Delete(':id')
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: MessageResponseDto })
   async remove(@CurrentUser() user: SessionUser, @Param('id') id: string) {
     await this.listings.deleteListing(user.id, id);
     return { message: 'Listing deleted.' };
@@ -139,6 +156,7 @@ export class ListingsController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @UseInterceptors(FileInterceptor('image'))
+  @ApiCreatedResponse({ type: ListingImageResponseDto })
   async uploadImage(
     @CurrentUser() user: SessionUser,
     @Param('id') id: string,
@@ -150,6 +168,7 @@ export class ListingsController {
 
   @Delete(':id/images/:imageId')
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: MessageResponseDto })
   async deleteImage(
     @CurrentUser() user: SessionUser,
     @Param('id') id: string,
@@ -161,6 +180,7 @@ export class ListingsController {
 
   @Get(':slug/images/:imageId')
   @UseGuards(OptionalSessionAuthGuard)
+  @ApiOkResponse(IMAGE_FILE_RESPONSE)
   async getImage(
     @Param('slug') slug: string,
     @Param('imageId') imageId: string,
@@ -181,6 +201,7 @@ export class ListingsController {
 
   @Put(':id/availability-blocks')
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: AvailabilityBlocksResponseDto })
   async replaceBlocks(
     @CurrentUser() user: SessionUser,
     @Param('id') id: string,
@@ -192,6 +213,7 @@ export class ListingsController {
 
   @Get(':id/availability')
   @UseGuards(OptionalSessionAuthGuard)
+  @ApiOkResponse({ type: AvailabilityResponseDto })
   async getAvailability(
     @Param('id') id: string,
     @OptionalCurrentUser() viewer: SessionUser | null,

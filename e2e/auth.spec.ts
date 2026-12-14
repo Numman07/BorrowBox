@@ -95,12 +95,12 @@ test('auth journey: register, verify, profile, password change, deletion request
   await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
   await page.goto('/login');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password').fill('WrongPassword123456');
+  await page.getByLabel('Password', { exact: true }).fill('WrongPassword123456');
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByText('Invalid email or password.')).toBeVisible();
 
   // Log in with the right password.
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
 
@@ -113,10 +113,10 @@ test('auth journey: register, verify, profile, password change, deletion request
   await page.getByRole('button', { name: 'Log out' }).click();
   await page.goto('/login');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByText('Invalid email or password.')).toBeVisible();
-  await page.getByLabel('Password').fill(NEW_PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
 
@@ -130,7 +130,7 @@ test('auth journey: register, verify, profile, password change, deletion request
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
   await page.goto('/login');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password').fill(NEW_PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByText('Invalid email or password.')).toBeVisible();
 });

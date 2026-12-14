@@ -30,7 +30,7 @@ test('mobile: register and create a listing without horizontal overflow', async 
 
   await page.goto('/listings/new');
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Description').fill('A drill created from a phone.');
+  await page.getByLabel('Description').fill('A cordless drill created from a phone.');
   await page.getByLabel('Category').selectOption({ label: 'Tools' });
   await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
   await page.getByRole('button', { name: 'Create listing' }).click();

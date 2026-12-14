@@ -73,6 +73,16 @@ function makeDashboard(overrides: Partial<AdminDashboard> = {}): AdminDashboard 
         createdAt: '2026-12-13T02:00:00.000Z',
       },
     ],
+    analytics: {
+      listingConversion: 0.8,
+      approvalRate: 0.75,
+      completionRate: 0.6,
+      cancellationRate: 0.1,
+      disputeRate: null,
+      repeatUsageRate: 0.4,
+      medianTimeToFirstResponseHours: 5.5,
+      medianSafetyResponseHours: null,
+    },
     ...overrides,
   };
 }
@@ -252,6 +262,12 @@ describe('AdminPage', () => {
     expect(screen.getAllByText('1')).toHaveLength(2);
     expect(screen.getByText('Pending reviews')).toBeTruthy();
     expect(screen.getByText(/INACCURATE_LISTING/)).toBeTruthy();
+    // Platform health: rates as percentages, null as honest
+    // "No data yet", never a fabricated zero.
+    expect(screen.getByText('Platform health')).toBeTruthy();
+    expect(screen.getByText('75%')).toBeTruthy();
+    expect(screen.getByText('5.5 h')).toBeTruthy();
+    expect(screen.getAllByText('No data yet')).toHaveLength(2);
   });
 
   it('updates a report status with the chosen value', async () => {

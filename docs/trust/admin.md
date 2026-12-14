@@ -12,18 +12,17 @@ There are two staff roles, and the split is enforced in the
 API, not just in the UI:
 
 - **Moderator** — dashboard, reports, listings, disputes,
-  reviews, and warning a user. A moderator cannot change a
-  user's status or role, cannot manage categories, and cannot
-  read the audit log.
-- **Admin** — everything a moderator can do, plus users
-  (status and role), categories, and the audit log.
+  reviews, warning a user, and restricting or suspending an
+  ordinary user account (blueprint §3, "within assigned
+  scope"). A moderator cannot change any staff account's
+  status, cannot change roles, cannot manage categories, and
+  cannot read the audit log.
+- **Admin** — everything a moderator can do, plus role
+  changes, categories, and the audit log.
 
 Ordinary users get 403 on every admin route; guests get 401.
 The API decides the scope; the UI only hides the tabs a role
-cannot use. The Listings tab is moderator-accessible in the
-API (a moderator can hide a bad listing immediately) — the
-UI currently shows it only to admins, which is a known
-inconsistency recorded in the README.
+cannot use.
 
 ## Account states
 
@@ -52,17 +51,18 @@ same transaction as the change, with the actor, the action,
 the target and the reason. There is no staff action without
 a record of who did it and why.
 
-| Action                                                                             | Who              | Notes                                                                                                                                   |
-| ---------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/dashboard`                                                             | moderator, admin | live counts: users/listings/bookings by status, open reports/disputes, pending reviews, recent 5 reports + 5 disputes                   |
-| `GET /admin/reports`, `PATCH /admin/reports/:id`                                   | moderator, admin | status + assignee; closing (`ACTION_TAKEN`/`DISMISSED`) requires a note; assignee must be staff                                         |
-| `POST /admin/users/:id/warn`                                                       | moderator, admin | sends an `ACCOUNT_WARNING` notification with the reason; does not change the account status                                             |
-| `GET /admin/users`, `PATCH /admin/users/:id/status`, `PATCH /admin/users/:id/role` | admin only       | `DELETION_PENDING` cannot be set here; suspending revokes sessions; a role change takes effect on the next request, without re-login    |
-| `GET /admin/listings`, `PATCH /admin/listings/:id/moderation`                      | moderator, admin | `HIDE` → `UNDER_REVIEW`, `RESTORE` → `PUBLISHED` (clears `deletedAt`), `REMOVE` → `REMOVED` (sets `deletedAt`); nothing is hard-deleted |
-| `GET /admin/disputes`, `PATCH /admin/disputes/:id`                                 | moderator, admin | five resolutions, each with a documented booking outcome (below); note required; both participants are notified                         |
-| `GET /admin/reviews`, `PATCH /admin/reviews/:id`                                   | moderator, admin | only `PENDING` reviews; rejecting requires a reason; rejected reviews are hidden but retained                                           |
-| `GET /admin/categories`, `POST /admin/categories`, `PATCH /admin/categories/:id`   | admin only       | slug is immutable after creation; duplicate slug is 409 `CATEGORY_SLUG_TAKEN`; no delete (listings reference categories)                |
-| `GET /admin/audit-logs`                                                            | admin only       | filter by actor, target type/id, action, date range                                                                                     |
+| Action                                                                           | Who              | Notes                                                                                                                                   |
+| -------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/dashboard`                                                           | moderator, admin | live counts: users/listings/bookings by status, open reports/disputes, pending reviews, recent 5 reports + 5 disputes                   |
+| `GET /admin/reports`, `PATCH /admin/reports/:id`                                 | moderator, admin | status + assignee; closing (`ACTION_TAKEN`/`DISMISSED`) requires a note; assignee must be staff                                         |
+| `POST /admin/users/:id/warn`                                                     | moderator, admin | sends an `ACCOUNT_WARNING` notification with the reason; does not change the account status                                             |
+| `GET /admin/users`, `PATCH /admin/users/:id/status`                              | moderator, admin | moderators may only change ordinary `USER` accounts; staff targets are 403 for them                                                     |
+| `PATCH /admin/users/:id/role`                                                    | admin only       | `DELETION_PENDING` cannot be set here; suspending revokes sessions; a role change takes effect on the next request, without re-login    |
+| `GET /admin/listings`, `PATCH /admin/listings/:id/moderation`                    | moderator, admin | `HIDE` → `UNDER_REVIEW`, `RESTORE` → `PUBLISHED` (clears `deletedAt`), `REMOVE` → `REMOVED` (sets `deletedAt`); nothing is hard-deleted |
+| `GET /admin/disputes`, `PATCH /admin/disputes/:id`                               | moderator, admin | five resolutions, each with a documented booking outcome (below); note required; both participants are notified                         |
+| `GET /admin/reviews`, `PATCH /admin/reviews/:id`                                 | moderator, admin | only `PENDING` reviews; rejecting requires a reason; rejected reviews are hidden but retained                                           |
+| `GET /admin/categories`, `POST /admin/categories`, `PATCH /admin/categories/:id` | admin only       | slug is immutable after creation; duplicate slug is 409 `CATEGORY_SLUG_TAKEN`; no delete (listings reference categories)                |
+| `GET /admin/audit-logs`                                                          | admin only       | filter by actor, target type/id, action, date range                                                                                     |
 
 ## Protections
 

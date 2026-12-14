@@ -205,6 +205,12 @@ export default function ListingDetailPage(): React.ReactElement {
                 ? `${listing.optionalFee} ${listing.feeCurrency} (optional fee)`
                 : 'Free to borrow'}
             </p>
+            {listing.depositAmount !== null ? (
+              <p className="mt-1 text-sm text-slate-600">
+                Refundable deposit: {listing.depositAmount} {listing.feeCurrency} (settled directly
+                with the owner; BorrowBox never holds money)
+              </p>
+            ) : null}
             <p className="mt-1 text-sm text-slate-600">
               Status: {listing.status.charAt(0) + listing.status.slice(1).toLowerCase()}
             </p>

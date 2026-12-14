@@ -65,6 +65,7 @@ export default function ListingFormPage(): React.ReactElement {
   const [lendingMode, setLendingMode] = useState('FREE');
   const [optionalFee, setOptionalFee] = useState('');
   const [feeCurrency, setFeeCurrency] = useState('BDT');
+  const [depositAmount, setDepositAmount] = useState('');
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [replacementValue, setReplacementValue] = useState('');
@@ -165,6 +166,7 @@ export default function ListingFormPage(): React.ReactElement {
     setLendingMode(listing.lendingMode);
     setOptionalFee(listing.optionalFee ?? '');
     setFeeCurrency(listing.feeCurrency);
+    setDepositAmount(listing.depositAmount ?? '');
     setBrand(listing.brand ?? '');
     setModel(listing.model ?? '');
     setReplacementValue(listing.replacementValue ?? '');
@@ -225,11 +227,16 @@ export default function ListingFormPage(): React.ReactElement {
     setGeneralError(null);
     setNotice(null);
     const errors: Record<string, string> = {};
-    if (title.trim().length < 2) errors['title'] = 'Title must be at least 2 characters.';
-    if (description.trim().length < 1) errors['description'] = 'Description is required.';
+    if (title.trim().length < 5) errors['title'] = 'Title must be at least 5 characters.';
+    if (description.trim().length < 30)
+      errors['description'] = 'Description must be at least 30 characters.';
     if (categoryId === '') errors['categoryId'] = 'Choose a category.';
     if (pickupArea.trim().length < 1) errors['pickupArea'] = 'Pickup area is required.';
     const feeNumber = optionalFee.trim() === '' ? undefined : Number(optionalFee);
+    const depositNumber = depositAmount.trim() === '' ? undefined : Number(depositAmount);
+    if (depositNumber !== undefined && (Number.isNaN(depositNumber) || depositNumber < 0)) {
+      errors['depositAmount'] = 'Deposit must not be negative.';
+    }
     if (
       lendingMode === 'FEE' &&
       (feeNumber === undefined || Number.isNaN(feeNumber) || feeNumber <= 0)
@@ -248,6 +255,7 @@ export default function ListingFormPage(): React.ReactElement {
       lendingMode,
       ...(lendingMode === 'FEE' && feeNumber !== undefined ? { optionalFee: feeNumber } : {}),
       ...(lendingMode === 'FEE' ? { feeCurrency: feeCurrency.trim() || 'BDT' } : {}),
+      ...(depositNumber !== undefined ? { depositAmount: depositNumber } : {}),
       ...(brand.trim() !== '' ? { brand: brand.trim() } : {}),
       ...(model.trim() !== '' ? { model: model.trim() } : {}),
       ...(replacementValue.trim() !== '' && !Number.isNaN(Number(replacementValue))
@@ -549,6 +557,20 @@ export default function ListingFormPage(): React.ReactElement {
               </Field>
             </div>
           ) : null}
+          <div className="mt-4">
+            <Field label="Refundable deposit (optional, BDT)" error={fieldError('depositAmount')}>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className={inputClassName}
+                value={depositAmount}
+                disabled={locked}
+                onChange={(event) => setDepositAmount(event.target.value)}
+                placeholder="e.g. 1000 — settled directly with the borrower, BorrowBox never holds money"
+              />
+            </Field>
+          </div>
         </fieldset>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Brand (optional)">

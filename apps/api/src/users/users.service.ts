@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -21,6 +22,7 @@ import {
   type PrivateUserResponse,
   type PublicUserResponse,
 } from './user-serializers';
+import { toListingSummary, type ListingSummaryResponse } from '../listings/listing-serializers';
 
 import {
   declaredMatchesDetected,
@@ -184,6 +186,111 @@ export class UsersService {
         data: { revokedAt: new Date() },
       });
     });
+  }
+
+  /**
+   * A member's public listings (blueprint §7.2): PUBLISHED,
+   * not deleted, same summary shape as search. Null when the
+   * account itself is not public, so the route answers the
+   * same 404 as the profile.
+   */
+  async listPublicListings(
+    userId: string,
+    page: number,
+    limit: number,
+  ): Promise<{
+    items: ListingSummaryResponse[];
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  } | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { status: true },
+    });
+    if (user === null || user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') {
+      return null;
+    }
+    const where = { ownerId: userId, status: 'PUBLISHED' as const, deletedAt: null };
+    const [rows, total] = await Promise.all([
+      this.prisma.listing.findMany({
+        where,
+        include: { category: true, owner: { include: { profile: true } }, images: true },
+        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.listing.count({ where }),
+    ]);
+    return {
+      items: rows.map(toListingSummary),
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
+  }
+
+  /**
+   * Block another member (blueprint §24). Idempotent: blocking
+   * twice keeps one row. Staff accounts cannot be blocked —
+   * reports are the route for staff conduct — and nobody can
+   * block themselves.
+   */
+  async blockUser(userId: string, targetId: string): Promise<{ userId: string; blocked: boolean }> {
+    if (userId === targetId) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'You cannot block yourself.',
+      });
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: { role: true, status: true },
+    });
+    if (target === null || target.status === 'DELETION_PENDING') {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
+    }
+    if (target.role !== 'USER') {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Staff accounts cannot be blocked. Please report the account instead.',
+      });
+    }
+    await this.prisma.userBlock.upsert({
+      where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
+      update: {},
+      create: { blockerId: userId, blockedId: targetId },
+    });
+    return { userId: targetId, blocked: true };
+  }
+
+  async unblockUser(
+    userId: string,
+    targetId: string,
+  ): Promise<{ userId: string; blocked: boolean }> {
+    await this.prisma.userBlock.deleteMany({
+      where: { blockerId: userId, blockedId: targetId },
+    });
+    return { userId: targetId, blocked: false };
+  }
+
+  async listBlockedUsers(
+    userId: string,
+  ): Promise<{ items: { id: string; displayName: string; blockedAt: string }[] }> {
+    const rows = await this.prisma.userBlock.findMany({
+      where: { blockerId: userId },
+      include: { blocked: { select: { displayName: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      items: rows.map((row) => ({
+        id: row.blockedId,
+        displayName: row.blocked.displayName,
+        blockedAt: row.createdAt.toISOString(),
+      })),
+    };
   }
 
   async getPublicProfile(userId: string): Promise<PublicUserResponse | null> {

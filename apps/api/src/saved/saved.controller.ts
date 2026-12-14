@@ -10,7 +10,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { PaginatedSavedResponseDto, SavedStateResponseDto } from './dto/saved-response.dto';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -29,6 +30,7 @@ export class SavedController {
   constructor(private readonly savedService: SavedService) {}
 
   @Get()
+  @ApiOkResponse({ type: PaginatedSavedResponseDto })
   async listSaved(@CurrentUser() user: SessionUser, @Query() query: ListSavedQueryDto) {
     return this.savedService.listForUser(user.id, {
       page: query.page ?? 1,
@@ -37,6 +39,7 @@ export class SavedController {
   }
 
   @Get(':listingId')
+  @ApiOkResponse({ type: SavedStateResponseDto })
   async isSaved(
     @CurrentUser() user: SessionUser,
     @Param('listingId', ParseUUIDPipe) listingId: string,
@@ -46,6 +49,7 @@ export class SavedController {
 
   @Post(':listingId')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: SavedStateResponseDto })
   async save(
     @CurrentUser() user: SessionUser,
     @Param('listingId', ParseUUIDPipe) listingId: string,
@@ -55,6 +59,7 @@ export class SavedController {
 
   @Delete(':listingId')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: SavedStateResponseDto })
   async unsave(
     @CurrentUser() user: SessionUser,
     @Param('listingId', ParseUUIDPipe) listingId: string,

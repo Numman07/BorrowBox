@@ -188,6 +188,24 @@ export default function NotificationsPage(): React.ReactElement {
                         View booking
                       </Link>
                     </p>
+                  ) : item.targetType === 'USER' ? (
+                    <p className="mt-2">
+                      <Link
+                        className="text-sm font-medium text-cyan-700 hover:underline"
+                        to={`/users/${item.targetId}`}
+                      >
+                        View profile
+                      </Link>
+                    </p>
+                  ) : item.targetType === 'REPORT' ? (
+                    <p className="mt-2">
+                      <Link
+                        className="text-sm font-medium text-cyan-700 hover:underline"
+                        to="/safety"
+                      >
+                        Help &amp; safety
+                      </Link>
+                    </p>
                   ) : null}
                 </div>
                 {item.readAt === null ? (

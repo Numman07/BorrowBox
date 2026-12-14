@@ -5,11 +5,13 @@ import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import request from 'supertest';
+import { PrismaClient } from '@prisma/client';
 import { AppModule } from '../src/app.module';
 import { MailService } from '../src/mail/mail.service';
 import { InMemoryMailProvider } from '../src/mail/in-memory-mail.provider';
 import { RateLimitStore } from '../src/auth/rate-limit.store';
 import { resolveTestDatabaseUrl, TEST_DATABASE_NAME } from './db/test-database-url';
+import { runScopedPrefix } from './test-db-setup';
 import { PrismaService } from '../src/database/prisma.service';
 import { HttpExceptionFilter } from '../src/common/http-exception.filter';
 import { requestIdMiddleware } from '../src/common/request-id.middleware';
@@ -104,7 +106,11 @@ export const ADMIN_TEST_PREFIX = 'admin-e2e-';
 export const SAVED_TEST_PREFIX = 'saved-e2e-';
 
 export function testEmail(prefix = TEST_USER_PREFIX): string {
-  return `${prefix}${randomUUID()}@borrowbox.local`;
+  // Run-owned identifier (follow-up §3): the address embeds
+  // this run's id, so cleanup can only ever remove rows this
+  // run created. Unrelated accounts — including other
+  // `@borrowbox.local` addresses — are never matched.
+  return `${runScopedPrefix(prefix)}${randomUUID()}@borrowbox.local`;
 }
 
 export function extractToken(url: string): string {
@@ -120,7 +126,11 @@ export async function cleanupTestUsers(
   // Fail closed: never delete users from a database that is not
   // the disposable test database (correction C).
   await assertDisposableTestDatabase(prisma);
-  await prisma.user.deleteMany({ where: { email: { startsWith: prefix } } });
+  // Run-owned only (follow-up §3): the static prefix alone
+  // would also match unrelated accounts and earlier runs'
+  // leftovers; the run-scoped prefix matches only users this
+  // run created.
+  await prisma.user.deleteMany({ where: { email: { startsWith: runScopedPrefix(prefix) } } });
 }
 
 /**
@@ -139,6 +149,68 @@ export async function assertDisposableTestDatabase(prisma: PrismaService): Promi
       `refusing to run API e2e tests against database "${name ?? 'unknown'}": ` +
         `expected the disposable test database "${TEST_DATABASE_NAME}"`,
     );
+  }
+}
+
+/**
+ * Deterministic overlap barrier for the follow-up race tests
+ * (review §§1–2). A third, independent connection holds the
+ * listing row lock in a short transaction; operations started
+ * afterwards queue on that lock in start order (PostgreSQL's
+ * lock queue does not let a later conflicting waiter overtake
+ * an earlier one). waitForLockWaiters observes the queue
+ * through pg_stat_activity with a bounded deadline, so the
+ * overlap is proven, not slept into existence.
+ */
+export interface ListingLockHolder {
+  /** Commit the holding transaction, releasing the lock. */
+  release: () => void;
+  /** Resolves once the holding transaction has committed. */
+  done: Promise<void>;
+}
+
+export async function holdListingLock(listingId: string): Promise<ListingLockHolder> {
+  const holder = new PrismaClient({
+    datasources: { db: { url: resolveTestDatabaseUrl() } },
+  });
+  let release!: () => void;
+  let acquired!: () => void;
+  const acquiredPromise = new Promise<void>((resolve) => {
+    acquired = resolve;
+  });
+  const releasePromise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const done = holder
+    .$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${listingId}::uuid FOR UPDATE`;
+      acquired();
+      await releasePromise;
+    })
+    .finally(async () => {
+      await holder.$disconnect();
+    });
+  await acquiredPromise;
+  return { release, done };
+}
+
+/**
+ * Wait until at least `count` backends on the test database are
+ * blocked on a lock. Suites run serially, so a lock waiter can
+ * only be an operation the test itself started. Bounded: throws
+ * after 10 seconds instead of hanging the suite.
+ */
+export async function waitForLockWaiters(prisma: PrismaService, count: number): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const rows = await prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    if ((rows[0]?.n ?? 0) >= count) return;
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for ${count} lock waiter(s) on the test database`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }
 

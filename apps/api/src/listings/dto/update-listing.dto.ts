@@ -27,7 +27,7 @@ export class UpdateListingDto {
   @IsOptional()
   @IsString()
   @Transform(({ value }) => trimString(value))
-  @MinLength(2, { message: 'Title must be at least 2 characters.' })
+  @MinLength(5, { message: 'Title must be at least 5 characters.' })
   @MaxLength(100, { message: 'Title must be at most 100 characters.' })
   // eslint-disable-next-line no-control-regex
   @Matches(/^[^\u0000-\u001F\u007F]+$/, { message: 'Title must not contain control characters.' })
@@ -36,7 +36,7 @@ export class UpdateListingDto {
   @IsOptional()
   @IsString()
   @Transform(({ value }) => trimString(value))
-  @MinLength(1, { message: 'Description is required.' })
+  @MinLength(30, { message: 'Description must be at least 30 characters.' })
   @MaxLength(3000, { message: 'Description must be at most 3000 characters.' })
   description?: string;
 
@@ -62,6 +62,15 @@ export class UpdateListingDto {
   @IsString()
   @Matches(/^[A-Z]{3}$/, { message: 'Fee currency must be a 3-letter code such as BDT.' })
   feeCurrency?: string;
+
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'Deposit must be a number with at most 2 decimals.' },
+  )
+  @Min(0, { message: 'Deposit must not be negative.' })
+  @Max(99999999.99, { message: 'Deposit is too large.' })
+  depositAmount?: number;
 
   @IsOptional()
   @IsString()

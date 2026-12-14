@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, bookingsApi, type Booking } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { formatDate } from '../lib/format';
 import { Alert, Skeleton } from '../components/ui';
 
 const STATUS_LABELS: Record<string, string> = {
@@ -29,14 +30,6 @@ const STATUS_CLASSES: Record<string, string> = {
   DISPUTED: 'bg-red-100 text-red-800',
   EXPIRED: 'bg-slate-200 text-slate-700',
 };
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(iso));
-}
 
 type Tab = 'borrowed' | 'lent' | 'incoming';
 
@@ -155,7 +148,8 @@ export default function BookingsPage(): React.ReactElement {
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-slate-600">
-                  {formatDate(booking.startAt)} – {formatDate(booking.endAt)} ·{' '}
+                  {formatDate(booking.startAt, user?.profile?.timezone)} –{' '}
+                  {formatDate(booking.endAt, user?.profile?.timezone)} ·{' '}
                   {tab === 'borrowed' ? 'Owner' : 'Borrower'}: {other.displayName}
                 </p>
               </Link>

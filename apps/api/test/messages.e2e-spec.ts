@@ -11,6 +11,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 
 /**
  * Booking-scoped messages e2e (blueprint §5.6, §11.4).
@@ -88,7 +89,7 @@ describe('booking messages e2e', () => {
 
   async function cleanupBookings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: MESSAGES_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(MESSAGES_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -445,5 +446,28 @@ describe('booking messages e2e', () => {
     // Another user is unaffected by the first user's limit.
     const unaffected = await sendOk(owner, booking.id, 'I can still write.');
     expect(unaffected.body).toBe('I can still write.');
+  });
+
+  test('blocking stops messages both ways; history stays readable', async () => {
+    const booking = await createBooking();
+    await sendOk(borrower, booking.id, 'Hello before the block.');
+    expect((await owner.post(`/api/v1/users/${borrowerId}/block`, {})).status).toBe(200);
+    try {
+      const refused = await borrower.post(`/api/v1/bookings/${booking.id}/messages`, {
+        body: 'Are you there?',
+      });
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe('BLOCKED');
+      const ownerRefused = await owner.post(`/api/v1/bookings/${booking.id}/messages`, {
+        body: 'I blocked you.',
+      });
+      expect(ownerRefused.status).toBe(403);
+      const history = await getMessagesOk(borrower, booking.id);
+      expect(history.messages.map((message) => message.body)).toContain('Hello before the block.');
+    } finally {
+      await owner.delete(`/api/v1/users/${borrowerId}/block`, {});
+    }
+    const after = await sendOk(borrower, booking.id, 'Unblocked again.');
+    expect(after.body).toBe('Unblocked again.');
   });
 });

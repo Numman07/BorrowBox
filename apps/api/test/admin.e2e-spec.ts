@@ -14,6 +14,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix, testRunId } from './test-db-setup';
 
 /**
  * Admin and moderation e2e (blueprint §5.8, §6, §11.5, §14).
@@ -74,12 +75,13 @@ describe('admin e2e', () => {
   let otherId: string;
   let limitedId: string;
   let adminId: string;
+  let moderatorId: string;
   let admin2Id: string;
   let categoryId: string;
 
   async function cleanupBookings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: ADMIN_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(ADMIN_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -94,14 +96,16 @@ describe('admin e2e', () => {
     await ctx.prisma.listing.deleteMany({ where: { id: { in: ids } } });
     // Reports filed by test users, and categories created by tests.
     const reports = await ctx.prisma.report.findMany({
-      where: { reporter: { email: { startsWith: ADMIN_TEST_PREFIX } } },
+      where: { reporter: { email: { startsWith: runScopedPrefix(ADMIN_TEST_PREFIX) } } },
       select: { id: true },
     });
     await ctx.prisma.attachment.deleteMany({
       where: { targetType: 'REPORT', targetId: { in: reports.map((r) => r.id) } },
     });
     await ctx.prisma.report.deleteMany({ where: { id: { in: reports.map((r) => r.id) } } });
-    await ctx.prisma.category.deleteMany({ where: { slug: { startsWith: 'admin-e2e-' } } });
+    await ctx.prisma.category.deleteMany({
+      where: { slug: { startsWith: runScopedPrefix('admin-e2e-') } },
+    });
     // Attachments reference their uploader with onDelete:
     // Restrict, so booking evidence uploaded by a test user
     // would block user deletion forever. Remove every
@@ -109,7 +113,7 @@ describe('admin e2e', () => {
     // its file) before the final user cleanup.
     if (deleteUsers) {
       const orphaned = await ctx.prisma.attachment.findMany({
-        where: { uploader: { email: { startsWith: ADMIN_TEST_PREFIX } } },
+        where: { uploader: { email: { startsWith: runScopedPrefix(ADMIN_TEST_PREFIX) } } },
         select: { storageKey: true },
       });
       for (const row of orphaned) {
@@ -118,7 +122,7 @@ describe('admin e2e', () => {
         );
       }
       await ctx.prisma.attachment.deleteMany({
-        where: { uploader: { email: { startsWith: ADMIN_TEST_PREFIX } } },
+        where: { uploader: { email: { startsWith: runScopedPrefix(ADMIN_TEST_PREFIX) } } },
       });
       await cleanupTestUsers(ctx.prisma, ADMIN_TEST_PREFIX);
     }
@@ -236,6 +240,7 @@ describe('admin e2e', () => {
     );
     const mod = await createStaffUser('MODERATOR', 'Admin Moderator');
     moderator = mod.client;
+    moderatorId = mod.id;
     const adm = await createStaffUser('ADMIN', 'Admin Admin');
     admin = adm.client;
     adminId = adm.id;
@@ -307,25 +312,58 @@ describe('admin e2e', () => {
     }
   });
 
-  test('a moderator can moderate reports, listings and reviews, but not users, categories or audit logs', async () => {
+  test('a moderator moderates queues and restricts ordinary users, but not roles, categories or audit logs', async () => {
     // Moderator CAN use the dashboard, reports, listings, disputes and reviews queues.
     expect((await moderator.get('/api/v1/admin/dashboard')).status).toBe(200);
     expect((await moderator.get('/api/v1/admin/reports')).status).toBe(200);
     expect((await moderator.get('/api/v1/admin/listings')).status).toBe(200);
     expect((await moderator.get('/api/v1/admin/disputes')).status).toBe(200);
     expect((await moderator.get('/api/v1/admin/reviews')).status).toBe(200);
-    // Moderator CANNOT use admin-only routes.
-    expect((await moderator.get('/api/v1/admin/users')).status).toBe(403);
-    expect((await moderator.get('/api/v1/admin/categories')).status).toBe(403);
-    expect((await moderator.get('/api/v1/admin/audit-logs')).status).toBe(403);
+    // Blueprint §3: moderators restrict/suspend ordinary
+    // accounts within their scope, with an audit row.
+    expect((await moderator.get('/api/v1/admin/users')).status).toBe(200);
+    const auditBefore = await ctx.prisma.auditLog.count({
+      where: { actorId: moderatorId, targetId: borrowerId },
+    });
     expect(
       (
         await moderator.patch(`/api/v1/admin/users/${borrowerId}/status`, {
           status: 'LIMITED',
-          reason: 'x',
+          reason: 'Repeated late returns.',
         })
       ).status,
-    ).toBe(403);
+    ).toBe(200);
+    expect((await ctx.prisma.user.findUniqueOrThrow({ where: { id: borrowerId } })).status).toBe(
+      'LIMITED',
+    );
+    expect(
+      (
+        await moderator.patch(`/api/v1/admin/users/${borrowerId}/status`, {
+          status: 'ACTIVE',
+          reason: 'Restriction lifted after review.',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      await ctx.prisma.auditLog.count({
+        where: { actorId: moderatorId, targetId: borrowerId },
+      }),
+    ).toBe(auditBefore + 2);
+    // Staff accounts are out of moderator scope: not another
+    // moderator, not an admin, not themselves.
+    for (const targetId of [moderatorId, adminId]) {
+      expect(
+        (
+          await moderator.patch(`/api/v1/admin/users/${targetId}/status`, {
+            status: 'LIMITED',
+            reason: 'x',
+          })
+        ).status,
+      ).toBe(403);
+    }
+    // Moderator CANNOT use admin-only routes.
+    expect((await moderator.get('/api/v1/admin/categories')).status).toBe(403);
+    expect((await moderator.get('/api/v1/admin/audit-logs')).status).toBe(403);
     expect(
       (
         await moderator.patch(`/api/v1/admin/users/${borrowerId}/role`, {
@@ -377,7 +415,7 @@ describe('admin e2e', () => {
     // Writes are 409.
     const listing = await limited.post('/api/v1/listings', {
       title: 'Limited user listing',
-      description: 'Should be refused.',
+      description: 'This listing should be refused for a limited user.',
       categoryId,
       condition: 'GOOD',
       lendingMode: 'FREE',
@@ -843,6 +881,29 @@ describe('admin e2e', () => {
     expect(auditAfter - auditBefore).toBe(2);
     const row = await ctx.prisma.report.findUnique({ where: { id: reportId } });
     expect(row?.status).toBe('ACTION_TAKEN');
+    // The reporter was notified of each status change (the
+    // Safety page promises a notification), without the
+    // internal staff note leaking into it.
+    const reporterNotifications = await ctx.prisma.notification.findMany({
+      where: { userId: borrowerId, type: 'REPORT_UPDATED', targetId: reportId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(reporterNotifications).toHaveLength(2);
+    expect(reporterNotifications[0].body).toContain('reviewing your report');
+    expect(reporterNotifications[1].body).toContain('took action');
+    expect(reporterNotifications[1].body).not.toContain('Listing hidden');
+    // An assignment-only update (no status change) does not
+    // notify again.
+    const assignOnly = await moderator.patch(`/api/v1/admin/reports/${reportId}`, {
+      status: 'ACTION_TAKEN',
+      note: 'Already closed; assigning for the record.',
+    });
+    expect(assignOnly.status).toBe(200);
+    expect(
+      await ctx.prisma.notification.count({
+        where: { userId: borrowerId, type: 'REPORT_UPDATED', targetId: reportId },
+      }),
+    ).toBe(2);
   });
 
   test('listing moderation hides, restores and removes; hidden listings leave search', async () => {
@@ -886,7 +947,7 @@ describe('admin e2e', () => {
   });
 
   test('categories can be created and renamed by an admin; the slug is immutable and unique', async () => {
-    const slug = `admin-e2e-${RUN}`;
+    const slug = `admin-e2e-${testRunId()}-${RUN}`;
     const create = await admin.post('/api/v1/admin/categories', { name: 'Admin Test', slug });
     expect(create.status).toBe(201);
     const categoryId2 = (create.body as unknown as { id: string }).id;
@@ -941,6 +1002,53 @@ describe('admin e2e', () => {
     expect(Array.isArray(dash.recentReports)).toBe(true);
     expect(Array.isArray(dash.recentDisputes)).toBe(true);
     expect(dash.recentReports.length).toBeLessThanOrEqual(5);
+    // Blueprint §20 analytics recomputed independently.
+    const analytics = (
+      dash as unknown as {
+        analytics: Record<string, number | null>;
+      }
+    ).analytics;
+    const approvedIds = new Set(
+      (
+        await ctx.prisma.bookingEvent.findMany({
+          where: { eventType: 'APPROVED' },
+          select: { bookingId: true },
+        })
+      ).map((row) => row.bookingId),
+    );
+    const decidedIds = new Set(
+      (
+        await ctx.prisma.bookingEvent.findMany({
+          where: { eventType: { in: ['APPROVED', 'REJECTED'] } },
+          select: { bookingId: true },
+        })
+      ).map((row) => row.bookingId),
+    );
+    const round4 = (value: number) => Math.round(value * 10000) / 10000;
+    expect(analytics.approvalRate).toBe(
+      decidedIds.size === 0 ? null : round4(approvedIds.size / decidedIds.size),
+    );
+    const completed = await ctx.prisma.booking.count({ where: { status: 'COMPLETED' } });
+    expect(analytics.completionRate).toBe(
+      approvedIds.size === 0 ? null : round4(completed / approvedIds.size),
+    );
+    const published = await ctx.prisma.listing.count({
+      where: { publishedAt: { not: null } },
+    });
+    const listingsTotal = await ctx.prisma.listing.count();
+    expect(analytics.listingConversion).toBe(
+      listingsTotal === 0 ? null : round4(published / listingsTotal),
+    );
+    for (const key of [
+      'cancellationRate',
+      'disputeRate',
+      'repeatUsageRate',
+      'medianTimeToFirstResponseHours',
+      'medianSafetyResponseHours',
+    ]) {
+      const value = analytics[key];
+      expect(value === null || (typeof value === 'number' && value >= 0)).toBe(true);
+    }
   });
 
   test('audit search is admin-only and filters by actor and action', async () => {

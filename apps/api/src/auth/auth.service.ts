@@ -109,19 +109,38 @@ export class AuthService {
       });
     }
     const passwordHash = await this.passwords.hash(dto.password);
-    const user = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({
-        data: {
-          email: dto.email,
-          displayName: dto.displayName,
-          passwordHash,
-          role: 'USER',
-          status: 'ACTIVE',
-        },
+    const user = await this.prisma
+      .$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            email: dto.email,
+            displayName: dto.displayName,
+            passwordHash,
+            role: 'USER',
+            status: 'ACTIVE',
+          },
+        });
+        await tx.userProfile.create({ data: { userId: created.id } });
+        return created;
+      })
+      .catch((error: unknown) => {
+        // Concurrent registration with the same email: the
+        // citext unique constraint is the real guard; answer
+        // with the same 409 as the pre-check above instead of
+        // a 500.
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error as { code?: unknown }).code === 'P2002'
+        ) {
+          throw new ConflictException({
+            code: 'EMAIL_TAKEN',
+            message: 'An account with this email already exists.',
+          });
+        }
+        throw error;
       });
-      await tx.userProfile.create({ data: { userId: created.id } });
-      return created;
-    });
     const session = await this.sessions.create(user.id, meta);
     await this.sendVerificationEmail(user);
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });

@@ -8,11 +8,14 @@ import {
   TestClient,
   cleanupTestUsers,
   createAuthTestApp,
+  holdListingLock,
   registerClient,
   testEmail,
+  waitForLockWaiters,
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 
 /**
  * Booking engine e2e (blueprint §5.4, §11.4, §14).
@@ -123,7 +126,7 @@ describe('bookings e2e', () => {
    * listings, then the users. */
   async function cleanupBookings(): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: BOOKINGS_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(BOOKINGS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -245,7 +248,7 @@ describe('bookings e2e', () => {
 
   afterEach(async () => {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: BOOKINGS_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(BOOKINGS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -787,6 +790,144 @@ describe('bookings e2e', () => {
     });
   });
 
+  describe('request revalidation after the listing lock (follow-up §2)', () => {
+    // A third connection holds the listing row; the winning
+    // operation queues first, the new request second. On release
+    // the winner commits and the request must revalidate on
+    // current state instead of trusting its pre-lock reads. The
+    // original pending request always remains; a losing request
+    // creates no booking, event or notification.
+    async function raceRequestAgainst(
+      listingId: string,
+      winner: () => Promise<TestResponse>,
+    ): Promise<{ winnerRes: TestResponse; requestRes: TestResponse }> {
+      const holder = await holdListingLock(listingId);
+      try {
+        const winnerPromise = winner();
+        await waitForLockWaiters(ctx.prisma, 1);
+        const requestPromise = requestBooking(other, listingId, {
+          startAt: isoDaysFromNow(15),
+          endAt: isoDaysFromNow(17),
+        });
+        await waitForLockWaiters(ctx.prisma, 2);
+        holder.release();
+        const [winnerRes, requestRes] = await Promise.all([winnerPromise, requestPromise]);
+        return { winnerRes, requestRes };
+      } finally {
+        holder.release();
+        await holder.done;
+      }
+    }
+
+    async function ownerRequestNotifications(): Promise<number> {
+      return ctx.prisma.notification.count({
+        where: { userId: ownerId, type: 'BOOKING_REQUESTED' },
+      });
+    }
+
+    async function expectNothingCreated(
+      listingId: string,
+      originalBookingId: string,
+      notificationsBefore: number,
+    ) {
+      const bookings = await ctx.prisma.booking.findMany({ where: { listingId } });
+      expect(bookings).toHaveLength(1);
+      expect(bookings[0]?.id).toBe(originalBookingId);
+      expect(bookings[0]?.status).toBe('PENDING');
+      expect(await ctx.prisma.bookingEvent.count({ where: { booking: { listingId } } })).toBe(1);
+      expect(await ownerRequestNotifications()).toBe(notificationsBefore);
+    }
+
+    it('a request losing the race to owner pause creates nothing', async () => {
+      const listing = await createPublishedListing(owner);
+      const original = await requestBookingOk(borrower, listing.id);
+      const notificationsBefore = await ownerRequestNotifications();
+      const { winnerRes, requestRes } = await raceRequestAgainst(listing.id, () =>
+        owner.post(`/api/v1/listings/${listing.id}/pause`, {}),
+      );
+      expect(winnerRes.status).toBe(200);
+      expect(requestRes.status).toBe(404);
+      expect(requestRes.body.code).toBe('NOT_FOUND');
+      const stored = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(stored.status).toBe('PAUSED');
+      await expectNothingCreated(listing.id, original.id, notificationsBefore);
+    });
+
+    it('a request losing the race to moderation hide creates nothing', async () => {
+      const listing = await createPublishedListing(owner);
+      const original = await requestBookingOk(borrower, listing.id);
+      const notificationsBefore = await ownerRequestNotifications();
+      const { winnerRes, requestRes } = await raceRequestAgainst(listing.id, () =>
+        moderator.patch(`/api/v1/admin/listings/${listing.id}/moderation`, {
+          action: 'HIDE',
+          reason: 'Under review.',
+        }),
+      );
+      expect(winnerRes.status).toBe(200);
+      expect(requestRes.status).toBe(404);
+      expect(requestRes.body.code).toBe('NOT_FOUND');
+      const stored = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(stored.status).toBe('UNDER_REVIEW');
+      await expectNothingCreated(listing.id, original.id, notificationsBefore);
+    });
+
+    it('a request losing the race to moderation removal creates nothing', async () => {
+      const listing = await createPublishedListing(owner);
+      const original = await requestBookingOk(borrower, listing.id);
+      const notificationsBefore = await ownerRequestNotifications();
+      const { winnerRes, requestRes } = await raceRequestAgainst(listing.id, () =>
+        moderator.patch(`/api/v1/admin/listings/${listing.id}/moderation`, {
+          action: 'REMOVE',
+          reason: 'Stolen item report.',
+        }),
+      );
+      expect(winnerRes.status).toBe(200);
+      expect(requestRes.status).toBe(404);
+      expect(requestRes.body.code).toBe('NOT_FOUND');
+      const stored = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(stored.status).toBe('REMOVED');
+      expect(stored.deletedAt).not.toBeNull();
+      await expectNothingCreated(listing.id, original.id, notificationsBefore);
+    });
+
+    it('a request committing first stands, and its retry returns the same booking', async () => {
+      const listing = await createPublishedListing(owner);
+      const holder = await holdListingLock(listing.id);
+      let created: E2EBookingBody;
+      try {
+        const requestPromise = requestBooking(other, listing.id, {
+          startAt: isoDaysFromNow(15),
+          endAt: isoDaysFromNow(17),
+        });
+        await waitForLockWaiters(ctx.prisma, 1);
+        const pausePromise = owner.post(`/api/v1/listings/${listing.id}/pause`, {});
+        await waitForLockWaiters(ctx.prisma, 2);
+        holder.release();
+        const [requestRes, pauseRes] = await Promise.all([requestPromise, pausePromise]);
+        expect(requestRes.status).toBe(201);
+        expect(pauseRes.status).toBe(200);
+        created = asBooking(requestRes);
+        expect(created.status).toBe('PENDING');
+      } finally {
+        holder.release();
+        await holder.done;
+      }
+      // The request committed before the pause, so it stands.
+      // The normal same-request retry (listing published again)
+      // returns the same booking, never a second one.
+      const unpaused = await owner.post(`/api/v1/listings/${listing.id}/publish`, {});
+      expect(unpaused.status).toBe(200);
+      const retry = await requestBooking(other, listing.id, {
+        startAt: isoDaysFromNow(15),
+        endAt: isoDaysFromNow(17),
+      });
+      expect(retry.status).toBe(201);
+      expect(asBooking(retry).id).toBe(created.id);
+      expect(await ctx.prisma.booking.count({ where: { listingId: listing.id } })).toBe(1);
+      expect(await countEvents(created.id, 'REQUESTED')).toBe(1);
+    });
+  });
+
   describe('cancelling', () => {
     it('lets the borrower cancel a pending request', async () => {
       const listing = await createPublishedListing(owner);
@@ -911,6 +1052,34 @@ describe('bookings e2e', () => {
       expect(await service.expireStalePendingBookings({ id: { in: [staleId] } })).toBe(1);
       expect(await service.expireStalePendingBookings({ id: { in: [staleId] } })).toBe(0);
       expect(await countEvents(staleId, 'EXPIRED')).toBe(1);
+    });
+  });
+
+  describe('blocking', () => {
+    it('a blocked borrower gets the hidden-listing 404; a blocking borrower gets 409', async () => {
+      const listing = await createPublishedListing(owner);
+      // Owner blocks borrower: request answers like a hidden
+      // listing, and nothing is created.
+      expect((await owner.post(`/api/v1/users/${borrowerId}/block`, {})).status).toBe(200);
+      try {
+        const refused = await requestBooking(borrower, listing.id);
+        expect(refused.status).toBe(404);
+        expect(await ctx.prisma.booking.count({ where: { listingId: listing.id } })).toBe(0);
+      } finally {
+        await owner.delete(`/api/v1/users/${borrowerId}/block`, {});
+      }
+      // Borrower blocks owner: plain 409 so they can unblock.
+      expect((await borrower.post(`/api/v1/users/${ownerId}/block`, {})).status).toBe(200);
+      try {
+        const refused = await requestBooking(borrower, listing.id);
+        expect(refused.status).toBe(409);
+        expect(refused.body.code).toBe('BLOCKED');
+      } finally {
+        await borrower.delete(`/api/v1/users/${ownerId}/block`, {});
+      }
+      // After unblocking, the request works again.
+      const ok = await requestBooking(borrower, listing.id);
+      expect(ok.status).toBe(201);
     });
   });
 });

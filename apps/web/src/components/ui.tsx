@@ -1,4 +1,4 @@
-import { cloneElement, useId } from 'react';
+import { cloneElement, useId, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
 /** Shared form UI for the auth and profile pages (Phase 3). */
@@ -51,6 +51,51 @@ export function Field({
 
 export const inputClassName =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-cyan-700 focus:outline-2 focus:outline-cyan-700 disabled:bg-slate-100';
+
+/**
+ * Password input with a show/hide toggle (blueprint §7.2).
+ * The toggle is a real button, keyboard-reachable, with
+ * aria-pressed state; the field starts hidden every time.
+ */
+export function PasswordInput({
+  id,
+  autoComplete,
+  value,
+  onChange,
+  disabled,
+}: {
+  id?: string;
+  autoComplete: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}): React.ReactElement {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        id={id}
+        className={`${inputClassName} pr-16`}
+        type={visible ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        required
+      />
+      <button
+        type="button"
+        aria-pressed={visible}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        onClick={() => setVisible((v) => !v)}
+        disabled={disabled}
+        className="absolute inset-y-0 right-0 px-3 text-sm font-medium text-cyan-700 hover:underline focus:outline-2 focus:outline-cyan-700 disabled:opacity-50"
+      >
+        {visible ? 'Hide' : 'Show'}
+      </button>
+    </div>
+  );
+}
 
 export function Alert({
   kind,

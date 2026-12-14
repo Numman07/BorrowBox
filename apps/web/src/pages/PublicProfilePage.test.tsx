@@ -7,6 +7,7 @@ import type { PublicReviews, PublicUser } from '../lib/api';
 
 const mockGetPublic = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockListForUser = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockListPublicListings = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 
 vi.mock('../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>();
@@ -14,6 +15,7 @@ vi.mock('../lib/api', async (importOriginal) => {
     ...actual,
     usersApi: {
       getPublic: (...args: unknown[]) => mockGetPublic(...args),
+      listPublicListings: (...args: unknown[]) => mockListPublicListings(...args),
     },
     reviewsApi: {
       listForUser: (...args: unknown[]) => mockListForUser(...args),
@@ -74,6 +76,43 @@ describe('PublicProfilePage reviews', () => {
     vi.clearAllMocks();
     mockGetPublic.mockResolvedValue(makeProfile());
     mockListForUser.mockResolvedValue(makeReviews());
+    mockListPublicListings.mockResolvedValue({
+      items: [
+        {
+          id: 'listing-1',
+          slug: 'power-drill',
+          title: 'Power Drill',
+          description: 'Cordless drill with two batteries.',
+          condition: 'GOOD',
+          lendingMode: 'FREE',
+          optionalFee: null,
+          depositAmount: null,
+          feeCurrency: null,
+          brand: null,
+          model: null,
+          includedAccessories: null,
+          pickupArea: 'Dhanmondi, Dhaka',
+          rules: null,
+          status: 'PUBLISHED',
+          publishedAt: '2026-12-10T02:00:00.000Z',
+          createdAt: '2026-12-10T02:00:00.000Z',
+          updatedAt: '2026-12-10T02:00:00.000Z',
+          category: { id: 'cat-1', name: 'Tools', slug: 'tools' },
+          owner: { id: 'user-2', displayName: 'Ayesha', approximateArea: null, avatarUrl: null },
+          images: [],
+        },
+      ],
+      page: 1,
+      limit: 50,
+      total: 1,
+      totalPages: 1,
+    });
+  });
+
+  it("shows the member's published listings", async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('Listings by Ayesha')).toBeTruthy());
+    expect(screen.getByText('Power Drill')).toBeTruthy();
   });
 
   it('shows the average once there are at least 3 approved reviews', async () => {
@@ -109,7 +148,7 @@ describe('PublicProfilePage reviews', () => {
   it('still renders the profile when the reviews request fails', async () => {
     mockListForUser.mockRejectedValueOnce(new Error('Network error'));
     renderPage();
-    await waitFor(() => expect(screen.getByText('Ayesha')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Ayesha' })).toBeTruthy());
     expect(screen.queryByText('Reviews')).toBeNull();
   });
 });

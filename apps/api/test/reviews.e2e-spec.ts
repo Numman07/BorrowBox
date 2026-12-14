@@ -11,6 +11,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 
 /**
  * Reviews e2e (blueprint §5.7, §11.4).
@@ -92,7 +93,7 @@ describe('reviews e2e', () => {
 
   async function cleanupBookings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: REVIEWS_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(REVIEWS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);

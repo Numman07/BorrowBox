@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule, type ComponentsObject } from '@nestjs/swagger';
@@ -7,11 +8,22 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import type { Env } from './config/env.validation';
 import { HttpExceptionFilter } from './common/http-exception.filter';
+import { accessLogMiddleware } from './common/access-log.middleware';
 import { requestIdMiddleware } from './common/request-id.middleware';
 import { validationExceptionFactory } from './common/validation-exception.factory';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    // Explicit JSON body limit (blueprint §12.5): the largest
+    // legitimate JSON body is a listing description or report
+    // (a few KB); image uploads are multipart and limited
+    // separately by MAX_UPLOAD_BYTES. 100 KB is generous
+    // headroom, not a silent framework default.
+    bodyParser: true,
+  });
+  app.useBodyParser('json', { limit: '100kb' });
+  app.useBodyParser('urlencoded', { limit: '100kb', extended: true });
   const logger = new Logger('Bootstrap');
   const config = app.get(ConfigService<Env, true>);
 
@@ -42,6 +54,7 @@ async function bootstrap(): Promise<void> {
   );
   app.use(cookieParser());
   app.use(requestIdMiddleware);
+  app.use(accessLogMiddleware);
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalPipes(
     new ValidationPipe({
@@ -91,33 +104,49 @@ async function bootstrap(): Promise<void> {
     .build();
   const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
 
-  // Correction (review E): registering the cookie schemes alone
-  // does not say which routes require them. Post-process the
-  // document: every operation except the explicitly public ones
-  // declares both cookies as required, and every non-GET
-  // operation documents the x-csrf-token header. Public here
-  // means "no session required" (health, the auth entry points,
-  // public reads); the auth entry points still need a CSRF
-  // cookie, which the docs description notes. The list is
-  // fail-closed: a route missing from it is documented as
-  // protected.
+  // Correction (review E) + follow-up §4: registering the
+  // cookie schemes alone does not say which routes require
+  // them, and the first version of this post-processing
+  // misdescribed the guards (it compared an upper-cased method
+  // against 'get', so the CSRF header and the 409 response
+  // landed on every operation including safe reads, and it
+  // lumped public, optional-session and CSRF-only routes
+  // together as "public"). The classification below mirrors
+  // the runtime guards exactly:
+  // - public: no guards at all;
+  // - optional-session: OptionalSessionAuthGuard (a session
+  //   only widens what is visible, e.g. the owner view);
+  // - csrf-only: CsrfGuard without a session (auth entry
+  //   points — the CSRF cookie is issued before login);
+  // - everything else needs the session cookie, and
+  //   state-changing methods additionally need the CSRF cookie
+  //   plus the x-csrf-token header (CsrfGuard exempts safe
+  //   methods, so protected GETs require the session only).
+  // The lists are fail-closed: a route missing from them is
+  // documented as fully protected.
   const PUBLIC_OPERATIONS = new Set([
     'GET /api/v1/health/live',
     'GET /api/v1/health/ready',
+    'GET /api/v1/categories',
+    'GET /api/v1/listings',
+    'GET /api/v1/users/{id}/public',
+    'GET /api/v1/users/{id}/avatar',
+    'GET /api/v1/users/{id}/reviews',
+    'GET /api/v1/users/{id}/listings',
+  ]);
+  const OPTIONAL_SESSION_OPERATIONS = new Set([
+    'GET /api/v1/listings/{slug}',
+    'GET /api/v1/listings/{slug}/images/{imageId}',
+    'GET /api/v1/listings/{id}/availability',
+  ]);
+  const CSRF_ONLY_OPERATIONS = new Set([
     'POST /api/v1/auth/register',
     'POST /api/v1/auth/login',
     'POST /api/v1/auth/forgot-password',
     'POST /api/v1/auth/reset-password',
     'POST /api/v1/auth/verify-email',
-    'GET /api/v1/categories',
-    'GET /api/v1/listings',
-    'GET /api/v1/listings/{slug}',
-    'GET /api/v1/listings/{slug}/images/{imageId}',
-    'GET /api/v1/listings/{id}/availability',
-    'GET /api/v1/users/{id}/public',
-    'GET /api/v1/users/{id}/avatar',
-    'GET /api/v1/users/{id}/reviews',
   ]);
+  const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
   const CSRF_HEADER = {
     name: 'x-csrf-token',
     in: 'header',
@@ -130,31 +159,57 @@ async function bootstrap(): Promise<void> {
     for (const [method, operation] of Object.entries(pathItem as Record<string, unknown>)) {
       if (typeof operation !== 'object' || operation === null) continue;
       const op = operation as Record<string, unknown>;
-      const isPublic = PUBLIC_OPERATIONS.has(`${method.toUpperCase()} ${path}`);
-      if (!isPublic) {
+      const key = `${method.toUpperCase()} ${path}`;
+      const isMutating = MUTATING_METHODS.has(method.toUpperCase());
+      const isPublic = PUBLIC_OPERATIONS.has(key);
+      const isOptionalSession = OPTIONAL_SESSION_OPERATIONS.has(key);
+      const isCsrfOnly = CSRF_ONLY_OPERATIONS.has(key);
+      const needsSession = !isPublic && !isOptionalSession && !isCsrfOnly;
+      if (isPublic) {
+        delete op.security;
+      } else if (isOptionalSession) {
+        // Either anonymous or with a session cookie.
+        op.security = [{}, { borrowbox_session: [] }];
+      } else if (isCsrfOnly) {
+        op.security = [{ borrowbox_csrf: [] }];
+      } else if (isMutating) {
         op.security = [{ borrowbox_session: [], borrowbox_csrf: [] }];
+      } else {
+        op.security = [{ borrowbox_session: [] }];
       }
-      if (method.toUpperCase() !== 'get') {
+      if (isMutating) {
         const parameters = (op.parameters as unknown[] | undefined) ?? [];
         if (!parameters.some((p) => (p as Record<string, unknown>).name === 'x-csrf-token')) {
           op.parameters = [...parameters, CSRF_HEADER];
         }
       }
       // Standard error responses (shared shape { statusCode,
-      // code, message, requestId }). Public operations cannot
-      // return 401/403; mutations can also return 409.
+      // code, message, requestId }), only where the runtime can
+      // actually produce them: 400 needs input to validate,
+      // 401 needs a session requirement (or login), 403 needs
+      // a CSRF/role/ownership check, 404 needs an addressed
+      // resource, 409 needs a state change.
       const responses = (op.responses as Record<string, unknown> | undefined) ?? {};
       const error = (description: string): Record<string, unknown> => ({
         description,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
       });
-      if (responses['400'] === undefined) responses['400'] = error('Validation failed.');
-      if (!isPublic) {
-        if (responses['401'] === undefined) responses['401'] = error('Not authenticated.');
-        if (responses['403'] === undefined) responses['403'] = error('Forbidden.');
+      const parameters = (op.parameters as Array<Record<string, unknown>> | undefined) ?? [];
+      const hasInput = op.requestBody !== undefined || parameters.some((p) => p.in === 'query');
+      const hasPathParam = parameters.some((p) => p.in === 'path');
+      if (hasInput && responses['400'] === undefined) {
+        responses['400'] = error('Validation failed.');
       }
-      if (responses['404'] === undefined) responses['404'] = error('Not found.');
-      if (method.toUpperCase() !== 'get' && responses['409'] === undefined) {
+      if ((needsSession || key === 'POST /api/v1/auth/login') && responses['401'] === undefined) {
+        responses['401'] = error('Not authenticated.');
+      }
+      if ((needsSession || isCsrfOnly) && responses['403'] === undefined) {
+        responses['403'] = error('Forbidden.');
+      }
+      if (hasPathParam && responses['404'] === undefined) {
+        responses['404'] = error('Not found.');
+      }
+      if (isMutating && responses['409'] === undefined) {
         responses['409'] = error('Conflict with the current state.');
       }
       op.responses = responses;

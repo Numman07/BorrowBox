@@ -38,6 +38,7 @@ export interface ListingSummaryResponse {
   lendingMode: string;
   optionalFee: string | null;
   feeCurrency: string;
+  depositAmount: string | null;
   brand: string | null;
   model: string | null;
   includedAccessories: string | null;
@@ -106,6 +107,7 @@ export function toListingSummary(listing: ListingWithRelations): ListingSummaryR
     lendingMode: listing.lendingMode,
     optionalFee: listing.optionalFee === null ? null : listing.optionalFee.toString(),
     feeCurrency: listing.feeCurrency,
+    depositAmount: listing.depositAmount === null ? null : listing.depositAmount.toString(),
     brand: listing.brand,
     model: listing.model,
     includedAccessories: listing.includedAccessories,

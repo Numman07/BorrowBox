@@ -32,6 +32,7 @@ const LISTING: Listing = {
   condition: 'GOOD',
   lendingMode: 'FREE',
   optionalFee: null,
+  depositAmount: null,
   feeCurrency: 'BDT',
   brand: null,
   model: null,

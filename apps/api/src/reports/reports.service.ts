@@ -100,31 +100,49 @@ export class ReportsService {
   ): Promise<ReportResponse> {
     await this.requireActiveUser(userId);
     await this.validateTarget(userId, role, dto.targetType, dto.targetId);
-    const created = await this.prisma.$transaction(async (tx) => {
-      const open = await tx.report.findFirst({
-        where: {
-          reporterId: userId,
-          targetType: dto.targetType,
-          targetId: dto.targetId,
-          status: { in: ['OPEN', 'IN_REVIEW'] },
-        },
-      });
-      if (open !== null) {
-        throw new ConflictException({
-          code: 'REPORT_ALREADY_OPEN',
-          message: 'You already have an open report for this.',
+    const created = await this.prisma
+      .$transaction(async (tx) => {
+        const open = await tx.report.findFirst({
+          where: {
+            reporterId: userId,
+            targetType: dto.targetType,
+            targetId: dto.targetId,
+            status: { in: ['OPEN', 'IN_REVIEW'] },
+          },
         });
-      }
-      return tx.report.create({
-        data: {
-          reporterId: userId,
-          targetType: dto.targetType,
-          targetId: dto.targetId,
-          reason: dto.reason,
-          description: dto.description,
-        },
+        if (open !== null) {
+          throw new ConflictException({
+            code: 'REPORT_ALREADY_OPEN',
+            message: 'You already have an open report for this.',
+          });
+        }
+        return tx.report.create({
+          data: {
+            reporterId: userId,
+            targetType: dto.targetType,
+            targetId: dto.targetId,
+            reason: dto.reason,
+            description: dto.description,
+          },
+        });
+      })
+      .catch((error: unknown) => {
+        // Concurrent duplicate: the partial unique index
+        // (reports_one_open_per_reporter_target) is the real
+        // guard; report it the same way as the check above.
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          (error as { code?: unknown }).code === 'P2002'
+        ) {
+          throw new ConflictException({
+            code: 'REPORT_ALREADY_OPEN',
+            message: 'You already have an open report for this.',
+          });
+        }
+        throw error;
       });
-    });
     return toReportResponse(created);
   }
 

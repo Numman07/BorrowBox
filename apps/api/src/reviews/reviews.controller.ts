@@ -9,7 +9,8 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { PublicReviewsResponseDto, ReviewResponseDto } from './dto/review-response.dto';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -30,6 +31,7 @@ export class ReviewsController {
 
   @Post(':id/reviews')
   @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: ReviewResponseDto })
   async submitReview(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -50,6 +52,7 @@ export class PublicReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
   @Get(':id/reviews')
+  @ApiOkResponse({ type: PublicReviewsResponseDto })
   async listReviews(@Param('id', ParseUUIDPipe) id: string) {
     return this.reviewsService.listReviewsForUser(id);
   }

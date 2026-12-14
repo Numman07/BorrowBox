@@ -268,7 +268,9 @@ test('two users finish the full lifecycle: approve, ready, collect, return, comp
   await expect(timelineItems.nth(5)).toContainText('Completed');
   await ownerPage.reload();
   await expect(ownerPage.getByText('Completed').first()).toBeVisible();
-  await expect(ownerPage.getByText('No actions are available right now')).toBeVisible();
+  // Completed bookings stay disputable for 7 days after return
+  // (blueprint §4.3), so the dispute action is still offered.
+  await expect(ownerPage.getByRole('button', { name: /dispute/i }).first()).toBeVisible();
   await borrowerPage.reload();
   await expect(borrowerPage.getByText('Completed').first()).toBeVisible();
 

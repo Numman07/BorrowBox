@@ -89,6 +89,25 @@ describe('Authentication', () => {
       expect(res.body.code).toBe('EMAIL_TAKEN');
     });
 
+    it('concurrent registrations with one email: one 201, one 409, one account', async () => {
+      const email = testEmail();
+      const attempt = async (): Promise<{ status: number; code?: string }> => {
+        const client = new TestClient(ctx.server);
+        await client.get('/api/v1/health/live');
+        const res = await client.post('/api/v1/auth/register', {
+          displayName: 'Race Try',
+          email,
+          password,
+          acceptTerms: true,
+        });
+        return { status: res.status, code: (res.body as { code?: string }).code };
+      };
+      const results = await Promise.all([attempt(), attempt()]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.find((r) => r.status === 409)?.code).toBe('EMAIL_TAKEN');
+      expect(await ctx.prisma.user.count({ where: { email } })).toBe(1);
+    });
+
     it('rejects a short password with field-level details', async () => {
       const client = new TestClient(ctx.server);
       await client.get('/api/v1/health/live');

@@ -1,5 +1,44 @@
 # BorrowBox — release notes
 
+## Final follow-up and overnight review (14 Dec 2026)
+
+The follow-up independent review of the corrected package and
+the autonomous Phase 0–10 blueprint review are complete locally.
+Highlights:
+
+- Booking terms are locked as a whole under an approved booking,
+  including fee currency and the informational deposit; listing
+  edits and approvals serialize on the listing row lock.
+- A booking request revalidates listing visibility, ownership,
+  participant status and start time after taking the listing
+  lock, so pause/hide/remove races cannot create a booking.
+- Every test entry point prepares only the validated, isolated
+  `borrowbox_test` database, seeds it twice, verifies the demo
+  fixture and preserves unrelated sentinel data.
+- OpenAPI now documents 73 paths / 84 operations with concrete
+  success models and guard-accurate security; the CSRF header is
+  documented on mutations only.
+- Overnight blueprint gaps closed: booking calendar, §20
+  analytics, user blocking, moderator restrict/suspend for
+  ordinary accounts, public listings on public profiles,
+  informational deposit, a 7-day post-return dispute window,
+  report-outcome notifications, §13 validation minimums,
+  password visibility toggles, structured access logs, an
+  explicit JSON body limit, retention rules and a §27 handover
+  document (`docs/handover.md`).
+- Three complete regression rounds on fresh isolated databases
+  passed with the same results each round: **API 424/424,
+  database 39/39, web 92/92, Playwright 39 passed / 21 skipped
+  by design**. Clean-install and Phase 2 upgrade checks also
+  passed locally.
+
+This remains **local verification only**. It is not independent
+approval, hosted CI, deployment or publication. Nothing was
+pushed to GitHub or deployed. Legal pages remain drafts, the
+Postman collection remains Phase 1 only, real SMTP is untested,
+and the `deepmerge-ts` advisory still needs a Prisma
+major-upgrade decision.
+
 ## Corrections after independent review (13 Dec 2026)
 
 An independent review of the Phase 10 package found issues

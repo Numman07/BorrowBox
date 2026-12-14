@@ -187,6 +187,147 @@ describe('Profiles', () => {
       });
       expect((await anonymous.get(`/api/v1/users/${limitedMe.body.id}/public`)).status).toBe(200);
     });
+
+    it('lists only published, non-deleted listings on the public profile', async () => {
+      const email = testEmail(USERS_TEST_PREFIX);
+      const client = await registerClient(ctx.server, email, password, 'Listing Owner');
+      const me = await client.get('/api/v1/users/me');
+      const ownerId = me.body.id as string;
+      const category = await ctx.prisma.category.findFirstOrThrow();
+      const base = {
+        ownerId,
+        categoryId: category.id,
+        description: 'A sturdy item in good working order, ready to lend.',
+        condition: 'GOOD' as const,
+        lendingMode: 'FREE' as const,
+        pickupArea: 'Dhanmondi, Dhaka',
+      };
+      const stamp = Date.now().toString(36);
+      await ctx.prisma.listing.createMany({
+        data: [
+          {
+            ...base,
+            slug: `pub-live-${stamp}`,
+            title: 'Public live item',
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+          },
+          { ...base, slug: `pub-draft-${stamp}`, title: 'Draft item', status: 'DRAFT' },
+          {
+            ...base,
+            slug: `pub-paused-${stamp}`,
+            title: 'Paused item',
+            status: 'PAUSED',
+            publishedAt: new Date(),
+          },
+          {
+            ...base,
+            slug: `pub-gone-${stamp}`,
+            title: 'Removed item',
+            status: 'PUBLISHED',
+            publishedAt: new Date(),
+            deletedAt: new Date(),
+          },
+        ],
+      });
+      try {
+        const anonymous = new TestClient(ctx.server);
+        const res = await anonymous.get(`/api/v1/users/${ownerId}/listings`);
+        expect(res.status).toBe(200);
+        const body = res.body as unknown as {
+          items: { slug: string; title: string }[];
+          total: number;
+        };
+        expect(body.total).toBe(1);
+        expect(body.items.map((item) => item.slug)).toEqual([`pub-live-${stamp}`]);
+        expect(JSON.stringify(body)).not.toContain(email);
+        // Unknown and suspended owners answer the profile 404.
+        expect(
+          (await anonymous.get('/api/v1/users/00000000-0000-4000-8000-000000000099/listings'))
+            .status,
+        ).toBe(404);
+        await ctx.prisma.user.update({ where: { id: ownerId }, data: { status: 'SUSPENDED' } });
+        expect((await anonymous.get(`/api/v1/users/${ownerId}/listings`)).status).toBe(404);
+      } finally {
+        await ctx.prisma.listing.deleteMany({ where: { ownerId } });
+      }
+    });
+  });
+
+  describe('blocking', () => {
+    it('blocks, lists, unblocks; refuses self, staff and guests', async () => {
+      const blocker = await registerClient(
+        ctx.server,
+        testEmail(USERS_TEST_PREFIX),
+        password,
+        'Blocker',
+      );
+      const target = await registerClient(
+        ctx.server,
+        testEmail(USERS_TEST_PREFIX),
+        password,
+        'Blocked Person',
+      );
+      const blockerMe = await blocker.get('/api/v1/users/me');
+      const targetMe = await target.get('/api/v1/users/me');
+      const targetId = targetMe.body.id as string;
+
+      const anonymous = new TestClient(ctx.server);
+      expect((await anonymous.post(`/api/v1/users/${targetId}/block`, {})).status).toBe(401);
+      expect(
+        (await blocker.post(`/api/v1/users/${blockerMe.body.id as string}/block`, {})).status,
+      ).toBe(400);
+      expect(
+        (await blocker.post('/api/v1/users/00000000-0000-4000-8000-000000000099/block', {})).status,
+      ).toBe(404);
+
+      const blocked = await blocker.post(`/api/v1/users/${targetId}/block`, {});
+      expect(blocked.status).toBe(200);
+      expect(blocked.body).toMatchObject({ userId: targetId, blocked: true });
+      // Idempotent.
+      expect((await blocker.post(`/api/v1/users/${targetId}/block`, {})).status).toBe(200);
+      expect(
+        await ctx.prisma.userBlock.count({
+          where: { blockerId: blockerMe.body.id as string, blockedId: targetId },
+        }),
+      ).toBe(1);
+
+      const list = await blocker.get('/api/v1/users/me/blocks');
+      expect(list.status).toBe(200);
+      const items = (list.body as unknown as { items: { id: string; displayName: string }[] })
+        .items;
+      expect(items).toEqual([
+        expect.objectContaining({ id: targetId, displayName: 'Blocked Person' }),
+      ]);
+      // The blocked member's own list is empty: blocks are private.
+      const targetList = await target.get('/api/v1/users/me/blocks');
+      expect((targetList.body as unknown as { items: unknown[] }).items).toEqual([]);
+
+      const unblocked = await blocker.delete(`/api/v1/users/${targetId}/block`, {});
+      expect(unblocked.status).toBe(200);
+      expect(unblocked.body).toMatchObject({ userId: targetId, blocked: false });
+      expect(
+        await ctx.prisma.userBlock.count({
+          where: { blockerId: blockerMe.body.id as string },
+        }),
+      ).toBe(0);
+    });
+
+    it('refuses to block a staff account', async () => {
+      const client = await registerClient(ctx.server, testEmail(USERS_TEST_PREFIX), password);
+      const staffEmail = testEmail(USERS_TEST_PREFIX);
+      const staff = await ctx.prisma.user.create({
+        data: {
+          email: staffEmail,
+          passwordHash: 'not-a-real-hash',
+          displayName: 'Staff Person',
+          role: 'MODERATOR',
+        },
+      });
+      const res = await client.post(`/api/v1/users/${staff.id}/block`, {});
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('FORBIDDEN');
+    });
   });
 
   describe('PATCH /users/me/password', () => {

@@ -41,6 +41,23 @@ export interface DashboardResponse {
     status: string;
     createdAt: string;
   }[];
+  /**
+   * Blueprint §20 rates, computed live from booking events,
+   * audit rows and table counts. A rate is null when its
+   * denominator is zero — never a fabricated 0. Activation and
+   * request conversion need view/profile-completion tracking
+   * the platform does not collect, so they are not reported.
+   */
+  analytics: {
+    listingConversion: number | null;
+    approvalRate: number | null;
+    completionRate: number | null;
+    cancellationRate: number | null;
+    disputeRate: number | null;
+    repeatUsageRate: number | null;
+    medianTimeToFirstResponseHours: number | null;
+    medianSafetyResponseHours: number | null;
+  };
 }
 
 export interface Paginated<T> {
@@ -158,6 +175,7 @@ export class AdminService {
         select: { id: true, bookingId: true, reason: true, status: true, createdAt: true },
       }),
     ]);
+    const analytics = await this.getAnalytics();
     const byStatus = (rows: { status: string; _count: { _all: number } }[]) => {
       const out: Record<string, number> = {};
       for (const row of rows) out[row.status] = row._count._all;
@@ -199,6 +217,100 @@ export class AdminService {
         status: row.status,
         createdAt: row.createdAt.toISOString(),
       })),
+      analytics,
+    };
+  }
+
+  /**
+   * Blueprint §20 metrics from first-party records only:
+   * booking_events carries every decision, audit_logs every
+   * first moderation action on a report. Definitions:
+   * approval = ever-approved / owner-decided (approved or
+   * rejected); completion/cancellation are over ever-approved;
+   * dispute = bookings with a dispute / bookings that reached
+   * ACTIVE or COMPLETED; listing conversion = ever-published /
+   * all listings created; repeat usage = participants in 2+
+   * bookings / participants in 1+.
+   */
+  private async getAnalytics(): Promise<DashboardResponse['analytics']> {
+    const rows = await this.prisma.$queryRaw<
+      {
+        listings_total: bigint;
+        listings_published: bigint;
+        approved: bigint;
+        decided: bigint;
+        completed: bigint;
+        cancelled_after_approval: bigint;
+        disputed: bigint;
+        reached_active: bigint;
+        repeat_users: bigint;
+        participant_users: bigint;
+        median_response_hours: number | null;
+        median_safety_hours: number | null;
+      }[]
+    >`
+      WITH approved AS (
+        SELECT DISTINCT booking_id FROM booking_events WHERE event_type = 'APPROVED'
+      ),
+      decided AS (
+        SELECT DISTINCT booking_id FROM booking_events
+        WHERE event_type IN ('APPROVED', 'REJECTED')
+      ),
+      first_response AS (
+        SELECT b.id,
+          EXTRACT(EPOCH FROM (
+            MIN(e.created_at) FILTER (WHERE e.event_type IN ('APPROVED', 'REJECTED'))
+            - MIN(e.created_at) FILTER (WHERE e.event_type = 'REQUESTED')
+          )) / 3600 AS hours
+        FROM bookings b JOIN booking_events e ON e.booking_id = b.id
+        GROUP BY b.id
+      ),
+      first_moderation AS (
+        SELECT r.id,
+          EXTRACT(EPOCH FROM (MIN(a.created_at) - r.created_at)) / 3600 AS hours
+        FROM reports r
+        JOIN audit_logs a ON a.target_type = 'REPORT' AND a.target_id = r.id
+          AND a.action = 'REPORT_STATUS'
+        GROUP BY r.id, r.created_at
+      ),
+      participation AS (
+        SELECT user_id, COUNT(*) AS bookings FROM (
+          SELECT borrower_id AS user_id FROM bookings
+          UNION ALL SELECT owner_id FROM bookings
+        ) sides GROUP BY user_id
+      )
+      SELECT
+        (SELECT COUNT(*) FROM listings) AS listings_total,
+        (SELECT COUNT(*) FROM listings WHERE published_at IS NOT NULL) AS listings_published,
+        (SELECT COUNT(*) FROM approved) AS approved,
+        (SELECT COUNT(*) FROM decided) AS decided,
+        (SELECT COUNT(*) FROM bookings WHERE status = 'COMPLETED') AS completed,
+        (SELECT COUNT(*) FROM bookings b JOIN approved a ON a.booking_id = b.id
+          WHERE b.status = 'CANCELLED') AS cancelled_after_approval,
+        (SELECT COUNT(DISTINCT booking_id) FROM disputes) AS disputed,
+        (SELECT COUNT(DISTINCT booking_id) FROM booking_events
+          WHERE to_status IN ('ACTIVE', 'COMPLETED')) AS reached_active,
+        (SELECT COUNT(*) FROM participation WHERE bookings >= 2) AS repeat_users,
+        (SELECT COUNT(*) FROM participation) AS participant_users,
+        (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY hours)
+          FROM first_response WHERE hours IS NOT NULL) AS median_response_hours,
+        (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY hours)
+          FROM first_moderation) AS median_safety_hours
+    `;
+    const row = rows[0];
+    const rate = (num: bigint, den: bigint): number | null =>
+      den === 0n ? null : Math.round((Number(num) / Number(den)) * 10000) / 10000;
+    const hours = (value: number | null): number | null =>
+      value === null ? null : Math.round(value * 100) / 100;
+    return {
+      listingConversion: rate(row.listings_published, row.listings_total),
+      approvalRate: rate(row.approved, row.decided),
+      completionRate: rate(row.completed, row.approved),
+      cancellationRate: rate(row.cancelled_after_approval, row.approved),
+      disputeRate: rate(row.disputed, row.reached_active),
+      repeatUsageRate: rate(row.repeat_users, row.participant_users),
+      medianTimeToFirstResponseHours: hours(row.median_response_hours),
+      medianSafetyResponseHours: hours(row.median_safety_hours),
     };
   }
 
@@ -293,6 +405,28 @@ export class AdminService {
         toStatus: dto.status,
         ...(dto.note ? { note: dto.note } : {}),
       });
+      // The reporter is told the outcome (the Safety page
+      // promises a notification). Assignment-only updates with
+      // no status change do not notify. The staff note is
+      // internal and is never copied into the notification.
+      if (dto.status !== report.status) {
+        const outcome =
+          dto.status === 'ACTION_TAKEN'
+            ? 'A moderator reviewed your report and took action. Thank you for keeping BorrowBox safe.'
+            : dto.status === 'DISMISSED'
+              ? 'A moderator reviewed your report and closed it without action.'
+              : dto.status === 'IN_REVIEW'
+                ? 'A moderator is now reviewing your report.'
+                : 'Your report was reopened for another look.';
+        await this.notifications.createInTransaction(tx, {
+          userId: report.reporterId,
+          type: 'REPORT_UPDATED',
+          title: 'Update on your report',
+          body: outcome,
+          targetType: 'REPORT',
+          targetId: id,
+        });
+      }
       return next;
     });
     return { id: updated.id, status: updated.status, assignedToId: updated.assignedToId };
@@ -439,6 +573,7 @@ export class AdminService {
 
   async updateUserStatus(
     adminId: string,
+    actorRole: UserRole,
     id: string,
     dto: { status: AccountStatus; reason: string },
   ): Promise<Record<string, unknown>> {
@@ -455,6 +590,15 @@ export class AdminService {
       const target = await tx.user.findUnique({ where: { id } });
       if (target === null) throw new NotFoundException(NOT_FOUND_USER);
       this.forbidProtectedUser(adminId, target);
+      // Moderators restrict/suspend ordinary accounts only
+      // (blueprint §3, "within assigned scope"): staff
+      // accounts are admin territory.
+      if (actorRole === 'MODERATOR' && target.role !== 'USER') {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'Moderators can only change ordinary user accounts.',
+        });
+      }
       const next = await tx.user.update({ where: { id }, data: { status: dto.status } });
       await this.writeAudit(tx, adminId, 'USER_STATUS', 'USER', id, {
         fromStatus: target.status,

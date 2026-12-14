@@ -3,7 +3,14 @@ import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ApiError, usersApi } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert, AuthCard, Field, SubmitButton, inputClassName } from '../components/ui';
+import {
+  Alert,
+  AuthCard,
+  Field,
+  SubmitButton,
+  inputClassName,
+  PasswordInput,
+} from '../components/ui';
 
 /** Account deletion request (blueprint §5.1, §12.6): requires the
  * password, records the request, marks the account deletion-pending
@@ -57,14 +64,11 @@ export default function DeleteAccountPage(): React.ReactElement {
         <form onSubmit={(event) => void onSubmit(event)} className="space-y-4" noValidate>
           {generalError ? <Alert kind="error">{generalError}</Alert> : null}
           <Field label="Confirm with your password" error={errors.password}>
-            <input
-              className={inputClassName}
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
               disabled={busy}
-              required
             />
           </Field>
           <Field label="Reason (optional)" error={errors.reason}>

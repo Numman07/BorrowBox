@@ -8,6 +8,7 @@ import ListingDetailPage from './pages/ListingDetailPage';
 import ListingFormPage from './pages/ListingFormPage';
 import MyListingsPage from './pages/MyListingsPage';
 import BookingsPage from './pages/BookingsPage';
+import CalendarPage from './pages/CalendarPage';
 import BookingDetailPage from './pages/BookingDetailPage';
 import MessagesPage from './pages/MessagesPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -109,6 +110,9 @@ function Header(): React.ReactElement {
               <Link className="hover:text-cyan-800" to="/bookings">
                 My bookings
               </Link>
+              <Link className="hover:text-cyan-800" to="/calendar">
+                Calendar
+              </Link>
               <Link className="hover:text-cyan-800" to="/saved">
                 Saved items
               </Link>
@@ -176,6 +180,9 @@ function Header(): React.ReactElement {
             <Link className="shrink-0 hover:text-cyan-800" to="/bookings">
               My bookings
             </Link>
+            <Link className="shrink-0 hover:text-cyan-800" to="/calendar">
+              Calendar
+            </Link>
             <Link className="shrink-0 hover:text-cyan-800" to="/saved">
               Saved items
             </Link>
@@ -225,6 +232,7 @@ export default function App(): React.ReactElement {
               <Route path="/listings/:slug/edit" element={<EditListingPage />} />
               <Route path="/my-listings" element={<MyListingsPage />} />
               <Route path="/bookings" element={<BookingsPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/bookings/:id" element={<BookingDetailPage />} />
               <Route path="/bookings/:id/messages" element={<MessagesPage />} />
               <Route path="/notifications" element={<NotificationsPage />} />

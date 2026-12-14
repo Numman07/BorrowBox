@@ -9,6 +9,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 import { NotificationsService } from '../src/notifications/notifications.service';
 
 /**
@@ -94,7 +95,7 @@ describe('notifications e2e', () => {
 
   async function cleanupBookings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: NOTIFICATIONS_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(NOTIFICATIONS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);

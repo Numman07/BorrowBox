@@ -11,7 +11,28 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { IMAGE_FILE_RESPONSE } from '../common/response.dto';
+import {
+  AdminCategoryResponseDto,
+  CategoryAckResponseDto,
+  DashboardResponseDto,
+  DisputeCaseResponseDto,
+  DisputeResolutionResponseDto,
+  ListingModerationResponseDto,
+  PaginatedAdminAuditLogsDto,
+  PaginatedAdminDisputesDto,
+  PaginatedAdminListingsDto,
+  PaginatedAdminReportsDto,
+  PaginatedAdminReviewsDto,
+  PaginatedAdminUsersDto,
+  ReportCaseResponseDto,
+  ReportUpdateResponseDto,
+  ReviewModerationResponseDto,
+  UserRoleResponseDto,
+  UserStatusResponseDto,
+  WarnUserResponseDto,
+} from './dto/admin-response.dto';
 import type { Response } from 'express';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
@@ -42,11 +63,13 @@ import {
  * Admin and moderation (blueprint §5.8, §11.5).
  *
  * Scoped permissions: MODERATOR handles reports, disputes,
- * listing and review moderation and the dashboard. ADMIN does
- * all of that, plus user status/role changes, categories and
- * audit search. Users cannot promote themselves and cannot
- * change their own or another admin's status or role (the
- * service enforces the second part).
+ * listing and review moderation, the dashboard, and
+ * restricting/suspending ordinary user accounts (blueprint
+ * §3). ADMIN does all of that, plus role changes, categories
+ * and audit search. Users cannot promote themselves and
+ * cannot change their own or another admin's status or role;
+ * moderators cannot touch moderator/admin accounts (the
+ * service enforces both).
  */
 @ApiTags('Admin')
 @Controller('admin')
@@ -56,24 +79,28 @@ export class AdminController {
 
   @Get('dashboard')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: DashboardResponseDto })
   async getDashboard() {
     return this.adminService.getDashboard();
   }
 
   @Get('reports')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: PaginatedAdminReportsDto })
   async listReports(@Query() query: ListReportsQueryDto) {
     return this.adminService.listReports(query);
   }
 
   @Get('reports/:id')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: ReportCaseResponseDto })
   async getReportCase(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getReportCase(user.id, id);
   }
 
   @Patch('reports/:id')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: ReportUpdateResponseDto })
   async updateReport(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -83,23 +110,26 @@ export class AdminController {
   }
 
   @Get('users')
-  @Roles('ADMIN')
+  @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: PaginatedAdminUsersDto })
   async listUsers(@Query() query: ListUsersQueryDto) {
     return this.adminService.listUsers(query);
   }
 
   @Patch('users/:id/status')
-  @Roles('ADMIN')
+  @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: UserStatusResponseDto })
   async updateUserStatus(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserStatusDto,
   ) {
-    return this.adminService.updateUserStatus(user.id, id, dto);
+    return this.adminService.updateUserStatus(user.id, user.role, id, dto);
   }
 
   @Patch('users/:id/role')
   @Roles('ADMIN')
+  @ApiOkResponse({ type: UserRoleResponseDto })
   async updateUserRole(
     @CurrentUser() user: SessionUser,
     @CurrentSession() session: { id: string },
@@ -111,6 +141,7 @@ export class AdminController {
 
   @Post('users/:id/warn')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiCreatedResponse({ type: WarnUserResponseDto })
   async warnUser(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -121,12 +152,14 @@ export class AdminController {
 
   @Get('listings')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: PaginatedAdminListingsDto })
   async listListings(@Query() query: ListListingsQueryDto) {
     return this.adminService.listListings(query);
   }
 
   @Patch('listings/:id/moderation')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: ListingModerationResponseDto })
   async moderateListing(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -137,12 +170,14 @@ export class AdminController {
 
   @Get('disputes')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: PaginatedAdminDisputesDto })
   async listDisputes(@Query() query: ListDisputesQueryDto) {
     return this.adminService.listDisputes(query);
   }
 
   @Get('disputes/:id')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: DisputeCaseResponseDto })
   async getDisputeCase(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.adminService.getDisputeCase(user.id, id);
   }
@@ -157,6 +192,7 @@ export class AdminController {
    */
   @Get('bookings/:id/evidence/:attachmentId')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse(IMAGE_FILE_RESPONSE)
   async getBookingEvidenceForStaff(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -177,6 +213,7 @@ export class AdminController {
 
   @Patch('disputes/:id')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: DisputeResolutionResponseDto })
   async resolveDispute(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -187,12 +224,14 @@ export class AdminController {
 
   @Get('reviews')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: PaginatedAdminReviewsDto })
   async listPendingReviews(@Query() query: AdminListQueryDto) {
     return this.adminService.listPendingReviews(query);
   }
 
   @Patch('reviews/:id')
   @Roles('MODERATOR', 'ADMIN')
+  @ApiOkResponse({ type: ReviewModerationResponseDto })
   async moderateReview(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -203,18 +242,21 @@ export class AdminController {
 
   @Get('categories')
   @Roles('ADMIN')
+  @ApiOkResponse({ type: [AdminCategoryResponseDto] })
   async listCategories() {
     return this.adminService.listCategories();
   }
 
   @Post('categories')
   @Roles('ADMIN')
+  @ApiCreatedResponse({ type: CategoryAckResponseDto })
   async createCategory(@CurrentUser() user: SessionUser, @Body() dto: CreateCategoryDto) {
     return this.adminService.createCategory(user.id, dto);
   }
 
   @Patch('categories/:id')
   @Roles('ADMIN')
+  @ApiOkResponse({ type: CategoryAckResponseDto })
   async updateCategory(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -225,6 +267,7 @@ export class AdminController {
 
   @Get('audit-logs')
   @Roles('ADMIN')
+  @ApiOkResponse({ type: PaginatedAdminAuditLogsDto })
   async listAuditLogs(@Query() query: ListAuditLogsQueryDto) {
     return this.adminService.listAuditLogs(query);
   }

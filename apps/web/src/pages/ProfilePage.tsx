@@ -23,6 +23,7 @@ export default function ProfilePage(): React.ReactElement {
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [blocks, setBlocks] = useState<{ id: string; displayName: string }[] | null>(null);
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -34,6 +35,22 @@ export default function ProfilePage(): React.ReactElement {
       setPreferredContact(user.profile.preferredContact);
       setTimezone(user.profile.timezone);
     }
+  }, [user]);
+
+  useEffect(() => {
+    if (user === null) return;
+    let cancelled = false;
+    void usersApi
+      .listBlocks()
+      .then((result) => {
+        if (!cancelled) setBlocks(result.items);
+      })
+      .catch(() => {
+        // Blocked list is secondary on this page.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   if (loading) {
@@ -273,6 +290,37 @@ export default function ProfilePage(): React.ReactElement {
             <SubmitButton busy={busy}>Save profile</SubmitButton>
           </form>
         </section>
+
+        {blocks !== null && blocks.length > 0 ? (
+          <section aria-labelledby="blocks-heading" className="mt-6">
+            <h2 id="blocks-heading" className="text-lg font-semibold">
+              Blocked members
+            </h2>
+            <ul className="mt-3 space-y-2 text-sm">
+              {blocks.map((blockedUser) => (
+                <li key={blockedUser.id} className="flex items-center justify-between gap-3">
+                  <span>{blockedUser.displayName}</span>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50"
+                    onClick={() => {
+                      void usersApi
+                        .unblock(blockedUser.id)
+                        .then(() =>
+                          setBlocks((current) =>
+                            (current ?? []).filter((item) => item.id !== blockedUser.id),
+                          ),
+                        )
+                        .catch(() => undefined);
+                    }}
+                  >
+                    Unblock {blockedUser.displayName}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <nav aria-label="Account settings" className="mt-6 flex flex-wrap gap-4 text-sm">
           <Link to="/profile/password" className="font-medium text-cyan-700 hover:underline">

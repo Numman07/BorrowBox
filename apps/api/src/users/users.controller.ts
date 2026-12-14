@@ -9,13 +9,23 @@ import {
   NotFoundException,
   Param,
   Patch,
+  Query,
   Post,
   Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { IMAGE_FILE_RESPONSE, MessageResponseDto } from '../common/response.dto';
+import {
+  AuthUserResponseDto,
+  AvatarResponseDto,
+  BlockedUsersResponseDto,
+  BlockStateResponseDto,
+  PrivateUserResponseDto,
+  PublicUserResponseDto,
+} from './dto/user-response.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RateLimit } from '../auth/rate-limit.decorator';
 import type { UploadedImageFile } from '../storage/image-validation';
@@ -28,6 +38,7 @@ import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { clearAuthCookies, setAuthCookies } from '../auth/cookies';
 import type { SessionUser } from '../auth/session.service';
 import { UsersService } from './users.service';
+import { PaginatedListingsResponseDto } from '../listings/dto/listing-response.dto';
 import { ChangePasswordDto, RequestDeletionDto, UpdateProfileDto } from './dto/users.dto';
 import type { PrivateUserResponse, PublicUserResponse } from './user-serializers';
 
@@ -52,12 +63,14 @@ export class UsersController {
 
   @Get('me')
   @UseGuards(SessionAuthGuard)
+  @ApiOkResponse({ type: PrivateUserResponseDto })
   async getMe(@CurrentUser() user: SessionUser): Promise<PrivateUserResponse> {
     return this.users.getPrivateProfile(user.id);
   }
 
   @Patch('me')
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: PrivateUserResponseDto })
   async updateMe(
     @CurrentUser() user: SessionUser,
     @Body() dto: UpdateProfileDto,
@@ -67,6 +80,7 @@ export class UsersController {
 
   @Patch('me/password')
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: AuthUserResponseDto })
   async changePassword(
     @CurrentUser() user: SessionUser,
     @CurrentSession() session: { id: string },
@@ -89,6 +103,7 @@ export class UsersController {
   @Delete('me')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: MessageResponseDto })
   async requestDeletion(
     @CurrentUser() user: SessionUser,
     @Body() dto: RequestDeletionDto,
@@ -102,13 +117,53 @@ export class UsersController {
     };
   }
 
+  @Get('me/blocks')
+  @UseGuards(SessionAuthGuard)
+  @ApiOkResponse({ type: BlockedUsersResponseDto })
+  async listBlocks(@CurrentUser() user: SessionUser) {
+    return this.users.listBlockedUsers(user.id);
+  }
+
+  @Post(':id/block')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: BlockStateResponseDto })
+  async block(@CurrentUser() user: SessionUser, @Param('id') id: string) {
+    return this.users.blockUser(user.id, id);
+  }
+
+  @Delete(':id/block')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: BlockStateResponseDto })
+  async unblock(@CurrentUser() user: SessionUser, @Param('id') id: string) {
+    return this.users.unblockUser(user.id, id);
+  }
+
   @Get(':id/public')
+  @ApiOkResponse({ type: PublicUserResponseDto })
   async getPublic(@Param('id') id: string): Promise<PublicUserResponse> {
     const profile = await this.users.getPublicProfile(id);
     if (profile === null) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
     }
     return profile;
+  }
+
+  @Get(':id/listings')
+  @ApiOkResponse({ type: PaginatedListingsResponseDto })
+  async getPublicListings(
+    @Param('id') id: string,
+    @Query('page') pageRaw?: string,
+    @Query('limit') limitRaw?: string,
+  ) {
+    const page = Math.min(1000, Math.max(1, Number.parseInt(pageRaw ?? '1', 10) || 1));
+    const limit = Math.min(50, Math.max(1, Number.parseInt(limitRaw ?? '20', 10) || 20));
+    const result = await this.users.listPublicListings(id, page, limit);
+    if (result === null) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
+    }
+    return result;
   }
 
   @Post('me/avatar')
@@ -126,6 +181,7 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @UseInterceptors(FileInterceptor('avatar'))
+  @ApiOkResponse({ type: AvatarResponseDto })
   async uploadAvatar(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file: UploadedImageFile | undefined,
@@ -141,6 +197,7 @@ export class UsersController {
   }
 
   @Get(':id/avatar')
+  @ApiOkResponse(IMAGE_FILE_RESPONSE)
   async getAvatar(
     @Param('id') id: string,
     @Res({ passthrough: true }) res: Response,

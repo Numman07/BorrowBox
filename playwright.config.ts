@@ -17,9 +17,10 @@ process.env.DATABASE_URL = TEST_DATABASE_URL;
  *
  * The API and the web app run from their production builds
  * against the disposable test database (see global-setup.ts,
- * which removes only test-owned rows, migrates, seeds twice and
- * verifies the starting counts). Run via `npm run test:e2e`,
- * which migrates and builds first.
+ * which prepares it through the shared guarded setup:
+ * validate, verify, migrate, seed, verify fixture). Run via
+ * `npm run test:e2e`, which builds first; no migration runs
+ * outside the guarded setup.
  */
 export default defineConfig({
   testDir: './e2e',

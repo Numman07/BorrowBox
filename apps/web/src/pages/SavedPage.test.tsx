@@ -36,6 +36,7 @@ function makeListing(overrides: Partial<Listing> = {}): Listing {
     condition: 'GOOD',
     lendingMode: 'FREE',
     optionalFee: null,
+    depositAmount: null,
     feeCurrency: 'BDT',
     brand: null,
     model: null,

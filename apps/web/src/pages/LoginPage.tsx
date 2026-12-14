@@ -3,7 +3,14 @@ import type { FormEvent } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert, AuthCard, Field, SubmitButton, inputClassName } from '../components/ui';
+import {
+  Alert,
+  AuthCard,
+  Field,
+  SubmitButton,
+  inputClassName,
+  PasswordInput,
+} from '../components/ui';
 
 /** Login (blueprint §5.1). Failures are one generic message, by design. */
 export default function LoginPage(): React.ReactElement {
@@ -58,14 +65,11 @@ export default function LoginPage(): React.ReactElement {
             />
           </Field>
           <Field label="Password" error={errors.password}>
-            <input
-              className={inputClassName}
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
               disabled={busy}
-              required
             />
           </Field>
           <SubmitButton busy={busy}>Log in</SubmitButton>

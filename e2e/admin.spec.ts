@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { projectContext } from './context';
 import { PrismaClient } from '@prisma/client';
@@ -98,6 +98,10 @@ async function loggedInContext(browser: Browser, user: SeededUser): Promise<Brow
 async function cleanupTestData(): Promise<void> {
   const emails = [owner?.email, borrower?.email, admin?.email].filter(Boolean);
   if (emails.length === 0) return;
+  // Queue-pagination fixture reports (reporter is the borrower).
+  if (borrower) {
+    await prisma.report.deleteMany({ where: { reporterId: borrower.id } });
+  }
   const listings = await prisma.listing.findMany({
     where: { owner: { email: { in: emails } } },
     select: { id: true },
@@ -269,6 +273,81 @@ test('the admin page works on a phone without horizontal overflow', async ({ bro
   const page = await adminContext.newPage();
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
+  await assertNoOverflow(page);
+  await adminContext.close();
+});
+
+/**
+ * Follow-up F3: narrow-screen queue pagination by keyboard,
+ * including failure recovery. With more reports than one page
+ * holds, the pager is reachable by Tab alone at phone width,
+ * Enter moves to page 2, a failed page load shows an error
+ * with a working Try again, and recovery returns to a loaded
+ * queue — the admin is never stranded on a dead screen.
+ */
+test('admin report queue paginates by keyboard on a phone and recovers from a failed load', async ({
+  browser,
+}) => {
+  test.skip(test.info().project.name !== 'mobile', 'narrow-screen pagination runs on mobile only');
+  const stamp = Date.now();
+  await prisma.report.createMany({
+    data: Array.from({ length: 25 }, (_, i) => ({
+      reporterId: borrower.id,
+      targetType: 'USER' as const,
+      // Distinct targets: one open report per reporter/target
+      // is enforced by a partial unique index.
+      targetId: randomUUID(),
+      reason: 'OTHER' as const,
+      description: `Queue pagination fixture ${stamp} #${i + 1}`,
+      status: 'OPEN' as const,
+    })),
+  });
+
+  const adminContext = await loggedInContext(browser, admin);
+  const page = await adminContext.newPage();
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reports', exact: true }).click();
+  await expect(page.getByText(/Page 1 of \d+ · \d+ total/)).toBeVisible();
+  await assertNoOverflow(page);
+
+  // Tab until the Next pager button is focused (bounded), then
+  // activate it with the keyboard only.
+  let focused = false;
+  for (let i = 0; i < 80 && !focused; i++) {
+    await page.keyboard.press('Tab');
+    focused = await page.evaluate(
+      () => document.activeElement?.getAttribute('aria-label') === 'Next page of reports',
+    );
+  }
+  expect(focused).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/Page 2 of \d+ · \d+ total/)).toBeVisible();
+
+  // The next page load fails once: an error with Try again
+  // appears instead of a stranded or silently stale queue.
+  let failOnce = true;
+  await page.route('**/api/v1/admin/reports*', async (route) => {
+    if (failOnce && route.request().method() === 'GET') {
+      failOnce = false;
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          statusCode: 500,
+          code: 'INTERNAL_ERROR',
+          message: 'Simulated failure for the recovery check.',
+          requestId: 'f3-fixture',
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Previous page of reports' }).click();
+  await expect(page.getByText('Simulated failure for the recovery check.')).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText(/Page 1 of \d+ · \d+ total/)).toBeVisible();
   await assertNoOverflow(page);
   await adminContext.close();
 });

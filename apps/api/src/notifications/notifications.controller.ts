@@ -9,7 +9,12 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { MarkedResponseDto } from '../common/response.dto';
+import {
+  NotificationListResponseDto,
+  NotificationResponseDto,
+} from './dto/notification-response.dto';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -30,6 +35,7 @@ export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
   @Get()
+  @ApiOkResponse({ type: NotificationListResponseDto })
   async listNotifications(
     @CurrentUser() user: SessionUser,
     @Query() query: ListNotificationsQueryDto,
@@ -43,12 +49,14 @@ export class NotificationsController {
 
   @Post(':id/read')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: NotificationResponseDto })
   async markRead(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.notificationsService.markRead(user.id, id);
   }
 
   @Post('read-all')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: MarkedResponseDto })
   async markAllRead(@CurrentUser() user: SessionUser) {
     return this.notificationsService.markAllRead(user.id);
   }

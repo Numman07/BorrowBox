@@ -343,6 +343,7 @@ export class ListingsService {
         lendingMode,
         optionalFee: dto.optionalFee ?? null,
         feeCurrency: dto.feeCurrency ?? 'BDT',
+        depositAmount: dto.depositAmount ?? null,
         brand: dto.brand ?? null,
         model: dto.model ?? null,
         replacementValue: dto.replacementValue ?? null,
@@ -373,100 +374,139 @@ export class ListingsService {
     id: string,
     dto: UpdateListingDto,
   ): Promise<ListingDetailResponse> {
-    const listing = await this.loadListingForOwner(userId, id);
+    // Fast-path ownership/privacy check (404/403) before taking
+    // the lock; the authoritative validation runs inside the
+    // transaction below, on data read under the lock.
+    await this.loadListingForOwner(userId, id);
     // Phase 9: a LIMITED owner may read but not write their listings.
     await this.requireActiveUser(userId);
-    if (!EDITABLE_STATUSES.includes(listing.status)) {
-      throw new ConflictException({
-        code: 'LISTING_STATUS_INVALID',
-        message: `A ${listing.status.toLowerCase()} listing cannot be edited.`,
+    // Follow-up (review §1): the edit is serialized with booking
+    // approval under the same listing row lock, in the same
+    // listing-before-booking order approveBooking uses. Current
+    // data is read, owner/status/effective changes validated,
+    // protected bookings checked and the write performed through
+    // this one transaction — a terms check made through the root
+    // client before the update left a race in which an approval
+    // and a terms edit both succeeded. The fee currency is part
+    // of the protected terms: a currency-only edit on an approved
+    // paid listing must be refused like an amount change.
+    return this.prisma.$transaction(async (tx) => {
+      await Promise.resolve(
+        tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${id}::uuid FOR UPDATE`,
+      );
+      const listing = await tx.listing.findUnique({
+        where: { id },
+        include: LISTING_INCLUDE,
       });
-    }
-    // Locked terms block only actual changes: resubmitting the
-    // stored values (what the edit form does for disabled fields)
-    // must not reject a title-only save.
-    const lockedChanges: string[] = [];
-    if (dto.pickupArea !== undefined && dto.pickupArea !== listing.pickupArea) {
-      lockedChanges.push('pickupArea');
-    }
-    if (dto.rules !== undefined && dto.rules !== listing.rules) {
-      lockedChanges.push('rules');
-    }
-    if (
-      dto.includedAccessories !== undefined &&
-      dto.includedAccessories !== listing.includedAccessories
-    ) {
-      lockedChanges.push('includedAccessories');
-    }
-    if (dto.lendingMode !== undefined && dto.lendingMode !== listing.lendingMode) {
-      lockedChanges.push('lendingMode');
-    }
-    if (dto.optionalFee !== undefined) {
-      const storedFee = listing.optionalFee === null ? null : Number(listing.optionalFee);
-      if (dto.optionalFee !== storedFee) lockedChanges.push('optionalFee');
-    }
-    if (lockedChanges.length > 0 && (await this.hasTermsLockedBooking(id))) {
-      throw new ConflictException({
-        code: 'BOOKING_TERMS_LOCKED',
-        message:
-          'This listing has an approved booking, so its pickup area, rules, fee and included accessories cannot be changed.',
-        details: lockedChanges.map((field) => ({
-          field,
-          message: 'This field is locked by an approved booking.',
-        })),
-      });
-    }
-    const lendingMode = dto.lendingMode ?? listing.lendingMode;
-    // A free listing must not carry a fee: an explicit fee sent
-    // together with FREE is a contradiction (400), while switching
-    // FEE -> FREE without a fee clears the stored fee.
-    if (dto.lendingMode === 'FREE' && dto.optionalFee !== undefined) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: 'A free listing must not have a fee.',
-        details: [{ field: 'optionalFee', message: 'A free listing must not have a fee.' }],
-      });
-    }
-    const feeCleared = lendingMode === 'FREE' && listing.optionalFee !== null;
-    const optionalFee =
-      lendingMode === 'FREE'
-        ? null
-        : dto.optionalFee !== undefined
-          ? dto.optionalFee
-          : listing.optionalFee === null
-            ? null
-            : Number(listing.optionalFee);
-    this.validateFeeRules(lendingMode, optionalFee);
-    if (dto.categoryId !== undefined) {
-      await this.assertCategoryAvailable(dto.categoryId);
-    }
-    const updated = await this.prisma.listing.update({
-      where: { id },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title } : {}),
-        ...(dto.description !== undefined ? { description: dto.description } : {}),
-        ...(dto.categoryId !== undefined ? { category: { connect: { id: dto.categoryId } } } : {}),
-        ...(dto.condition !== undefined ? { condition: dto.condition } : {}),
-        ...(dto.lendingMode !== undefined ? { lendingMode: dto.lendingMode } : {}),
-        ...(dto.optionalFee !== undefined
-          ? { optionalFee: dto.optionalFee }
-          : feeCleared
-            ? { optionalFee: null }
+      if (listing === null || listing.deletedAt !== null || listing.ownerId !== userId) {
+        // Deleted (or, defensively, re-owned) between the
+        // fast-path check and the lock: the same
+        // privacy-preserving 404 as a listing that never
+        // existed for this caller.
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Listing not found.' });
+      }
+      if (!EDITABLE_STATUSES.includes(listing.status)) {
+        throw new ConflictException({
+          code: 'LISTING_STATUS_INVALID',
+          message: `A ${listing.status.toLowerCase()} listing cannot be edited.`,
+        });
+      }
+      // Locked terms block only actual changes: resubmitting the
+      // stored values (what the edit form does for disabled fields)
+      // must not reject a title-only save.
+      const lockedChanges: string[] = [];
+      if (dto.pickupArea !== undefined && dto.pickupArea !== listing.pickupArea) {
+        lockedChanges.push('pickupArea');
+      }
+      if (dto.rules !== undefined && dto.rules !== listing.rules) {
+        lockedChanges.push('rules');
+      }
+      if (
+        dto.includedAccessories !== undefined &&
+        dto.includedAccessories !== listing.includedAccessories
+      ) {
+        lockedChanges.push('includedAccessories');
+      }
+      if (dto.lendingMode !== undefined && dto.lendingMode !== listing.lendingMode) {
+        lockedChanges.push('lendingMode');
+      }
+      if (dto.optionalFee !== undefined) {
+        const storedFee = listing.optionalFee === null ? null : Number(listing.optionalFee);
+        if (dto.optionalFee !== storedFee) lockedChanges.push('optionalFee');
+      }
+      if (dto.feeCurrency !== undefined && dto.feeCurrency !== listing.feeCurrency) {
+        lockedChanges.push('feeCurrency');
+      }
+      if (dto.depositAmount !== undefined) {
+        const storedDeposit = listing.depositAmount === null ? null : Number(listing.depositAmount);
+        if (dto.depositAmount !== storedDeposit) lockedChanges.push('depositAmount');
+      }
+      if (lockedChanges.length > 0 && (await this.hasTermsLockedBooking(id, tx))) {
+        throw new ConflictException({
+          code: 'BOOKING_TERMS_LOCKED',
+          message:
+            'This listing has an approved booking, so its pickup area, rules, fee and included accessories cannot be changed.',
+          details: lockedChanges.map((field) => ({
+            field,
+            message: 'This field is locked by an approved booking.',
+          })),
+        });
+      }
+      const lendingMode = dto.lendingMode ?? listing.lendingMode;
+      // A free listing must not carry a fee: an explicit fee sent
+      // together with FREE is a contradiction (400), while switching
+      // FEE -> FREE without a fee clears the stored fee.
+      if (dto.lendingMode === 'FREE' && dto.optionalFee !== undefined) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'A free listing must not have a fee.',
+          details: [{ field: 'optionalFee', message: 'A free listing must not have a fee.' }],
+        });
+      }
+      const feeCleared = lendingMode === 'FREE' && listing.optionalFee !== null;
+      const optionalFee =
+        lendingMode === 'FREE'
+          ? null
+          : dto.optionalFee !== undefined
+            ? dto.optionalFee
+            : listing.optionalFee === null
+              ? null
+              : Number(listing.optionalFee);
+      this.validateFeeRules(lendingMode, optionalFee);
+      if (dto.categoryId !== undefined) {
+        await this.assertCategoryAvailable(dto.categoryId, tx);
+      }
+      const updated = await tx.listing.update({
+        where: { id },
+        data: {
+          ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.categoryId !== undefined
+            ? { category: { connect: { id: dto.categoryId } } }
             : {}),
-        ...(dto.feeCurrency !== undefined ? { feeCurrency: dto.feeCurrency } : {}),
-        ...(dto.brand !== undefined ? { brand: dto.brand } : {}),
-        ...(dto.model !== undefined ? { model: dto.model } : {}),
-        ...(dto.replacementValue !== undefined ? { replacementValue: dto.replacementValue } : {}),
-        ...(dto.includedAccessories !== undefined
-          ? { includedAccessories: dto.includedAccessories }
-          : {}),
-        ...(dto.pickupArea !== undefined ? { pickupArea: dto.pickupArea } : {}),
-        ...(dto.rules !== undefined ? { rules: dto.rules } : {}),
-      },
-      include: LISTING_INCLUDE,
+          ...(dto.condition !== undefined ? { condition: dto.condition } : {}),
+          ...(dto.lendingMode !== undefined ? { lendingMode: dto.lendingMode } : {}),
+          ...(dto.optionalFee !== undefined
+            ? { optionalFee: dto.optionalFee }
+            : feeCleared
+              ? { optionalFee: null }
+              : {}),
+          ...(dto.feeCurrency !== undefined ? { feeCurrency: dto.feeCurrency } : {}),
+          ...(dto.depositAmount !== undefined ? { depositAmount: dto.depositAmount } : {}),
+          ...(dto.brand !== undefined ? { brand: dto.brand } : {}),
+          ...(dto.model !== undefined ? { model: dto.model } : {}),
+          ...(dto.replacementValue !== undefined ? { replacementValue: dto.replacementValue } : {}),
+          ...(dto.includedAccessories !== undefined
+            ? { includedAccessories: dto.includedAccessories }
+            : {}),
+          ...(dto.pickupArea !== undefined ? { pickupArea: dto.pickupArea } : {}),
+          ...(dto.rules !== undefined ? { rules: dto.rules } : {}),
+        },
+        include: LISTING_INCLUDE,
+      });
+      const bookingTermsLocked = await this.hasTermsLockedBooking(id, tx);
+      return toListingDetail(updated, true, bookingTermsLocked);
     });
-    const bookingTermsLocked = await this.hasTermsLockedBooking(id);
-    return toListingDetail(updated, true, bookingTermsLocked);
   }
 
   async changeStatus(
@@ -887,8 +927,11 @@ export class ListingsService {
 
   // -- Helpers -------------------------------------------------------
 
-  private async assertCategoryAvailable(categoryId: string): Promise<void> {
-    const category = await this.prisma.category.findUnique({ where: { id: categoryId } });
+  private async assertCategoryAvailable(
+    categoryId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<void> {
+    const category = await client.category.findUnique({ where: { id: categoryId } });
     if (category === null || !category.active) {
       throw new BadRequestException({
         code: 'VALIDATION_ERROR',
@@ -898,8 +941,11 @@ export class ListingsService {
     }
   }
 
-  private hasTermsLockedBooking(listingId: string): Promise<boolean> {
-    return this.prisma.booking
+  private hasTermsLockedBooking(
+    listingId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<boolean> {
+    return client.booking
       .count({
         where: { listingId, status: { in: TERMS_LOCKED_BOOKING_STATUSES } },
       })

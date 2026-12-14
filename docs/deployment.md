@@ -1,6 +1,6 @@
 # BorrowBox — deployment guide
 
-Phase 10 (release candidate). Local setup is verified; the
+Final local review (14 Dec 2026). Local setup is verified; the
 free-tier deployment path is documented but **not** live-tested
 on a provider — no deployment has been performed and no
 provider credentials exist. Blueprint §17, §23.
@@ -24,7 +24,7 @@ provider credentials exist. Blueprint §17, §23.
 ```bash
 npm ci
 npm run prisma:generate
-npm run prisma:migrate:deploy   # applies the 8 migrations, forward only
+npm run prisma:migrate:deploy   # applies the 14 migrations, forward only
 npm run db:seed                  # first run only; idempotent
 npm run build                    # nest build + vite build
 node apps/api/dist/main.js       # API on :3000

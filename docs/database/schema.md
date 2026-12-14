@@ -1,15 +1,17 @@
 # BorrowBox — database schema
 
-Phase 10 (release candidate). Source of truth:
+Final local review (14 Dec 2026). Source of truth:
 `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. 23 tables: the 18 Phase 2
+`apps/api/prisma/migrations/`. 24 tables: the 18 Phase 2
 entities plus the 4 Phase 3 auth tables (`sessions`,
 `email_verification_tokens`, `password_reset_tokens`,
-`account_deletion_requests`) plus the Phase 9 `saved_items`
+`account_deletion_requests`), the Phase 9 `saved_items`
 table (one row per user per saved listing, unique
-`(user_id, listing_id)`, both FKs `onDelete: Cascade`).
+`(user_id, listing_id)`, both FKs `onDelete: Cascade`) and
+`user_blocks` (composite primary key, self-block CHECK, both
+FKs `onDelete: Cascade`).
 
-Migrations (8, forward only, never rewritten):
+Migrations (14, forward only, never rewritten):
 
 | Migration                                                   | What it adds                                                                                                               |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -21,6 +23,12 @@ Migrations (8, forward only, never rewritten):
 | `20261213051000_add_account_warning_notification_type`      | `ACCOUNT_WARNING` notification type                                                                                        |
 | `20261213052000_add_category_target_type`                   | `CATEGORY` target type                                                                                                     |
 | `20261213111500_add_saved_items`                            | `saved_items` table + unique index + FKs                                                                                   |
+| `20261213135830_add_dispute_resolution_note`                | Staff-only `disputes.resolution_note`                                                                                      |
+| `20261213203000_add_session_authenticated_at`               | `sessions.authenticated_at` for the recent-authentication check                                                            |
+| `20261214010000_add_report_one_open_index`                  | Partial unique index: one open report per reporter per target                                                              |
+| `20261214020000_add_report_updated_notification_type`       | `REPORT_UPDATED` notification type                                                                                         |
+| `20261214030000_add_user_blocks`                            | `user_blocks` table + self-block CHECK + FKs                                                                               |
+| `20261214040000_add_listing_deposit`                        | Informational `listings.deposit_amount` + non-negative CHECK                                                               |
 
 ## Conventions
 
@@ -375,3 +383,31 @@ Integrity is maintained by the application layer:
 5. Tests in `apps/api/test/db/` cover the FK-backed relations;
    polymorphic integrity is a Phase 8 (admin) concern to verify
    with service-level tests when those writers exist.
+
+## Retention rules
+
+BorrowBox is a local-first MVP with no hosted deployment yet, so
+retention is enforced by the application rules below rather than
+by scheduled deletion jobs. When the app is deployed, the owner
+must turn these periods into scheduled jobs (or a documented
+manual process) before real user data accumulates — the periods
+are the policy, the automation is deployment work.
+
+| Data                                                             | Retention                                                                            | Mechanism today                                                                                                                                                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sessions                                                         | Until expiry (`SESSION_TTL_DAYS`, default 7 days) or revocation                      | Expired/revoked rows are rejected at the guard; rows are not yet purged                                                                                                                    |
+| Email verification tokens                                        | 24 hours, single-use                                                                 | Expired/used tokens are rejected; rows are not yet purged                                                                                                                                  |
+| Password reset tokens                                            | 1 hour, single-use                                                                   | Expired/used tokens are rejected; rows are not yet purged                                                                                                                                  |
+| Booking history (bookings, events, handovers, returns, disputes) | Kept while the account exists — it is the accountability record                      | Never hard-deleted by the app; listing/user soft-delete preserves it                                                                                                                       |
+| Messages                                                         | Kept while the booking exists                                                        | No message deletion endpoint                                                                                                                                                               |
+| Reports and evidence                                             | Kept for moderation history                                                          | Evidence has no delete endpoint; report rows are never deleted by the app                                                                                                                  |
+| Audit log                                                        | Kept indefinitely                                                                    | Rows are never updated or deleted by the app                                                                                                                                               |
+| Notifications                                                    | Kept until the account is erased                                                     | Read state only; no purge yet                                                                                                                                                              |
+| Account deletion                                                 | Request → `DELETION_PENDING` + all sessions revoked immediately                      | Erasure/anonymisation is a later owner/admin process (see `docs/auth/profiles.md`); it must anonymise the profile and email while preserving booking/audit history with the actor detached |
+| Uploaded images                                                  | Listing images deleted with the image/listing; evidence kept with its booking/report | File removal on image delete; orphaned files from interrupted uploads are possible and should be swept at deployment                                                                       |
+| Local mail outbox                                                | Development only, refused in production                                              | JSON files under the outbox directory; delete manually                                                                                                                                     |
+| Access logs                                                      | Operator's log retention                                                             | Structured lines contain requestId/method/path/status/duration only — no bodies, cookies or query strings                                                                                  |
+
+Legal review of these periods is still outstanding (the legal
+pages are drafts), so treat the table as the engineering policy
+to be confirmed by the owner, not as legal advice.

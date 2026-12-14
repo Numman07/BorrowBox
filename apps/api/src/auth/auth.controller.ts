@@ -10,7 +10,9 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { MessageResponseDto } from '../common/response.dto';
+import { AuthUserResponseDto } from '../users/dto/user-response.dto';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import type { Env } from '../config/env.validation';
@@ -66,6 +68,7 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard)
   @RateLimit({ prefix: 'register', max: 5, windowMs: 60 * 60 * 1000 })
+  @ApiCreatedResponse({ type: AuthUserResponseDto })
   async register(
     @Body() dto: RegisterDto,
     @Req() req: Request,
@@ -80,6 +83,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard)
   @RateLimit({ prefix: 'login', max: 5, windowMs: 15 * 60 * 1000, bodyField: 'email' })
+  @ApiOkResponse({ type: AuthUserResponseDto })
   async login(
     @Body() dto: LoginDto,
     @Req() req: Request,
@@ -99,6 +103,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: MessageResponseDto })
   async logout(
     @CurrentSession() session: { id: string },
     @Res({ passthrough: true }) res: Response,
@@ -111,6 +116,7 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
+  @ApiOkResponse({ type: AuthUserResponseDto })
   async refresh(
     @CurrentSession() session: { id: string },
     @Req() req: Request,
@@ -131,6 +137,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard)
   @RateLimit({ prefix: 'forgot-password', max: 5, windowMs: 60 * 60 * 1000 })
+  @ApiOkResponse({ type: MessageResponseDto })
   async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ message: string }> {
     await this.auth.forgotPassword(dto);
     return {
@@ -142,6 +149,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard)
   @RateLimit({ prefix: 'reset-password', max: 10, windowMs: 60 * 60 * 1000 })
+  @ApiOkResponse({ type: MessageResponseDto })
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
     const ok = await this.auth.resetPassword(dto);
     if (!ok) {
@@ -157,6 +165,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard)
   @RateLimit({ prefix: 'verify-email', max: 10, windowMs: 60 * 60 * 1000 })
+  @ApiOkResponse({ type: MessageResponseDto })
   async verifyEmail(@Body() dto: VerifyEmailDto): Promise<{ message: string }> {
     const ok = await this.auth.verifyEmail(dto);
     if (!ok) {
@@ -172,6 +181,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @RateLimit({ prefix: 'resend-verification', max: 5, windowMs: 60 * 60 * 1000 })
+  @ApiOkResponse({ type: MessageResponseDto })
   async resendVerification(@CurrentUser() user: SessionUser): Promise<{ message: string }> {
     const result = await this.auth.resendVerification(user);
     return {

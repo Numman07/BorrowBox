@@ -10,11 +10,15 @@ import {
   TestClient,
   cleanupTestUsers,
   createAuthTestApp,
+  holdListingLock,
   registerClient,
   testEmail,
+  waitForLockWaiters,
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
+import { ListingsService } from '../src/listings/listings.service';
 
 /**
  * Listings & discovery e2e (blueprint §5.2, §5.3, §11.3, §12.4).
@@ -115,7 +119,7 @@ describe('listings e2e', () => {
    * test users, then the users themselves. */
   async function cleanupListings(): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: LISTINGS_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(LISTINGS_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -261,7 +265,18 @@ describe('listings e2e', () => {
       expect(slugs).toContain('canon-eos-2000d-dslr');
       expect(slugs).toContain('camera-tripod-stand');
       expect(slugs).not.toContain('introductory-physics-textbook');
-      expect(page.total).toBe(2);
+      // Follow-up §3: the total is checked against the database
+      // itself (the same FTS predicate and visibility filters),
+      // not a hard-coded global count — unrelated rows from
+      // other runs are preserved, so only the seeded subset is
+      // asserted by its stable slugs above.
+      const rows = await ctx.prisma.$queryRaw<Array<{ n: number }>>`
+        SELECT count(*)::int AS n FROM "listings" l
+        WHERE l."status" = 'PUBLISHED' AND l."deleted_at" IS NULL
+          AND to_tsvector('english', l."title" || ' ' || l."description")
+              @@ to_tsquery('english', 'camera')`;
+      expect(page.total).toBe(rows[0]?.n);
+      expect(page.total).toBeGreaterThanOrEqual(2);
     });
 
     it('a query with no searchable terms returns an empty page, not an error', async () => {
@@ -339,11 +354,29 @@ describe('listings e2e', () => {
       expect(asList(adjacent).total).toBe(1);
     });
 
-    it('relevance sort puts the title match first', async () => {
+    it('relevance sort puts the stronger match first', async () => {
+      // Isolated fixture (follow-up §3): a term only this run's
+      // two listings contain, so the ordering assertion does not
+      // depend on the global listing set. The short listing
+      // mentions the term twice; the long one once.
+      const strong = await createListing(owner, {
+        title: `Zqxrel ${RUN} stand`,
+        description: 'Zqxrel stand, sturdy and light.',
+      });
+      await publishListing(owner, strong.id);
+      const weak = await createListing(owner, {
+        title: `Ordinary stand ${RUN}`,
+        description:
+          'A perfectly ordinary aluminium stand for general household use, ' +
+          'mentioned alongside a zqxrel only in passing at the very end.',
+      });
+      await publishListing(owner, weak.id);
       const guest = new TestClient(ctx.server);
-      const res = await guest.get('/api/v1/listings?q=camera&sort=relevance');
+      const res = await guest.get('/api/v1/listings?q=zqxrel&sort=relevance');
       expect(res.status).toBe(200);
-      expect(asList(res).items[0].slug).toBe('camera-tripod-stand');
+      expect(asList(res).total).toBe(2);
+      expect(asList(res).items[0].slug).toBe(strong.slug);
+      expect(asList(res).items[1].slug).toBe(weak.slug);
     });
 
     it('uses the full-text index for a search (EXPLAIN shows the GIN index)', async () => {
@@ -356,12 +389,16 @@ describe('listings e2e', () => {
       // did not choose the index, this test would fail.
       const categoryId = categoryIdBySlug.get('photography');
       expect(categoryId).toBeDefined();
-      // 5000 rows with only 1% matching 'camera': selective
+      // 5000 rows with only 1% matching the term: selective
       // enough for the planner to prefer the index over a scan.
+      // The term is unique to this fixture (follow-up §3), so
+      // the exact API total below is isolated from seeded and
+      // unrelated rows, and a crashed run cannot pollute the
+      // seeded 'camera' search.
       const rows = Array.from({ length: 5000 }, (_, i) => ({
-        title: i % 100 === 0 ? `Synthetic camera item ${i}` : `Synthetic household item ${i}`,
+        title: i % 100 === 0 ? `Synthetic zqxcam item ${i}` : `Synthetic household item ${i}`,
         description:
-          i % 100 === 0 ? 'A camera for the index test.' : 'A household item for the index test.',
+          i % 100 === 0 ? 'A zqxcam for the index test.' : 'A household item for the index test.',
         slug: `synthetic-index-item-${RUN}-${i}`,
         categoryId: categoryId!,
         ownerId,
@@ -376,19 +413,16 @@ describe('listings e2e', () => {
       // 12-row estimates and never considers the index.
       await ctx.prisma.$executeRaw`ANALYZE "listings"`;
       const plan = await ctx.prisma.$queryRaw<{ 'QUERY PLAN': string }[]>(
-        Prisma.sql`EXPLAIN SELECT l."id" FROM "listings" l WHERE l."status" = 'PUBLISHED' AND l."deleted_at" IS NULL AND to_tsvector('english', l."title" || ' ' || l."description") @@ to_tsquery('english', 'camera')`,
+        Prisma.sql`EXPLAIN SELECT l."id" FROM "listings" l WHERE l."status" = 'PUBLISHED' AND l."deleted_at" IS NULL AND to_tsvector('english', l."title" || ' ' || l."description") @@ to_tsquery('english', 'zqxcam')`,
       );
       const text = plan.map((row) => row['QUERY PLAN']).join('\n');
       expect(text).toContain('listings_title_description_fts_idx');
-      // And the API itself returns the right result set for it:
-      // the 2 seeded camera listings plus the 50 synthetic ones.
-      // (Relevance ordering itself is covered by the
-      // title-match-first test on seeded data alone — the tiny
-      // synthetic documents outrank the longer seeded ones.)
+      // And the API itself returns exactly the 50 synthetic
+      // matches for the fixture term.
       const guest = new TestClient(ctx.server);
-      const res = await guest.get('/api/v1/listings?q=camera');
+      const res = await guest.get('/api/v1/listings?q=zqxcam');
       expect(res.status).toBe(200);
-      expect(asList(res).total).toBe(52);
+      expect(asList(res).total).toBe(50);
     });
     it('search is rate-limited: the 121st search in a minute is 429, then allowed again after a reset', async () => {
       // Correction (review C, blueprint §12.5): 120 searches per
@@ -683,6 +717,122 @@ describe('listings e2e', () => {
       });
       expect(res.status).toBe(200);
       expect(asListing(res).pickupArea).toBe('Uttara, Dhaka');
+    });
+
+    it('an approved booking locks the fee currency too (HTTP and service)', async () => {
+      // Follow-up (review §1): a currency-only edit on an
+      // approved paid listing used to succeed (300 BDT became
+      // 300 USD). The currency is part of the agreed terms and
+      // must be refused like an amount change, with the stored
+      // values left unchanged.
+      const listing = await createListing(owner, {
+        title: `Locked Currency ${RUN}`,
+        lendingMode: 'FEE',
+        optionalFee: 300,
+        feeCurrency: 'BDT',
+        depositAmount: 1000,
+        rules: 'Return by 6pm.',
+        includedAccessories: 'Charger and case.',
+      });
+      await publishListing(owner, listing.id);
+      await insertBooking(
+        listing.id,
+        ownerId,
+        borrowerId,
+        'APPROVED',
+        '2031-10-10T00:00:00.000Z',
+        '2031-10-12T00:00:00.000Z',
+      );
+      const currencyOnly = await owner.patch(`/api/v1/listings/${listing.id}`, {
+        feeCurrency: 'USD',
+      });
+      expect(currencyOnly.status).toBe(409);
+      expect(currencyOnly.body.code).toBe('BOOKING_TERMS_LOCKED');
+      expect(currencyOnly.body.details).toEqual([
+        { field: 'feeCurrency', message: 'This field is locked by an approved booking.' },
+      ]);
+      // Every other protected term is refused the same way.
+      for (const body of [
+        { optionalFee: 301 },
+        { lendingMode: 'FREE' },
+        { rules: 'New rules.' },
+        { includedAccessories: 'Nothing.' },
+        { pickupArea: 'Elsewhere, Dhaka' },
+        { depositAmount: 2000 },
+      ]) {
+        const res = await owner.patch(`/api/v1/listings/${listing.id}`, body);
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('BOOKING_TERMS_LOCKED');
+      }
+      // Nothing changed, and a permitted edit still works.
+      const stored = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(stored.feeCurrency).toBe('BDT');
+      expect(Number(stored.optionalFee)).toBe(300);
+      expect(Number(stored.depositAmount)).toBe(1000);
+      expect(stored.lendingMode).toBe('FEE');
+      expect(stored.rules).toBe('Return by 6pm.');
+      expect(stored.includedAccessories).toBe('Charger and case.');
+      expect(stored.pickupArea).toBe('Dhanmondi, Dhaka');
+      const titleOk = await owner.patch(`/api/v1/listings/${listing.id}`, {
+        title: `Locked Currency Renamed ${RUN}`,
+      });
+      expect(titleOk.status).toBe(200);
+      // Service integration: the same refusal without HTTP.
+      const service = ctx.app.get(ListingsService);
+      await expect(
+        service.updateListing(ownerId, listing.id, { feeCurrency: 'USD' }),
+      ).rejects.toMatchObject({
+        response: { code: 'BOOKING_TERMS_LOCKED' },
+      });
+      const after = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(after.feeCurrency).toBe('BDT');
+    });
+
+    it('approval queued before a rules edit wins: the edit is refused (deterministic overlap)', async () => {
+      // Follow-up (review §1): approval and a terms edit used to
+      // both succeed. A third connection holds the listing row;
+      // approval queues first, the rules edit second; on release
+      // the approval commits and the edit must then see the
+      // approved booking and refuse. The barrier is observed
+      // through pg_stat_activity, never a bare sleep.
+      const listing = await createListing(owner, {
+        title: `Overlap Terms ${RUN}`,
+        lendingMode: 'FEE',
+        optionalFee: 300,
+        feeCurrency: 'BDT',
+        rules: 'Original rules.',
+      });
+      await publishListing(owner, listing.id);
+      const bookingId = await insertBooking(
+        listing.id,
+        ownerId,
+        borrowerId,
+        'PENDING',
+        '2031-11-10T00:00:00.000Z',
+        '2031-11-12T00:00:00.000Z',
+      );
+      const holder = await holdListingLock(listing.id);
+      try {
+        const approvePromise = owner.post(`/api/v1/bookings/${bookingId}/approve`, {});
+        await waitForLockWaiters(ctx.prisma, 1);
+        const patchPromise = owner.patch(`/api/v1/listings/${listing.id}`, {
+          rules: 'Replacement rules.',
+        });
+        await waitForLockWaiters(ctx.prisma, 2);
+        holder.release();
+        const [approved, patched] = await Promise.all([approvePromise, patchPromise]);
+        expect(approved.status).toBe(200);
+        expect(patched.status).toBe(409);
+        expect(patched.body.code).toBe('BOOKING_TERMS_LOCKED');
+      } finally {
+        holder.release();
+        await holder.done;
+      }
+      const booking = await ctx.prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
+      expect(booking.status).toBe('APPROVED');
+      const stored = await ctx.prisma.listing.findUniqueOrThrow({ where: { id: listing.id } });
+      expect(stored.rules).toBe('Original rules.');
+      expect(stored.feeCurrency).toBe('BDT');
     });
   });
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, authApi } from '../lib/api';
-import { Alert, AuthCard, Field, SubmitButton, inputClassName } from '../components/ui';
+import { Alert, AuthCard, Field, SubmitButton, PasswordInput } from '../components/ui';
 
 /** Reset password (blueprint §5.1): single-use token from the
  * email link, then a new password. */
@@ -63,14 +63,11 @@ export default function ResetPasswordPage(): React.ReactElement {
           <form onSubmit={(event) => void onSubmit(event)} className="space-y-4" noValidate>
             {generalError ? <Alert kind="error">{generalError}</Alert> : null}
             <Field label="New password" error={errors.newPassword}>
-              <input
-                className={inputClassName}
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                onChange={setNewPassword}
                 disabled={busy}
-                required
               />
             </Field>
             <SubmitButton busy={busy}>Reset password</SubmitButton>

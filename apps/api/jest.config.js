@@ -20,6 +20,11 @@ module.exports = {
   // test/setup-test-env.ts). Unit specs do not connect, so the
   // assignment is harmless for them.
   setupFiles: ['<rootDir>/test/setup-test-env.ts'],
+  // Follow-up §3: guarded preparation of the test database
+  // (validate, verify connected database, migrate, seed)
+  // before the first suite, so `npm test` works on a fresh,
+  // empty borrowbox_test with no manual steps.
+  globalSetup: '<rootDir>/test/api-global-setup.ts',
   moduleFileExtensions: ['ts', 'js', 'json'],
   collectCoverageFrom: ['src/**/*.ts'],
   coverageDirectory: '<rootDir>/coverage',

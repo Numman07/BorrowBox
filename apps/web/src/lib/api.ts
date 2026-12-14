@@ -179,6 +179,22 @@ export const usersApi = {
       (r) => r.body,
     );
   },
+  listPublicListings(id: string): Promise<PaginatedListings> {
+    return apiFetch<PaginatedListings>(
+      `/api/v1/users/${encodeURIComponent(id)}/listings?limit=50`,
+    ).then((r) => r.body);
+  },
+  listBlocks(): Promise<{ items: { id: string; displayName: string; blockedAt: string }[] }> {
+    return apiFetch<{ items: { id: string; displayName: string; blockedAt: string }[] }>(
+      '/api/v1/users/me/blocks',
+    ).then((r) => r.body);
+  },
+  block(id: string): Promise<{ userId: string; blocked: boolean }> {
+    return json(`/api/v1/users/${encodeURIComponent(id)}/block`, 'POST', {});
+  },
+  unblock(id: string): Promise<{ userId: string; blocked: boolean }> {
+    return json(`/api/v1/users/${encodeURIComponent(id)}/block`, 'DELETE', {});
+  },
   async uploadAvatar(file: File): Promise<{ avatarUrl: string }> {
     await ensureCsrfCookie();
     const token = readCookie('borrowbox_csrf');
@@ -234,6 +250,7 @@ export interface Listing {
   condition: string;
   lendingMode: string;
   optionalFee: string | null;
+  depositAmount: string | null;
   feeCurrency: string;
   brand: string | null;
   model: string | null;
@@ -278,6 +295,7 @@ export interface CreateListingInput {
   condition: string;
   lendingMode?: string;
   optionalFee?: number;
+  depositAmount?: number;
   feeCurrency?: string;
   brand?: string;
   model?: string;
@@ -585,7 +603,8 @@ export type NotificationType =
   | 'RETURN_REQUESTED'
   | 'BOOKING_COMPLETED'
   | 'DISPUTE_UPDATED'
-  | 'ACCOUNT_WARNING';
+  | 'ACCOUNT_WARNING'
+  | 'REPORT_UPDATED';
 
 export interface NotificationItem {
   id: string;
@@ -765,6 +784,16 @@ export interface AdminDashboard {
     status: string;
     createdAt: string;
   }[];
+  analytics: {
+    listingConversion: number | null;
+    approvalRate: number | null;
+    completionRate: number | null;
+    cancellationRate: number | null;
+    disputeRate: number | null;
+    repeatUsageRate: number | null;
+    medianTimeToFirstResponseHours: number | null;
+    medianSafetyResponseHours: number | null;
+  };
 }
 
 export interface AdminReport {

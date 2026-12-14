@@ -14,7 +14,13 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { IMAGE_FILE_RESPONSE } from '../common/response.dto';
+import {
+  BookingDetailResponseDto,
+  BookingEvidenceResponseDto,
+  PaginatedBookingsResponseDto,
+} from './dto/booking-response.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RateLimit } from '../auth/rate-limit.decorator';
 import type { UploadedImageFile } from '../storage/image-validation';
@@ -37,6 +43,7 @@ export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
   @Get()
+  @ApiOkResponse({ type: PaginatedBookingsResponseDto })
   async listMyBookings(@CurrentUser() user: SessionUser, @Query() query: ListBookingsQueryDto) {
     return this.bookingsService.listMyBookings(
       user.id,
@@ -48,18 +55,21 @@ export class BookingsController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async getBookingDetail(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.bookingsService.getBookingDetail(user.id, id);
   }
 
   @Post(':id/approve')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async approveBooking(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.bookingsService.approveBooking(user.id, id);
   }
 
   @Post(':id/reject')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async rejectBooking(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -70,6 +80,7 @@ export class BookingsController {
 
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async cancelBooking(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -80,6 +91,7 @@ export class BookingsController {
 
   @Post(':id/ready-for-pickup')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async readyForPickup(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -90,6 +102,7 @@ export class BookingsController {
 
   @Post(':id/confirm-pickup')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async confirmPickup(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -100,6 +113,7 @@ export class BookingsController {
 
   @Post(':id/request-return')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async requestReturn(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -110,6 +124,7 @@ export class BookingsController {
 
   @Post(':id/confirm-return')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BookingDetailResponseDto })
   async confirmReturn(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -120,6 +135,7 @@ export class BookingsController {
 
   @Post(':id/disputes')
   @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: BookingDetailResponseDto })
   async openDispute(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -142,6 +158,7 @@ export class BookingsController {
   @RateLimit({ prefix: 'booking-evidence-upload', max: 60, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FileInterceptor('image'))
+  @ApiCreatedResponse({ type: BookingEvidenceResponseDto })
   async uploadEvidence(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -151,6 +168,7 @@ export class BookingsController {
   }
 
   @Get(':id/evidence/:attachmentId')
+  @ApiOkResponse(IMAGE_FILE_RESPONSE)
   async getEvidence(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -176,6 +194,7 @@ export class ListingBookingsController {
 
   @Post(':id/bookings')
   @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: BookingDetailResponseDto })
   async requestBooking(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

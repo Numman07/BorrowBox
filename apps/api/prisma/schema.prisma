@@ -129,6 +129,7 @@ enum NotificationType {
   BOOKING_COMPLETED
   DISPUTE_UPDATED
   ACCOUNT_WARNING
+  REPORT_UPDATED
 }
 
 /// Blueprint §5.8 report categories.
@@ -225,6 +226,8 @@ model User {
   attachments        Attachment[]
   auditLogs          AuditLog[]
   savedItems         SavedItem[]
+  blocksMade         UserBlock[]         @relation("BlockBlocker")
+  blocksReceived     UserBlock[]         @relation("BlockBlocked")
 
   // Phase 3 — authentication (blueprint §12.1).
   sessions               Session[]
@@ -386,6 +389,10 @@ model Listing {
   /// ISO 4217 currency of optionalFee. BDT default: BorrowBox is
   /// Bangladesh-first; later phases can localise this per listing.
   feeCurrency         String           @default("BDT") @map("fee_currency") @db.VarChar(3)
+  /// Optional refundable deposit, informational only (blueprint
+  /// §4.2): BorrowBox never holds money; owner and borrower
+  /// settle it off-platform. Same currency as feeCurrency.
+  depositAmount       Decimal?         @map("deposit_amount") @db.Decimal(10, 2)
   /// Optional brand/model, from blueprint §5.2.
   brand               String?          @db.VarChar(100)
   model               String?          @db.VarChar(100)
@@ -617,6 +624,9 @@ model Review {
   @@map("reviews")
 }
 
+/// One open report per reporter per target is enforced by the
+/// partial unique index reports_one_open_per_reporter_target
+/// (migration 20261214010000), which Prisma cannot express.
 model Report {
   id           String       @id @default(uuid()) @db.Uuid
   reporterId   String       @map("reporter_id") @db.Uuid
@@ -696,6 +706,23 @@ model SavedItem {
   @@index([userId])
   @@index([listingId])
   @@map("saved_items")
+}
+
+/// One member blocking another (blueprint §24 block/report
+/// workflow). A block stops new booking requests between the
+/// pair and messages in their booking conversations. Existing
+/// bookings and history are untouched.
+model UserBlock {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  blocker User @relation("BlockBlocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockBlocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
 }
 
 model AuditLog {

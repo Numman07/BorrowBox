@@ -13,7 +13,9 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { IMAGE_FILE_RESPONSE } from '../common/response.dto';
+import { ReportEvidenceResponseDto, ReportResponseDto } from './dto/report-response.dto';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RateLimit } from '../auth/rate-limit.decorator';
 import type { UploadedImageFile } from '../storage/image-validation';
@@ -39,6 +41,7 @@ export class ReportsController {
   @Post()
   @RateLimit({ prefix: 'report-create', max: 10, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.CREATED)
+  @ApiCreatedResponse({ type: ReportResponseDto })
   async createReport(@CurrentUser() user: SessionUser, @Body() dto: CreateReportDto) {
     return this.reportsService.createReport(user.id, user.role, dto);
   }
@@ -57,6 +60,7 @@ export class ReportsController {
   @RateLimit({ prefix: 'report-evidence-upload', max: 60, windowMs: 60 * 1000 })
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FileInterceptor('image'))
+  @ApiCreatedResponse({ type: ReportEvidenceResponseDto })
   async uploadEvidence(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -66,6 +70,7 @@ export class ReportsController {
   }
 
   @Get(':id/evidence/:attachmentId')
+  @ApiOkResponse(IMAGE_FILE_RESPONSE)
   async getEvidence(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

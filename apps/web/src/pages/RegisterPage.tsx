@@ -3,7 +3,14 @@ import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { Alert, AuthCard, Field, SubmitButton, inputClassName } from '../components/ui';
+import {
+  Alert,
+  AuthCard,
+  Field,
+  SubmitButton,
+  inputClassName,
+  PasswordInput,
+} from '../components/ui';
 
 /** Registration (blueprint §5.1): name, email, password and
  * acceptance of the Terms and Privacy Policy. */
@@ -71,14 +78,11 @@ export default function RegisterPage(): React.ReactElement {
             />
           </Field>
           <Field label="Password (at least 12 characters)" error={errors.password}>
-            <input
-              className={inputClassName}
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
               disabled={busy}
-              required
             />
           </Field>
           <div>

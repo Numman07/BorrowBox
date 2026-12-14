@@ -59,13 +59,29 @@ const EVIDENCE_STATUSES: string[] = [
 
 /** States from which either participant may open a dispute
  * (blueprint §5.8). A DISPUTED booking already has an open
- * dispute; terminal bookings are closed. */
+ * dispute; terminal bookings are closed — except COMPLETED,
+ * which stays disputable for a short window after return
+ * (blueprint §4.3: "while the booking is active or shortly
+ * after return"), because damage is often found on inspection
+ * after the return is confirmed. */
 const DISPUTABLE_STATUSES: string[] = [
   'APPROVED',
   'READY_FOR_PICKUP',
   'ACTIVE',
   'RETURN_REQUESTED',
 ];
+
+/** Post-return dispute window: 7 days after completion. */
+const DISPUTE_AFTER_COMPLETION_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isDisputable(booking: { status: string; completedAt: Date | null }): boolean {
+  if (DISPUTABLE_STATUSES.includes(booking.status)) return true;
+  return (
+    booking.status === 'COMPLETED' &&
+    booking.completedAt !== null &&
+    Date.now() - booking.completedAt.getTime() <= DISPUTE_AFTER_COMPLETION_MS
+  );
+}
 
 /** At most 8 evidence photos per booking — the same bound as
  * listing images (blueprint §12.4). */
@@ -220,6 +236,28 @@ export class BookingsService {
         message: 'This listing belongs to an account that is not active.',
       });
     }
+    // Blocking (blueprint §24): if the owner blocked the
+    // borrower, the listing answers like a hidden one — the
+    // block itself is not revealed. If the borrower blocked
+    // the owner, say so plainly so they can unblock first.
+    const blocks = await this.prisma.userBlock.findMany({
+      where: {
+        OR: [
+          { blockerId: listing.ownerId, blockedId: userId },
+          { blockerId: userId, blockedId: listing.ownerId },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (blocks.some((block) => block.blockerId === listing.ownerId)) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Listing not found.' });
+    }
+    if (blocks.length > 0) {
+      throw new ConflictException({
+        code: 'BLOCKED',
+        message: 'You have blocked this member. Unblock them before requesting a booking.',
+      });
+    }
     const startAt = new Date(dto.startAt);
     const endAt = new Date(dto.endAt);
     const now = new Date();
@@ -284,9 +322,61 @@ export class BookingsService {
         },
       });
       if (existing !== null) {
+        // Duplicate retry racing the original creation: return
+        // the booking that already exists instead of creating a
+        // second one. (A retry arriving after the listing left
+        // PUBLISHED is refused by the privacy-preserving
+        // pre-check above, exactly as before this follow-up.)
         return tx.booking.findUniqueOrThrow({
           where: { id: existing.id },
           include: BOOKING_INCLUDE,
+        });
+      }
+      // Follow-up (review §2): the pre-checks above read the
+      // listing and both users before waiting for the lock, so a
+      // pause, removal or moderation hide that commits while
+      // this request queues would be invisible and the request
+      // would still be created on a non-published listing.
+      // Revalidate on current state, through the transaction,
+      // before creating anything: visibility, deletion,
+      // ownership and participant eligibility, with the same
+      // privacy-preserving responses as the pre-checks. The
+      // owner recorded on the booking is the re-read owner.
+      const current = await tx.listing.findUnique({
+        where: { id: listingId },
+        include: { owner: { select: { id: true, status: true } } },
+      });
+      if (current === null || current.deletedAt !== null || current.status !== 'PUBLISHED') {
+        // Hidden listings do not leak their existence to non-owners.
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Listing not found.' });
+      }
+      if (current.ownerId === userId) {
+        throw new ForbiddenException({
+          code: 'SELF_BOOKING',
+          message: 'You cannot book your own listing.',
+        });
+      }
+      const currentBorrower = await tx.user.findUnique({
+        where: { id: userId },
+        select: { status: true },
+      });
+      if (currentBorrower === null || currentBorrower.status !== 'ACTIVE') {
+        throw new ConflictException({
+          code: 'ACCOUNT_NOT_ACTIVE',
+          message: 'Your account is not active, so you cannot request a booking.',
+        });
+      }
+      if (current.owner.status !== 'ACTIVE') {
+        throw new ConflictException({
+          code: 'ACCOUNT_NOT_ACTIVE',
+          message: 'This listing belongs to an account that is not active.',
+        });
+      }
+      if (startAt <= new Date()) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'The booking dates are invalid.',
+          details: [{ field: 'startAt', message: 'The booking must start in the future.' }],
         });
       }
       if (await this.hasBlockingBookingTx(tx, listingId, startAt, endAt)) {
@@ -304,7 +394,7 @@ export class BookingsService {
       const booking = await tx.booking.create({
         data: {
           listingId,
-          ownerId: listing.ownerId,
+          ownerId: current.ownerId,
           borrowerId: userId,
           startAt,
           endAt,
@@ -883,7 +973,7 @@ export class BookingsService {
     dto: OpenDisputeDto,
   ): Promise<BookingDetailResponse> {
     const booking = await this.loadBookingForActor(userId, id, 'dispute');
-    if (!DISPUTABLE_STATUSES.includes(booking.status)) {
+    if (!isDisputable(booking)) {
       throw new ConflictException({
         code: 'BOOKING_STATUS_INVALID',
         message: `A ${booking.status.toLowerCase()} booking cannot be disputed.`,
@@ -894,7 +984,7 @@ export class BookingsService {
         tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`,
       );
       const inside = await tx.booking.findUniqueOrThrow({ where: { id } });
-      if (!DISPUTABLE_STATUSES.includes(inside.status)) {
+      if (!isDisputable(inside)) {
         throw new ConflictException({
           code: 'BOOKING_STATUS_INVALID',
           message: `A ${inside.status.toLowerCase()} booking cannot be disputed.`,

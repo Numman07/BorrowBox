@@ -9,6 +9,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 
 /**
  * Saved items e2e (blueprint §7.2) + the Phase 9 LIMITED listing
@@ -66,7 +67,7 @@ describe('saved items e2e', () => {
 
   async function cleanupListings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: SAVED_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(SAVED_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);

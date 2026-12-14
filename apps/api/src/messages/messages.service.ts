@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -191,6 +192,27 @@ export class MessagesService {
     const isParticipant = booking.ownerId === userId || booking.borrowerId === userId;
     if (!isParticipant) throw new NotFoundException(NOT_FOUND);
     await this.requireActiveUser(userId);
+    // Blocking (blueprint §24) stops messages both ways in a
+    // booking conversation; history stays readable.
+    const otherId = booking.ownerId === userId ? booking.borrowerId : booking.ownerId;
+    const block = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: otherId, blockedId: userId },
+          { blockerId: userId, blockedId: otherId },
+        ],
+      },
+      select: { blockerId: true },
+    });
+    if (block !== null) {
+      throw new ForbiddenException({
+        code: 'BLOCKED',
+        message:
+          block.blockerId === userId
+            ? 'You have blocked this member. Unblock them to send a message.'
+            : 'You cannot message this member.',
+      });
+    }
     const limit = this.rateLimit.check(
       `messages:user:${userId}`,
       MESSAGE_RATE_LIMIT.max,

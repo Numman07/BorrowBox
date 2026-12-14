@@ -5,9 +5,11 @@ import {
   reviewsApi,
   usersApi,
   API_BASE_URL,
+  type Listing,
   type PublicReviews,
   type PublicUser,
 } from '../lib/api';
+import ListingCard from '../components/ListingCard';
 import { useAuth } from '../lib/auth';
 import ReportForm from '../components/ReportForm';
 
@@ -18,6 +20,10 @@ export default function PublicProfilePage(): React.ReactElement {
   const { user } = useAuth();
   const [profile, setProfile] = useState<PublicUser | null>(null);
   const [reviews, setReviews] = useState<PublicReviews | null>(null);
+  const [listings, setListings] = useState<Listing[] | null>(null);
+  const [blocked, setBlocked] = useState<boolean | null>(null);
+  const [blockBusy, setBlockBusy] = useState(false);
+  const [blockError, setBlockError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -34,6 +40,25 @@ export default function PublicProfilePage(): React.ReactElement {
         if (error instanceof ApiError && error.status === 404) setNotFound(true);
         else setFailed(true);
       });
+    void usersApi
+      .listPublicListings(id)
+      .then((result) => {
+        if (!cancelled) setListings(result.items);
+      })
+      .catch(() => {
+        // Listings are secondary: the profile still renders
+        // without them.
+      });
+    if (user !== null && user.id !== id) {
+      void usersApi
+        .listBlocks()
+        .then((result) => {
+          if (!cancelled) setBlocked(result.items.some((item) => item.id === id));
+        })
+        .catch(() => {
+          // Block state is secondary.
+        });
+    }
     void reviewsApi
       .listForUser(id)
       .then((result) => {
@@ -46,7 +71,7 @@ export default function PublicProfilePage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, user]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -103,12 +128,26 @@ export default function PublicProfilePage(): React.ReactElement {
                 {profile.approximateArea}
               </p>
             ) : null}
-            <p className="mt-6 text-sm text-slate-500">
-              <Link to="/browse" className="font-medium text-cyan-700 hover:underline">
-                Browse listings
-              </Link>{' '}
-              to see what members are lending.
-            </p>
+            {listings !== null ? (
+              <div className="mt-6">
+                <h2 className="text-base font-semibold">Listings by {profile.displayName}</h2>
+                {listings.length === 0 ? (
+                  <p className="mt-2 text-sm text-slate-600">
+                    No published listings right now.{' '}
+                    <Link to="/browse" className="font-medium text-cyan-700 hover:underline">
+                      Browse listings
+                    </Link>{' '}
+                    from other members.
+                  </p>
+                ) : (
+                  <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {listings.map((listing) => (
+                      <ListingCard key={listing.id} listing={listing} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
             {user === null || user.id !== profile.id ? (
               <div className="mt-6 border-t border-slate-100 pt-4">
                 <h2 className="text-base font-semibold">Something wrong with this member?</h2>
@@ -118,6 +157,44 @@ export default function PublicProfilePage(): React.ReactElement {
                 <div className="mt-3">
                   <ReportForm targetType="USER" targetId={profile.id} targetLabel="user" />
                 </div>
+                {user !== null && blocked !== null ? (
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      disabled={blockBusy}
+                      onClick={() => {
+                        setBlockBusy(true);
+                        setBlockError(null);
+                        const action = blocked
+                          ? usersApi.unblock(profile.id)
+                          : usersApi.block(profile.id);
+                        void action
+                          .then((result) => setBlocked(result.blocked))
+                          .catch((error: unknown) =>
+                            setBlockError(
+                              error instanceof ApiError
+                                ? error.message
+                                : 'Could not update the block. Please try again.',
+                            ),
+                          )
+                          .finally(() => setBlockBusy(false));
+                      }}
+                      className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:bg-slate-100"
+                    >
+                      {blocked ? `Unblock ${profile.displayName}` : `Block ${profile.displayName}`}
+                    </button>
+                    <p className="mt-2 text-sm text-slate-600">
+                      {blocked
+                        ? 'This member cannot request your listings or message you.'
+                        : 'Blocking stops this member requesting your listings or messaging you.'}
+                    </p>
+                    {blockError !== null ? (
+                      <p className="mt-2 text-sm text-red-700" role="alert">
+                        {blockError}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

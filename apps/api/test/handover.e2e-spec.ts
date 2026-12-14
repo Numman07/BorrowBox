@@ -12,6 +12,7 @@ import {
   type AuthTestApp,
   type TestResponse,
 } from './auth-test-utils';
+import { runScopedPrefix } from './test-db-setup';
 
 /**
  * Handover, return and dispute e2e (blueprint §5.5, §5.8, §11.4).
@@ -131,7 +132,7 @@ describe('handover, return and disputes e2e', () => {
 
   async function cleanupBookings(deleteUsers = false): Promise<void> {
     const listings = await ctx.prisma.listing.findMany({
-      where: { owner: { email: { startsWith: HANDOVER_TEST_PREFIX } } },
+      where: { owner: { email: { startsWith: runScopedPrefix(HANDOVER_TEST_PREFIX) } } },
       select: { id: true },
     });
     const ids = listings.map((listing) => listing.id);
@@ -165,7 +166,7 @@ describe('handover, return and disputes e2e', () => {
     // attachment uploaded by a test user of this spec (and its file).
     if (deleteUsers) {
       const orphaned = await ctx.prisma.attachment.findMany({
-        where: { uploader: { email: { startsWith: HANDOVER_TEST_PREFIX } } },
+        where: { uploader: { email: { startsWith: runScopedPrefix(HANDOVER_TEST_PREFIX) } } },
         select: { storageKey: true },
       });
       for (const row of orphaned) {
@@ -174,7 +175,7 @@ describe('handover, return and disputes e2e', () => {
         );
       }
       await ctx.prisma.attachment.deleteMany({
-        where: { uploader: { email: { startsWith: HANDOVER_TEST_PREFIX } } },
+        where: { uploader: { email: { startsWith: runScopedPrefix(HANDOVER_TEST_PREFIX) } } },
       });
       await cleanupTestUsers(ctx.prisma, HANDOVER_TEST_PREFIX);
     }
@@ -734,6 +735,45 @@ describe('handover, return and disputes e2e', () => {
       expect(asBooking(fromReturn).status).toBe('DISPUTED');
     });
 
+    it('opens a dispute shortly after return, but not after the 7-day window', async () => {
+      const listing = await createPublishedListing(owner);
+      const booking = await requestBookingOk(borrower, listing.id);
+      await driveToReturnRequested(booking.id);
+      const confirmed = await owner.post(`/api/v1/bookings/${booking.id}/confirm-return`, {
+        note: 'Returned, checking later.',
+      });
+      expect(confirmed.status).toBe(200);
+      expect(asBooking(confirmed).status).toBe('COMPLETED');
+
+      // Damage found on inspection after the return: disputable.
+      const res = await owner.post(`/api/v1/bookings/${booking.id}/disputes`, {
+        reason: 'Crack found after return',
+        description: 'The casing crack was not visible at handover back.',
+      });
+      expect(res.status).toBe(201);
+      expect(asBooking(res).status).toBe('DISPUTED');
+      const event = await ctx.prisma.bookingEvent.findFirst({
+        where: { bookingId: booking.id, eventType: 'DISPUTED' },
+      });
+      expect(event?.fromStatus).toBe('COMPLETED');
+
+      // A booking completed more than 7 days ago is closed.
+      const oldListing = await createPublishedListing(owner);
+      const old = await requestBookingOk(borrower, oldListing.id);
+      await driveToReturnRequested(old.id);
+      await owner.post(`/api/v1/bookings/${old.id}/confirm-return`, {});
+      await ctx.prisma.booking.update({
+        where: { id: old.id },
+        data: { completedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+      });
+      const late = await owner.post(`/api/v1/bookings/${old.id}/disputes`, {
+        reason: 'Too late',
+      });
+      expect(late.status).toBe(409);
+      expect(late.body.code).toBe('BOOKING_STATUS_INVALID');
+      expect(await ctx.prisma.dispute.count({ where: { bookingId: old.id } })).toBe(0);
+    });
+
     it('rejects a second open dispute with 409', async () => {
       const listing = await createPublishedListing(owner);
       const booking = await requestBookingOk(borrower, listing.id);
@@ -783,7 +823,7 @@ describe('handover, return and disputes e2e', () => {
       expect((await getBooking(owner, booking.id)).status).toBe('DISPUTED');
     });
 
-    it('rejects disputes from PENDING and COMPLETED, and strangers with 404', async () => {
+    it('rejects disputes from PENDING and long-completed bookings, and strangers with 404', async () => {
       const listing = await createPublishedListing(owner);
       const booking = await requestBookingOk(borrower, listing.id);
       const pending = await borrower.post(`/api/v1/bookings/${booking.id}/disputes`, {
@@ -794,6 +834,12 @@ describe('handover, return and disputes e2e', () => {
 
       await driveToReturnRequested(booking.id);
       await owner.post(`/api/v1/bookings/${booking.id}/confirm-return`, {});
+      // Completed long ago (outside the 7-day post-return
+      // window): closed to disputes again.
+      await ctx.prisma.booking.update({
+        where: { id: booking.id },
+        data: { completedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+      });
       const completed = await borrower.post(`/api/v1/bookings/${booking.id}/disputes`, {
         reason: 'After the fact',
       });
