@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   MailService,
   type PasswordResetEmailInput,
+  type GenericEmailInput,
   type VerificationEmailInput,
 } from './mail.service';
 
@@ -22,6 +23,11 @@ export class DisabledMailProvider extends MailService {
 
   sendPasswordResetEmail(input: PasswordResetEmailInput): Promise<void> {
     this.logger.warn(`Email disabled: password reset email for ${input.to} was not sent.`);
+    return Promise.resolve();
+  }
+
+  sendEmail(input: GenericEmailInput): Promise<void> {
+    this.logger.warn(`Email disabled: email "${input.subject}" was not sent.`);
     return Promise.resolve();
   }
 }

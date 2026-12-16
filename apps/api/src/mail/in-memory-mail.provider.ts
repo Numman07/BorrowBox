@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   MailService,
   type PasswordResetEmailInput,
+  type GenericEmailInput,
   type VerificationEmailInput,
 } from './mail.service';
 
@@ -14,6 +15,7 @@ import {
 export class InMemoryMailProvider extends MailService {
   readonly verificationEmails: VerificationEmailInput[] = [];
   readonly passwordResetEmails: PasswordResetEmailInput[] = [];
+  readonly emails: GenericEmailInput[] = [];
 
   sendVerificationEmail(input: VerificationEmailInput): Promise<void> {
     this.verificationEmails.push(input);
@@ -25,8 +27,14 @@ export class InMemoryMailProvider extends MailService {
     return Promise.resolve();
   }
 
+  sendEmail(input: GenericEmailInput): Promise<void> {
+    this.emails.push(input);
+    return Promise.resolve();
+  }
+
   clear(): void {
     this.verificationEmails.length = 0;
     this.passwordResetEmails.length = 0;
+    this.emails.length = 0;
   }
 }

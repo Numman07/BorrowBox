@@ -7,6 +7,7 @@ import type { Env } from '../config/env.validation';
 import {
   MailService,
   type PasswordResetEmailInput,
+  type GenericEmailInput,
   type VerificationEmailInput,
 } from './mail.service';
 
@@ -61,6 +62,10 @@ export class LocalMailProvider extends MailService {
         'If you did not ask for a reset, you can ignore this email — your password will not change.',
       ].join('\n'),
     });
+  }
+
+  async sendEmail(input: GenericEmailInput): Promise<void> {
+    await this.write(input);
   }
 
   private async write(email: { to: string; subject: string; text: string }): Promise<void> {

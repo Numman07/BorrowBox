@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import type { AgreementSnapshot } from './agreement';
 
 export const BOOKING_INCLUDE = {
   listing: { include: { images: true } },
@@ -97,12 +98,17 @@ export interface BookingSummaryResponse {
   startAt: string;
   endAt: string;
   status: string;
+  version: number;
   requestMessage: string | null;
   approvedAt: string | null;
   cancelledAt: string | null;
   completedAt: string | null;
   /** Immutable physical-return time; null while the item is held. */
   returnedAt: string | null;
+  /** Agreed terms snapshot (requested terms until approval,
+   * then the durable agreement). Null for legacy bookings. */
+  agreement: AgreementSnapshot | null;
+  agreementCapturedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -162,11 +168,14 @@ function toBookingSummary(booking: BookingWithRelations | BookingListItem): Book
     startAt: booking.startAt.toISOString(),
     endAt: booking.endAt.toISOString(),
     status: booking.status,
+    version: booking.version,
     requestMessage: booking.requestMessage,
     approvedAt: booking.approvedAt?.toISOString() ?? null,
     cancelledAt: booking.cancelledAt?.toISOString() ?? null,
     completedAt: booking.completedAt?.toISOString() ?? null,
     returnedAt: booking.returnedAt?.toISOString() ?? null,
+    agreement: (booking.agreementSnapshot as AgreementSnapshot | null) ?? null,
+    agreementCapturedAt: booking.agreementCapturedAt?.toISOString() ?? null,
     createdAt: booking.createdAt.toISOString(),
     updatedAt: booking.updatedAt.toISOString(),
   };

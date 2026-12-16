@@ -1,4 +1,4 @@
-import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BookingStatus } from '@prisma/client';
 
@@ -22,4 +22,14 @@ export class ListBookingsQueryDto {
   @Min(1)
   @Max(50)
   limit?: number = 20;
+
+  /** Calendar range start (ISO date-time, inclusive). */
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  /** Calendar range end (ISO date-time, exclusive). */
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }

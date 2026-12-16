@@ -20,7 +20,16 @@ export interface PasswordResetEmailInput {
   resetUrl: string;
 }
 
+export interface GenericEmailInput {
+  to: string;
+  subject: string;
+  text: string;
+}
+
 export abstract class MailService {
   abstract sendVerificationEmail(input: VerificationEmailInput): Promise<void>;
   abstract sendPasswordResetEmail(input: PasswordResetEmailInput): Promise<void>;
+  /** Generic notice (email change, notification emails). Same
+   * best-effort contract: callers must not fail on delivery. */
+  abstract sendEmail(input: GenericEmailInput): Promise<void>;
 }
