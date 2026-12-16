@@ -1,7 +1,7 @@
 # Contributing to BorrowBox
 
 Phase 10 (release candidate). This project is built in gated
-phases from `BorrowBox_A_to_Z_Product_Blueprint_for_Muse_AI.pdf`
+phases from `the BorrowBox product blueprint`
 (the blueprint is the single source of truth); contributions
 follow the same rules the overnight build used.
 
