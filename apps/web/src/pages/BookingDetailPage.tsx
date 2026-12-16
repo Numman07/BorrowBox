@@ -95,12 +95,17 @@ export default function BookingDetailPage(): React.ReactElement {
       const trimmedNote = note.trim();
       const updated =
         action === 'approve'
-          ? await bookingsApi.approve(booking.id)
+          ? await bookingsApi.approve(booking.id, booking.version)
           : action === 'reject'
-            ? await bookingsApi.reject(booking.id, trimmedReason === '' ? undefined : trimmedReason)
+            ? await bookingsApi.reject(
+                booking.id,
+                booking.version,
+                trimmedReason === '' ? undefined : trimmedReason,
+              )
             : action === 'cancel'
               ? await bookingsApi.cancel(
                   booking.id,
+                  booking.version,
                   trimmedReason === '' ? undefined : trimmedReason,
                 )
               : action === 'ready-for-pickup'
@@ -351,6 +356,31 @@ export default function BookingDetailPage(): React.ReactElement {
                     : ''}
                 </dd>
               </div>
+              {booking.agreement ? (
+                <>
+                  <div className="flex gap-2">
+                    <dt className="font-medium text-slate-700">Agreed pickup area</dt>
+                    <dd>{booking.agreement.pickupArea}</dd>
+                  </div>
+                  <div className="flex gap-2">
+                    <dt className="font-medium text-slate-700">Agreed terms</dt>
+                    <dd>
+                      {booking.agreement.lendingMode === 'FREE'
+                        ? 'Free'
+                        : `${booking.agreement.optionalFee ?? '0'} ${booking.agreement.feeCurrency}`}
+                      {booking.agreement.depositAmount !== null
+                        ? ` · deposit ${booking.agreement.depositAmount} ${booking.agreement.feeCurrency} (informational)`
+                        : ''}
+                    </dd>
+                  </div>
+                  {booking.agreement.rules !== null ? (
+                    <div className="flex gap-2">
+                      <dt className="font-medium text-slate-700">Agreed rules</dt>
+                      <dd className="whitespace-pre-wrap">{booking.agreement.rules}</dd>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
               {booking.requestMessage !== null ? (
                 <div className="flex gap-2">
                   <dt className="font-medium text-slate-700">Request message</dt>

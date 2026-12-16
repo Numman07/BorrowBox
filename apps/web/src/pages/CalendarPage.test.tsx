@@ -31,6 +31,7 @@ function isoAt(dayOffset: number): string {
 function makeBooking(overrides: Partial<Booking> = {}): Booking {
   return {
     id: 'booking-1',
+    version: 1,
     listing: {
       id: 'listing-1',
       slug: 'drill',

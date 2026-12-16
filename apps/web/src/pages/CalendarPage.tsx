@@ -42,15 +42,24 @@ export default function CalendarPage(): React.ReactElement {
     async function load(): Promise<void> {
       setStatus('loading');
       try {
-        const [borrowed, lent] = await Promise.all([
-          bookingsApi.list({ role: 'borrowed', limit: 50 }),
-          bookingsApi.list({ role: 'lent', limit: 50 }),
-        ]);
+        // Date-range retrieval for the visible month with
+        // complete pagination (Phase 12): no 50-per-side cutoff.
+        const from = new Date(cursor.year, cursor.month, 1).toISOString();
+        const to = new Date(cursor.year, cursor.month + 1, 1).toISOString();
+        async function loadRole(role: 'borrowed' | 'lent'): Promise<CalendarBooking[]> {
+          const items: CalendarBooking[] = [];
+          let page = 1;
+          for (;;) {
+            const result = await bookingsApi.list({ role, limit: 50, page, from, to });
+            items.push(...result.items.map((booking) => ({ ...booking, role })));
+            if (page >= result.totalPages || result.items.length === 0) break;
+            page += 1;
+          }
+          return items;
+        }
+        const [borrowed, lent] = await Promise.all([loadRole('borrowed'), loadRole('lent')]);
         if (cancelled) return;
-        setBookings([
-          ...borrowed.items.map((booking) => ({ ...booking, role: 'borrowed' as const })),
-          ...lent.items.map((booking) => ({ ...booking, role: 'lent' as const })),
-        ]);
+        setBookings([...borrowed, ...lent]);
         setStatus('ready');
       } catch {
         if (!cancelled) setStatus('error');
@@ -60,7 +69,7 @@ export default function CalendarPage(): React.ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, cursor]);
 
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarBooking[]>();
@@ -231,8 +240,8 @@ export default function CalendarPage(): React.ReactElement {
         </div>
       )}
       <p className="mt-4 text-sm text-slate-600">
-        Showing your 50 most recent borrowed and 50 most recent lent bookings. Cancelled, rejected
-        and expired bookings are not shown.
+        Showing every borrowed and lent booking that overlaps this month. Cancelled, rejected and
+        expired bookings are not shown.
       </p>
     </div>
   );

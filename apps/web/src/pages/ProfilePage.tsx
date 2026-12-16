@@ -4,6 +4,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { ApiError, authApi, usersApi, API_BASE_URL } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
+import AccountSecurity from '../components/AccountSecurity';
 
 /** The account owner's profile (blueprint §5.1, §11.2): private
  * details, email verification state, profile editing and avatar. */
@@ -321,6 +322,8 @@ export default function ProfilePage(): React.ReactElement {
             </ul>
           </section>
         ) : null}
+
+        <AccountSecurity role={user.role} />
 
         <nav aria-label="Account settings" className="mt-6 flex flex-wrap gap-4 text-sm">
           <Link to="/profile/password" className="font-medium text-cyan-700 hover:underline">
