@@ -75,6 +75,10 @@ function makeDashboard(overrides: Partial<AdminDashboard> = {}): AdminDashboard 
     ],
     analytics: {
       listingConversion: 0.8,
+      activationRate: 0.6,
+      requestConversionRate: 0.25,
+      listingViews: 40,
+      bookingRequests: 10,
       approvalRate: 0.75,
       completionRate: 0.6,
       cancellationRate: 0.1,

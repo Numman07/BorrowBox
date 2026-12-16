@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { settingsApi } from '../lib/api';
 
 /**
  * Help & safety (blueprint §7.2).
@@ -9,6 +11,19 @@ import { Link } from 'react-router-dom';
  * that links here.
  */
 export default function SafetyPage(): React.ReactElement {
+  const [policy, setPolicy] = useState('');
+  const [supportInfo, setSupportInfo] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  useEffect(() => {
+    void settingsApi
+      .public()
+      .then((settings) => {
+        setPolicy(settings.prohibited_items_policy ?? '');
+        setSupportInfo(settings.support_info ?? '');
+        setSupportEmail(settings.support_email ?? '');
+      })
+      .catch(() => undefined);
+  }, []);
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-bold">Help &amp; safety</h1>
@@ -53,6 +68,11 @@ export default function SafetyPage(): React.ReactElement {
           The following may never be listed on BorrowBox. Listings that break this rule are removed
           and the owner&rsquo;s account may be limited or suspended.
         </p>
+        {policy !== '' ? (
+          <p className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
+            {policy}
+          </p>
+        ) : null}
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
           <li>Weapons, ammunition, explosives or anything designed to harm.</li>
           <li>Illegal drugs, prescription medicine, alcohol or tobacco products.</li>
@@ -143,7 +163,23 @@ export default function SafetyPage(): React.ReactElement {
         </h2>
         <p className="mt-2 text-sm text-slate-700">
           For anything urgent, report the listing, booking, message or user directly — reports go to
-          the moderation queue. For anything else, see the{' '}
+          the moderation queue. For general help with your account or a booking, open a{' '}
+          <Link to="/support" className="font-medium text-cyan-700 hover:underline">
+            support ticket
+          </Link>
+          {supportEmail !== '' ? (
+            <>
+              {' '}
+              or email{' '}
+              <a
+                href={`mailto:${supportEmail}`}
+                className="font-medium text-cyan-700 hover:underline"
+              >
+                {supportEmail}
+              </a>
+            </>
+          ) : null}
+          . {supportInfo} For anything else, see the{' '}
           <Link to="/terms" className="font-medium text-cyan-700 hover:underline">
             Terms of Service
           </Link>{' '}

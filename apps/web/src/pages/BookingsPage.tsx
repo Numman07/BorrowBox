@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, bookingsApi, type Booking } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatDate } from '../lib/format';
@@ -43,7 +43,10 @@ const TABS: Array<{ id: Tab; label: string }> = [
  * requests. Incoming requests are lent bookings still PENDING. */
 export default function BookingsPage(): React.ReactElement {
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>('borrowed');
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(
+    searchParams.get('tab') === 'incoming' ? 'incoming' : 'borrowed',
+  );
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');

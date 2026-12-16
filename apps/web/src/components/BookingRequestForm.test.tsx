@@ -18,6 +18,7 @@ vi.mock('../lib/api', async (importOriginal) => {
 
 const BOOKING = {
   id: 'booking-1',
+  version: 1,
   listing: {
     id: 'listing-1',
     slug: 'test-drill',

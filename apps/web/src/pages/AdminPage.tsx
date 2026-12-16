@@ -15,9 +15,24 @@ import type {
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Field, Skeleton, SubmitButton, inputClassName } from '../components/ui';
+import {
+  AdminDeletionSection,
+  AdminSettingsSection,
+  AdminSupportSection,
+} from '../components/AdminExtras';
 
 type Section =
-  'dashboard' | 'reports' | 'disputes' | 'users' | 'listings' | 'reviews' | 'categories' | 'audit';
+  | 'dashboard'
+  | 'reports'
+  | 'disputes'
+  | 'users'
+  | 'listings'
+  | 'reviews'
+  | 'categories'
+  | 'audit'
+  | 'settings'
+  | 'support'
+  | 'deletion';
 
 const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', adminOnly: false },
@@ -28,6 +43,9 @@ const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'reviews', label: 'Reviews', adminOnly: false },
   { id: 'categories', label: 'Categories', adminOnly: true },
   { id: 'audit', label: 'Audit log', adminOnly: true },
+  { id: 'settings', label: 'Settings', adminOnly: true },
+  { id: 'support', label: 'Support', adminOnly: false },
+  { id: 'deletion', label: 'Deletion requests', adminOnly: true },
 ];
 
 const PAGE_LIMIT = 20;
@@ -619,6 +637,8 @@ export default function AdminPage(): React.ReactElement {
               {(
                 [
                   ['Listing conversion', dashboard.analytics.listingConversion, 'rate'],
+                  ['Activation rate', dashboard.analytics.activationRate ?? null, 'rate'],
+                  ['Request conversion', dashboard.analytics.requestConversionRate ?? null, 'rate'],
                   ['Approval rate', dashboard.analytics.approvalRate, 'rate'],
                   ['Completion rate', dashboard.analytics.completionRate, 'rate'],
                   ['Cancellation rate', dashboard.analytics.cancellationRate, 'rate'],
@@ -1209,6 +1229,18 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
+          </SectionCard>
+        ) : section === 'settings' && isAdmin ? (
+          <SectionCard title="Platform settings">
+            <AdminSettingsSection />
+          </SectionCard>
+        ) : section === 'support' ? (
+          <SectionCard title="Support tickets">
+            <AdminSupportSection />
+          </SectionCard>
+        ) : section === 'deletion' && isAdmin ? (
+          <SectionCard title="Deletion requests">
+            <AdminDeletionSection />
           </SectionCard>
         ) : null}
       </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
-import { checkApiHealth } from './lib/api';
+import { checkApiHealth, settingsApi } from './lib/api';
 import Landing from './pages/Landing';
 import BrowsePage from './pages/BrowsePage';
 import ListingDetailPage from './pages/ListingDetailPage';
@@ -25,6 +25,8 @@ import PublicProfilePage from './pages/PublicProfilePage';
 import AdminPage from './pages/AdminPage';
 import SavedPage from './pages/SavedPage';
 import SafetyPage from './pages/SafetyPage';
+import SupportPage from './pages/SupportPage';
+import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
 import LegalPage from './pages/LegalPage';
 import { ToastHost } from './components/Toast';
 
@@ -74,7 +76,11 @@ function Header(): React.ReactElement {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link to="/" className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight">
+        <Link
+          to="/"
+          aria-label="BorrowBox home"
+          className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
+        >
           <span
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-700 text-base font-bold text-white"
             aria-hidden="true"
@@ -211,6 +217,28 @@ function EditListingPage(): React.ReactElement {
   return <ListingFormPage key={slug ?? 'edit'} />;
 }
 
+function AnnouncementBanner(): React.ReactElement | null {
+  const [announcement, setAnnouncement] = useState('');
+  const [siteName, setSiteName] = useState('');
+  useEffect(() => {
+    void settingsApi
+      .public()
+      .then((settings) => {
+        setAnnouncement(settings.announcement ?? '');
+        setSiteName(settings.site_display_name ?? '');
+        if (settings.site_display_name) document.title = settings.site_display_name;
+      })
+      .catch(() => undefined);
+  }, []);
+  if (announcement === '') return null;
+  return (
+    <div role="status" className="bg-cyan-800 px-4 py-2 text-center text-sm text-white">
+      {siteName !== '' ? <strong>{siteName}: </strong> : null}
+      {announcement}
+    </div>
+  );
+}
+
 export default function App(): React.ReactElement {
   return (
     <BrowserRouter>
@@ -223,6 +251,7 @@ export default function App(): React.ReactElement {
             Skip to content
           </a>
           <Header />
+          <AnnouncementBanner />
           <main id="main">
             <Routes>
               <Route path="/" element={<Landing />} />
@@ -241,6 +270,8 @@ export default function App(): React.ReactElement {
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/confirm-email-change" element={<ConfirmEmailChangePage />} />
+              <Route path="/support" element={<SupportPage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/profile/password" element={<ChangePasswordPage />} />
               <Route path="/profile/delete" element={<DeleteAccountPage />} />
@@ -273,6 +304,9 @@ export default function App(): React.ReactElement {
               <nav aria-label="Legal and safety" className="flex flex-wrap gap-x-4 gap-y-1">
                 <Link to="/safety" className="hover:text-cyan-800 hover:underline">
                   Help &amp; safety
+                </Link>
+                <Link to="/support" className="hover:text-cyan-800 hover:underline">
+                  Support
                 </Link>
                 <Link to="/terms" className="hover:text-cyan-800 hover:underline">
                   Terms

@@ -95,11 +95,11 @@ export default function Landing(): React.ReactElement {
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
               placeholder="Try “camera” or “drill”"
-              className="w-full rounded-lg border border-slate-400 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-400 focus:border-cyan-300 focus:outline-2 focus:outline-cyan-300"
+              className="w-full rounded-lg border border-slate-400 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-300 focus:border-cyan-300 focus:outline-2 focus:outline-cyan-300"
             />
             <button
               type="submit"
-              className="shrink-0 rounded-lg bg-cyan-600 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+              className="shrink-0 rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
             >
               Search
             </button>
@@ -107,7 +107,7 @@ export default function Landing(): React.ReactElement {
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               to="/browse"
-              className="rounded-lg bg-cyan-600 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+              className="rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
             >
               Browse listings
             </Link>
@@ -127,7 +127,7 @@ export default function Landing(): React.ReactElement {
               </Link>
             )}
           </div>
-          <p className="mt-6 text-sm text-slate-400">
+          <p className="mt-6 text-sm text-slate-300">
             Listings are live — browse items, or register to lend your own.
           </p>
         </div>

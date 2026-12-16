@@ -20,6 +20,7 @@ vi.mock('../lib/api', async (importOriginal) => {
 function makeBooking(id: string, status: string): Booking {
   return {
     id,
+    version: 1,
     listing: {
       id: 'listing-1',
       slug: 'test-drill',

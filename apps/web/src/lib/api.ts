@@ -112,13 +112,37 @@ async function apiFetch<T>(
   return { status: res.status, body: body as T };
 }
 
-function json<T>(path: string, method: string, data: unknown, csrf = true): Promise<T> {
+function json<T>(
+  path: string,
+  method: string,
+  data: unknown,
+  csrf = true,
+  extraHeaders: Record<string, string> = {},
+): Promise<T> {
   return apiFetch<T>(path, {
     method,
     csrf,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify(data),
   }).then((r) => r.body);
+}
+
+// One key per user intent: retries of the same payload reuse
+// it; a genuinely new operation gets a fresh key. Cleared on
+// success so repeating the action later is a new intent.
+const idempotencyKeys = new Map<string, string>();
+
+function idempotencyHeader(intent: string): Record<string, string> {
+  let key = idempotencyKeys.get(intent);
+  if (key === undefined) {
+    key = crypto.randomUUID();
+    idempotencyKeys.set(intent, key);
+  }
+  return { 'Idempotency-Key': key };
+}
+
+function clearIdempotencyKey(intent: string): void {
+  idempotencyKeys.delete(intent);
 }
 
 export const authApi = {
@@ -266,6 +290,7 @@ export interface Listing {
   images: ListingImage[];
   replacementValue?: string | null;
   bookingTermsLocked?: boolean;
+  pendingRequestCount?: number;
 }
 
 export interface PaginatedListings {
@@ -452,6 +477,7 @@ export interface BookingEvidence {
 
 export interface Booking {
   id: string;
+  version: number;
   listing: {
     id: string;
     slug: string;
@@ -469,6 +495,17 @@ export interface Booking {
   cancelledAt: string | null;
   completedAt: string | null;
   returnedAt: string | null;
+  agreement?: {
+    listingTitle: string;
+    lendingMode: string;
+    optionalFee: string | null;
+    feeCurrency: string;
+    depositAmount: string | null;
+    pickupArea: string;
+    rules: string | null;
+    includedAccessories: string | null;
+  } | null;
+  agreementCapturedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   events?: BookingEvent[];
@@ -496,7 +533,16 @@ export const bookingsApi = {
       requestMessage?: string;
     },
   ): Promise<Booking> {
-    return json(`/api/v1/listings/${encodeURIComponent(listingId)}/bookings`, 'POST', data);
+    return json<Booking>(
+      `/api/v1/listings/${encodeURIComponent(listingId)}/bookings`,
+      'POST',
+      data,
+      true,
+      idempotencyHeader(`booking:${listingId}:${JSON.stringify(data)}`),
+    ).then((booking) => {
+      clearIdempotencyKey(`booking:${listingId}:${JSON.stringify(data)}`);
+      return booking;
+    });
   },
   list(params: Record<string, string | number | undefined>): Promise<PaginatedBookings> {
     return apiFetch<PaginatedBookings>(`/api/v1/bookings${buildQuery(params)}`).then((r) => r.body);
@@ -504,14 +550,20 @@ export const bookingsApi = {
   get(id: string): Promise<Booking> {
     return apiFetch<Booking>(`/api/v1/bookings/${encodeURIComponent(id)}`).then((r) => r.body);
   },
-  approve(id: string): Promise<Booking> {
-    return json(`/api/v1/bookings/${encodeURIComponent(id)}/approve`, 'POST', {});
+  approve(id: string, expectedVersion: number): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/approve`, 'POST', { expectedVersion });
   },
-  reject(id: string, reason?: string): Promise<Booking> {
-    return json(`/api/v1/bookings/${encodeURIComponent(id)}/reject`, 'POST', { reason });
+  reject(id: string, expectedVersion: number, reason?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/reject`, 'POST', {
+      reason,
+      expectedVersion,
+    });
   },
-  cancel(id: string, reason?: string): Promise<Booking> {
-    return json(`/api/v1/bookings/${encodeURIComponent(id)}/cancel`, 'POST', { reason });
+  cancel(id: string, expectedVersion: number, reason?: string): Promise<Booking> {
+    return json(`/api/v1/bookings/${encodeURIComponent(id)}/cancel`, 'POST', {
+      reason,
+      expectedVersion,
+    });
   },
   readyForPickup(id: string, conditionNotes?: string): Promise<Booking> {
     return json(`/api/v1/bookings/${encodeURIComponent(id)}/ready-for-pickup`, 'POST', {
@@ -589,7 +641,16 @@ export const messagesApi = {
     ).then((r) => r.body);
   },
   send(bookingId: string, body: string): Promise<Message> {
-    return json(`/api/v1/bookings/${encodeURIComponent(bookingId)}/messages`, 'POST', { body });
+    return json<Message>(
+      `/api/v1/bookings/${encodeURIComponent(bookingId)}/messages`,
+      'POST',
+      { body },
+      true,
+      idempotencyHeader(`message:${bookingId}:${body}`),
+    ).then((message) => {
+      clearIdempotencyKey(`message:${bookingId}:${body}`);
+      return message;
+    });
   },
   markRead(bookingId: string): Promise<{ marked: number }> {
     return json(`/api/v1/bookings/${encodeURIComponent(bookingId)}/messages/read`, 'POST', {});
@@ -787,6 +848,10 @@ export interface AdminDashboard {
   }[];
   analytics: {
     listingConversion: number | null;
+    activationRate?: number | null;
+    requestConversionRate?: number | null;
+    listingViews?: number;
+    bookingRequests?: number;
     approvalRate: number | null;
     completionRate: number | null;
     cancellationRate: number | null;
@@ -1057,6 +1122,229 @@ export const adminApi = {
     return apiFetch<Paginated<AdminAuditLog>>(`/api/v1/admin/audit-logs${buildQuery(params)}`).then(
       (r) => r.body,
     );
+  },
+};
+
+export interface MfaStatus {
+  configured: boolean;
+  enrolled: boolean;
+  confirmed: boolean;
+  recoveryCodesRemaining: number;
+}
+
+export interface NotificationPreferences {
+  emailEnabled: boolean;
+  bookingEmails: boolean;
+  messageEmails: boolean;
+}
+
+export const accountApi = {
+  requestEmailChange(newEmail: string, password: string) {
+    return json<{ pendingEmail: string; expiresAt: string }>(
+      '/api/v1/users/me/email-change',
+      'POST',
+      { newEmail, password },
+    );
+  },
+  emailChangeStatus() {
+    return apiFetch<{ pendingEmail: string | null; expiresAt: string | null }>(
+      '/api/v1/users/me/email-change',
+    ).then((r) => r.body);
+  },
+  cancelEmailChange() {
+    return json<{ cancelled: boolean }>('/api/v1/users/me/email-change', 'DELETE', {});
+  },
+  confirmEmailChange(token: string) {
+    return json<{ message: string }>('/api/v1/auth/confirm-email-change', 'POST', { token });
+  },
+  mfaStatus() {
+    return apiFetch<MfaStatus>('/api/v1/users/me/mfa').then((r) => r.body);
+  },
+  mfaEnroll(password: string) {
+    return json<{ otpauthUri: string; secret: string }>('/api/v1/users/me/mfa/enroll', 'POST', {
+      password,
+    });
+  },
+  mfaConfirm(code: string) {
+    return json<{ recoveryCodes: string[] }>('/api/v1/users/me/mfa/confirm', 'POST', { code });
+  },
+  mfaVerify(code: string) {
+    return json<{ verified: boolean }>('/api/v1/users/me/mfa/verify', 'POST', { code });
+  },
+  mfaRecoveryCodes(password: string) {
+    return json<{ recoveryCodes: string[] }>('/api/v1/users/me/mfa/recovery-codes', 'POST', {
+      password,
+    });
+  },
+  notificationPreferences() {
+    return apiFetch<NotificationPreferences>('/api/v1/users/me/notification-preferences').then(
+      (r) => r.body,
+    );
+  },
+  updateNotificationPreferences(data: NotificationPreferences) {
+    return json<NotificationPreferences>(
+      '/api/v1/users/me/notification-preferences',
+      'PATCH',
+      data,
+    );
+  },
+};
+
+export interface SupportMessageView {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: string;
+  body: string;
+  staffOnly: boolean;
+  createdAt: string;
+}
+
+export interface SupportTicketView {
+  id: string;
+  memberId: string;
+  subject: string;
+  category: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  memberName?: string;
+  memberEmail?: string;
+  messages: SupportMessageView[];
+}
+
+export const supportApi = {
+  create(subject: string, category: string, body: string) {
+    return json<SupportTicketView>('/api/v1/support/tickets', 'POST', { subject, category, body });
+  },
+  listMine(page = 1) {
+    return apiFetch<{ items: SupportTicketView[]; total: number; page: number; limit: number }>(
+      `/api/v1/support/tickets?limit=20&page=${page}`,
+    ).then((r) => r.body);
+  },
+  getMine(id: string) {
+    return apiFetch<SupportTicketView>(`/api/v1/support/tickets/${encodeURIComponent(id)}`).then(
+      (r) => r.body,
+    );
+  },
+  replyMine(id: string, body: string) {
+    return json<SupportTicketView>(
+      `/api/v1/support/tickets/${encodeURIComponent(id)}/replies`,
+      'POST',
+      {
+        body,
+      },
+    );
+  },
+  listStaff(status?: string, page = 1) {
+    return apiFetch<{ items: SupportTicketView[]; total: number; page: number; limit: number }>(
+      `/api/v1/admin/support/tickets${buildQuery({ status, limit: 20, page })}`,
+    ).then((r) => r.body);
+  },
+  getStaff(id: string) {
+    return apiFetch<SupportTicketView>(
+      `/api/v1/admin/support/tickets/${encodeURIComponent(id)}`,
+    ).then((r) => r.body);
+  },
+  replyStaff(id: string, body: string, status?: string, staffOnly?: boolean) {
+    return json<SupportTicketView>(
+      `/api/v1/admin/support/tickets/${encodeURIComponent(id)}/replies`,
+      'POST',
+      { body, status, staffOnly },
+    );
+  },
+};
+
+export interface PlatformSettingView {
+  key: string;
+  label: string;
+  value: string;
+  version: number;
+  updatedAt: string | null;
+  updatedById: string | null;
+}
+
+export const settingsApi = {
+  public() {
+    return apiFetch<Record<string, string>>('/api/v1/settings/public').then((r) => r.body);
+  },
+  list() {
+    return apiFetch<{ items: PlatformSettingView[] }>('/api/v1/admin/settings').then((r) => r.body);
+  },
+  update(key: string, value: string, expectedVersion: number, reason: string) {
+    return json<PlatformSettingView>(`/api/v1/admin/settings/${encodeURIComponent(key)}`, 'PATCH', {
+      value,
+      expectedVersion,
+      reason,
+    });
+  },
+  history(key: string) {
+    return apiFetch<{
+      items: Array<{ version: number; value: string; reason: string; createdAt: string }>;
+    }>(`/api/v1/admin/settings/${encodeURIComponent(key)}/history`).then((r) => r.body);
+  },
+  restore(key: string, version: number, reason: string) {
+    return json<PlatformSettingView>(
+      `/api/v1/admin/settings/${encodeURIComponent(key)}/restore`,
+      'POST',
+      { version, reason },
+    );
+  },
+};
+
+export interface DeletionRequestView {
+  id: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  role: string;
+  status: string;
+  reason: string | null;
+  holdReason: string | null;
+  requestedAt: string;
+}
+
+export const deletionApi = {
+  list() {
+    return apiFetch<{ items: DeletionRequestView[] }>('/api/v1/admin/deletion-requests').then(
+      (r) => r.body,
+    );
+  },
+  preview(id: string) {
+    return apiFetch<{
+      status: string;
+      blockers: string[];
+      counts: Record<string, number>;
+      dryRun: boolean;
+    }>(`/api/v1/admin/deletion-requests/${encodeURIComponent(id)}/preview`).then((r) => r.body);
+  },
+  hold(id: string, reason: string) {
+    return json(`/api/v1/admin/deletion-requests/${encodeURIComponent(id)}/hold`, 'POST', {
+      reason,
+    });
+  },
+  release(id: string) {
+    return json(`/api/v1/admin/deletion-requests/${encodeURIComponent(id)}/release`, 'POST', {});
+  },
+  cancel(id: string, reason: string) {
+    return json(`/api/v1/admin/deletion-requests/${encodeURIComponent(id)}/cancel`, 'POST', {
+      reason,
+    });
+  },
+  complete(id: string, reason: string, execute: boolean) {
+    return json(`/api/v1/admin/deletion-requests/${encodeURIComponent(id)}/complete`, 'POST', {
+      reason,
+      execute,
+    });
+  },
+  verifyAudit() {
+    return apiFetch<{
+      total: number;
+      chained: number;
+      legacyUnchained: number;
+      valid: boolean;
+      headHash: string | null;
+    }>('/api/v1/admin/audit-logs/verify').then((r) => r.body);
   },
 };
 

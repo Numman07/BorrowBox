@@ -33,20 +33,18 @@ export default function ListingCard({
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <Link
         to={`/listings/${listing.slug}`}
+        aria-label={`View ${listing.title}`}
         className="block focus:outline-2 focus:outline-cyan-700"
       >
         {firstImage ? (
           <img
             src={listingImageSrc(firstImage.url)}
-            alt={firstImage.altText ?? listing.title}
+            alt={firstImage.altText || listing.title}
             className="aspect-[4/3] w-full object-cover"
             loading="lazy"
           />
         ) : (
-          <div
-            className="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-4xl font-bold text-slate-500"
-            aria-hidden="true"
-          >
+          <div className="flex aspect-[4/3] w-full items-center justify-center bg-slate-100 text-4xl font-bold text-slate-500">
             {listing.title.charAt(0)}
           </div>
         )}

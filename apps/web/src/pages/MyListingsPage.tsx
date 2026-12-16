@@ -182,6 +182,16 @@ export default function MyListingsPage(): React.ReactElement {
                   <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
                     {item.status}
                   </span>
+                  {(item.pendingRequestCount ?? 0) > 0 ? (
+                    <Link
+                      to="/bookings?tab=incoming"
+                      className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200"
+                      aria-label={`${item.pendingRequestCount} incoming request(s) for ${item.title}`}
+                    >
+                      {item.pendingRequestCount} incoming request
+                      {item.pendingRequestCount === 1 ? '' : 's'}
+                    </Link>
+                  ) : null}
                   <Link
                     to={`/listings/${item.slug}/edit`}
                     className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"

@@ -50,6 +50,7 @@ function makeBooking(status: string): Booking {
     startAt: '2026-12-20T12:00:00.000Z',
     endAt: '2026-12-23T12:00:00.000Z',
     status,
+    version: 7,
     requestMessage: 'Need it for the weekend.',
     approvedAt: status === 'APPROVED' ? '2026-12-13T01:00:00.000Z' : null,
     cancelledAt: null,
@@ -128,7 +129,7 @@ describe('BookingDetailPage', () => {
     expect(screen.getAllByText('Need it for the weekend.')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Approve request' }));
     await waitFor(() => {
-      expect(mockApprove).toHaveBeenCalledWith('booking-1');
+      expect(mockApprove).toHaveBeenCalledWith('booking-1', 7);
     });
     await waitFor(() => {
       // Status badge plus the "Approved" timestamp row.
@@ -163,7 +164,7 @@ describe('BookingDetailPage', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reject request' }));
     await waitFor(() => {
-      expect(mockReject).toHaveBeenCalledWith('booking-1', 'I need it myself.');
+      expect(mockReject).toHaveBeenCalledWith('booking-1', 7, 'I need it myself.');
     });
     await waitFor(() => {
       expect(screen.getByText('I need it myself.')).toBeInTheDocument();
@@ -182,7 +183,7 @@ describe('BookingDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Reject request' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }));
     await waitFor(() => {
-      expect(mockCancel).toHaveBeenCalledWith('booking-1', undefined);
+      expect(mockCancel).toHaveBeenCalledWith('booking-1', 7, undefined);
     });
   });
 
@@ -288,7 +289,7 @@ describe('BookingDetailPage', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }));
     await waitFor(() => {
-      expect(mockCancel).toHaveBeenCalledWith('booking-1', undefined);
+      expect(mockCancel).toHaveBeenCalledWith('booking-1', 7, undefined);
     });
   });
 

@@ -38,6 +38,7 @@ vi.mock('../lib/auth', () => ({
 function makeBooking(): Booking {
   return {
     id: 'booking-1',
+    version: 1,
     listing: {
       id: 'listing-1',
       slug: 'test-drill',
