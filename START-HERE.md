@@ -1,145 +1,141 @@
-# BorrowBox — এখান থেকে শুরু করুন (Windows)
+# BorrowBox — Start Here (Windows)
 
-এই গাইডটা আপনার নিজের Windows কম্পিউটারে BorrowBox চালানোর জন্য।
-কোনো টাকা লাগবে না, কোনো ওয়েবসাইটে আপলোডও হবে না — সবকিছু
-আপনার কম্পিউটারেই চলবে (127.0.0.1, মানে শুধু এই কম্পিউটার)।
+This guide runs BorrowBox on your own Windows computer. It costs
+nothing and uploads nothing — everything runs locally (127.0.0.1).
 
-> সতর্কতা: এই Windows গাইডটা Phoenix-এর Linux কম্পিউটারে তৈরি ও
-> পরীক্ষা করা হয়েছে। আসল Windows কম্পিউটারে এখনো চালিয়ে দেখা হয়নি —
-> তাই কোনো ধাপে আটকে গেলে স্ক্রিনশট পাঠাবেন, ঠিক করে দেব।
+> Note: this guide was prepared and tested on Linux. It has not yet
+> been run end to end on a real Windows machine, so if a step fails,
+> keep the error message for troubleshooting.
 
-## ১. যা যা লাগবে (একবারই ইনস্টল)
+## 1. Prerequisites (install once)
 
-1. **Node.js 20 বা তার বেশি** — https://nodejs.org থেকে LTS সংস্করণ।
+1. **Node.js 20 or newer** — LTS from https://nodejs.org
 2. **PostgreSQL 16** — https://www.postgresql.org/download/windows/
-   ইনস্টলের সময় `postgres` ব্যবহারকারীর পাসওয়ার্ড মনে রাখবেন।
-   pgAdmin-ও সাথে ইনস্টল করে নিন (ডেটাবেস দেখার জন্য সুবিধা হবে)।
-3. **VS Code** (ঐচ্ছিক, কোড দেখার জন্য)।
+   Remember the `postgres` password you set during installation.
+   Installing pgAdmin alongside is helpful for inspecting the database.
+3. **VS Code** (optional, for browsing the code).
 
-Docker লাগবে না। আপনার ল্যাপটপে Docker আছে, চাইলে পরে ব্যবহার করা
-যাবে, কিন্তু সাধারণভাবে চালাতে PostgreSQL-ই যথেষ্ট।
+Docker is not required; PostgreSQL alone is enough for local use.
 
-## ২. ডেটাবেস তৈরি (একবারই)
+## 2. Database setup (once)
 
-PowerShell খুলুন (Start মেনুতে "PowerShell" লিখে Enter), তারপর:
-
-প্রথমে প্রজেক্ট ফোল্ডারে setup চালান — এটা `.env` তৈরি করবে
-নিজস্ব গোপন পাসওয়ার্ডসহ (পাসওয়ার্ড স্ক্রিনে ছাপা হবে না):
+Open PowerShell, go to the project folder, and run setup first — it
+creates `.env` with its own generated secret password (the password
+is never printed):
 
 ```powershell
 cd "C:\Users\YourName\BorrowBox"
 npm run local:setup
 ```
 
-তারপর `.env` ফাইল খুলে `DATABASE_URL`-এর পাসওয়ার্ডটা দেখে
-নিন, আর PostgreSQL-এ সেই পাসওয়ার্ড দিয়ে ব্যবহারকারী বানান:
+Then open `.env`, note the password inside `DATABASE_URL`, and create
+the database user and databases in PostgreSQL:
 
 ```powershell
 psql -U postgres
 ```
 
 ```sql
-CREATE USER borrowbox WITH PASSWORD '<.env থেকে পাসওয়ার্ড>';
+CREATE USER borrowbox WITH PASSWORD '<password from .env>';
 CREATE DATABASE borrowbox OWNER borrowbox;
 CREATE DATABASE borrowbox_test OWNER borrowbox;
 CREATE DATABASE borrowbox_shadow OWNER borrowbox;
 \q
 ```
 
-মানে: অ্যাপের নিজের ব্যবহারকারী `borrowbox`, আর তিনটা আলাদা
-ডেটাবেস — আসল, টেস্টের আর Prisma-র shadow। টেস্ট কখনো আসল
-ডেটা ছোঁবে না।
+The app uses its own `borrowbox` user with three separate databases:
+the real one, the test one, and Prisma's shadow database. Tests never
+touch real data.
 
-তারপর আবার setup চালান:
+Run setup again:
 
 ```powershell
 npm run local:setup
 ```
 
-এটা যা করবে:
+This installs packages (`npm ci`), verifies the connection, and
+creates the tables (migrations). It does **not** insert demo data —
+that is the right choice for real use.
 
-- সব প্যাকেজ ইনস্টল করবে (`npm ci`)।
-- কানেকশন যাচাই করে ডেটাবেসে টেবিল তৈরি করবে (migration)।
-- ডেমো ডেটা বসাবে **না** — নিজের আসল ব্যবহারের জন্য এটাই ঠিক।
-
-ডেমো ডেটা চাইলে আলাদাভাবে (শুধু পরীক্ষার জন্য):
+Demo data is opt-in, for trying things out only:
 
 ```powershell
 npm run local:setup -- --demo
 ```
 
-`MFA_ENCRYPTION_KEY`-টা আলাদা জায়গায় (পাসওয়ার্ড ম্যানেজারে)
-কপি করে রাখুন — এটা হারালে অ্যাডমিনের MFA আবার সেটআপ
-করতে হবে।
+Copy `MFA_ENCRYPTION_KEY` somewhere safe (a password manager). If it
+is lost, admin MFA must be set up again.
 
-সব ঠিক আছে কিনা দেখতে:
+Check everything is healthy:
 
 ```powershell
 npm run local:doctor
 ```
 
-## ৪. চালানো
+## 3. Running
 
 ```powershell
 npm run local:start
 ```
 
-তারপর ব্রাউজারে খুলুন: **http://localhost:5173**
+Then open **http://localhost:5173** in your browser.
 
-ডেমো অ্যাকাউন্ট (শুধু নিজের কম্পিউটারের জন্য):
+Demo accounts (local machine only):
 
 - `ayesha.demo@borrowbox.local` / `DemoPass123!`
 - `tanvir.demo@borrowbox.local` / `DemoPass123!`
 - `nusrat.demo@borrowbox.local` / `DemoPass123!`
 
-বন্ধ করতে: যে PowerShell-এ চলছে সেখানে `Ctrl+C`, অথবা অন্য
-PowerShell থেকে `npm run local:stop`।
+To stop: press `Ctrl+C` in the PowerShell window running it, or run
+`npm run local:stop` from another PowerShell.
 
-আবার চালালে আগের লিস্টিং, বুকিং, মেসেজ সব থেকে যাবে — স্টার্ট
-কখনো ডেটা মুছে না, আবার seed-ও করে না।
+Restarting keeps your listings, bookings, and messages — starting
+never deletes data and never re-seeds.
 
-## ৫. নিজেকে অ্যাডমিন/মডারেটর বানানো
+## 4. Making yourself moderator/admin
 
-প্রথমে ওয়েবসাইটে নিজের অ্যাকাউন্ট খুলুন, তারপর:
+Register your account on the website first, then:
 
 ```powershell
 npm run make-moderator -- your@email.com
 ```
 
-অ্যাডমিন বানানোর নিয়ম: আগে মডারেটর হয়ে প্রোফাইল থেকে MFA
-(two-factor) চালু করুন, তারপর অন্য অ্যাডমিন আপনাকে অ্যাডমিন
-করতে পারবে। প্রথম অ্যাডমিনের ক্ষেত্রে এই শর্ত শিথিল থাকে।
+To become admin: first become a moderator, enable MFA (two-factor)
+from your profile, then another admin can promote you. The first
+admin is exempt from this requirement.
 
-## ৬. ব্যাকআপ ও ফেরত আনা
+## 5. Backup and restore
 
 ```powershell
 npm run local:backup
 ```
 
-`backups\` ফোল্ডারে তারিখসহ ব্যাকআপ তৈরি হবে (ডেটাবেস + আপলোড
-করা ছবি + checksum)। `.env`-এর গোপন চাবি ব্যাকআপে থাকে না —
-আলাদা করে রাখুন।
+This creates a dated backup in `backups\` (database + uploaded photos
++ checksum). Secrets from `.env` are not included — store them
+separately.
 
-ফেরত আনতে (আলাদা ডেটাবেসে, আসলটা ছোঁয়া হয় না):
+Restore into a separate database (the live one is untouched):
 
 ```powershell
 createdb -U postgres borrowbox_restore
 npm run local:restore -- backups\borrowbox-2026-... --target-db borrowbox_restore --target-uploads C:\BorrowBox-restore-uploads
 ```
 
-## ৭. সাধারণ সমস্যা
+## 6. Common problems
 
-- **"port already in use"** — আগেরবারের সার্ভার চলছে। `npm run local:stop`
-  দিন, না হলে Task Manager-এ Node বন্ধ করুন। অন্য প্রোগ্রামের
-  পোর্ট হলে `.env`-এ `PORT` বদলে দিন।
-- **ডেটাবেসে কানেক্ট হচ্ছে না** — PostgreSQL সার্ভিস চলছে কিনা
-  দেখুন (Services অ্যাপে "postgresql"), আর `.env`-এর পাসওয়ার্ড মিলছে কিনা।
-- **ইমেইল আসছে না** — লোকালে আসল ইমেইল যায় না। যাচাই/পাসওয়ার্ড
-  রিসেটের লিংক `MAIL_OUTBOX_DIR` ফোল্ডারে ফাইল হিসেবে জমে।
-- **`npm` চেনে না** — Node.js ইনস্টলের পর PowerShell বন্ধ করে
-  আবার খুলুন।
+- **"port already in use"** — a previous server is still running.
+  Run `npm run local:stop`, or end Node in Task Manager. If another
+  program owns the port, change `PORT` in `.env`.
+- **Cannot connect to the database** — check the PostgreSQL service
+  is running (Services app, "postgresql") and that the password in
+  `.env` matches.
+- **No email arrives** — real email is not sent locally.
+  Verification/password-reset links are written as files in the
+  `MAIL_OUTBOX_DIR` folder.
+- **`npm` is not recognized** — close and reopen PowerShell after
+  installing Node.js.
 
-## ৮. টেস্ট চালানো (ঐচ্ছিক)
+## 7. Running tests (optional)
 
 ```powershell
 npm run test:api
@@ -147,7 +143,7 @@ npm run test:db
 npm run test:web
 ```
 
-টেস্ট শুধু `borrowbox_test` ডেটাবেস ব্যবহার করে।
+Tests use only the `borrowbox_test` database.
 
 ## Upgrade safety (existing data)
 
