@@ -53,12 +53,12 @@ export class StorageService {
     return key;
   }
 
-  /** Remove a stored listing image (best-effort, never fatal). */
+  /** Remove a stored listing image. Strict: confirmed absence
+   * is success, any other failure throws so durable cleanup
+   * jobs record and retry it (review R2). */
   async deleteListingImage(key: string): Promise<void> {
-    if (!isSafeListingImageKey(key)) return;
-    await rm(join(this.listingsDir(), key.slice('listings/'.length)), { force: true }).catch(
-      () => undefined,
-    );
+    if (!isSafeListingImageKey(key)) throw new Error(`Unsafe listing image key: ${key}`);
+    await rm(join(this.listingsDir(), key.slice('listings/'.length)), { force: true });
   }
 
   /** Store a processed evidence image. Returns its storage key
@@ -71,12 +71,10 @@ export class StorageService {
     return key;
   }
 
-  /** Remove a stored evidence image (best-effort, never fatal). */
+  /** Remove a stored evidence image (strict, see above). */
   async deleteEvidenceImage(key: string): Promise<void> {
-    if (!isSafeEvidenceKey(key)) return;
-    await rm(join(this.evidenceDir(), key.slice('evidence/'.length)), { force: true }).catch(
-      () => undefined,
-    );
+    if (!isSafeEvidenceKey(key)) throw new Error(`Unsafe evidence key: ${key}`);
+    await rm(join(this.evidenceDir(), key.slice('evidence/'.length)), { force: true });
   }
 
   /**

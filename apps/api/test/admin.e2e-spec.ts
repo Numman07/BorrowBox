@@ -8,6 +8,7 @@ import {
   TestClient,
   cleanupTestUsers,
   createAuthTestApp,
+  grantAdminMfa,
   loginClient,
   registerClient,
   testEmail,
@@ -219,6 +220,7 @@ describe('admin e2e', () => {
       },
     });
     const client = await loginAsStaff(created.id);
+    if (role === 'ADMIN') await grantAdminMfa(ctx.prisma, created.id);
     return { client, id: created.id, email };
   }
 
@@ -545,6 +547,7 @@ describe('admin e2e', () => {
       select: { email: true },
     });
     admin = await loginClient(ctx.server, adminRow!.email, PASSWORD);
+    await grantAdminMfa(ctx.prisma, adminId);
     const fresh = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
       role: 'MODERATOR',
       reason: 'Trusted community member.',

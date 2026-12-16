@@ -338,13 +338,14 @@ export class TestClient {
   async post(
     path: string,
     body: Record<string, unknown>,
-    opts: { csrf?: boolean; csrfValue?: string } = {},
+    opts: { csrf?: boolean; csrfValue?: string; headers?: Record<string, string> } = {},
   ): Promise<TestResponse> {
     let req = request(this.server).post(path).set('Cookie', this.cookieHeader());
     if (opts.csrf !== false) {
       const token = opts.csrfValue ?? this.csrfToken();
       if (token !== undefined) req = req.set('X-CSRF-Token', token);
     }
+    for (const [name, value] of Object.entries(opts.headers ?? {})) req = req.set(name, value);
     const res = await req.send(body);
     this.storeCookies(res);
     return toTestResponse(res);
@@ -502,4 +503,17 @@ export async function loginClient(
     throw new Error(`login failed (${res.status}): ${JSON.stringify(res.body)}`);
   }
   return client;
+}
+
+/** Give a test admin a confirmed MFA credential and mark their
+ * existing sessions MFA-verified, so privileged-route tests
+ * exercise the real guard instead of bypassing it. */
+export async function grantAdminMfa(prisma: PrismaService, userId: string): Promise<void> {
+  const credential = await prisma.mfaCredential.upsert({
+    where: { userId },
+    update: { confirmedAt: new Date() },
+    create: { userId, secretCiphertext: 'test-only', confirmedAt: new Date() },
+  });
+  void credential;
+  await prisma.session.updateMany({ where: { userId }, data: { mfaVerifiedAt: new Date() } });
 }

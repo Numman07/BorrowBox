@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -20,6 +21,7 @@ import type { SessionUser } from '../auth/session.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { GetMessagesQueryDto } from './dto/get-messages.dto';
 import { MessagesService } from './messages.service';
+import { normalizeIdempotencyKey } from '../common/idempotency';
 
 /**
  * Booking-scoped conversations (blueprint §5.6, §11.4).
@@ -49,8 +51,14 @@ export class MessagesController {
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SendMessageDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.messagesService.sendMessage(user.id, id, dto.body);
+    return this.messagesService.sendMessage(
+      user.id,
+      id,
+      dto.body,
+      normalizeIdempotencyKey(idempotencyKey),
+    );
   }
 
   @Post(':id/messages/read')

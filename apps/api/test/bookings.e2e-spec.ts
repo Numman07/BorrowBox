@@ -755,9 +755,14 @@ describe('bookings e2e', () => {
     it('cancel versus approve leaves exactly one outcome', async () => {
       const listing = await createPublishedListing(owner);
       const booking = await requestBookingOk(borrower, listing.id);
+      const detail = await borrower.get(`/api/v1/bookings/${booking.id}`);
+      const version = (detail.body as unknown as { version: number }).version;
       const results = await Promise.allSettled([
-        borrower.post(`/api/v1/bookings/${booking.id}/cancel`, { reason: 'Changed my mind.' }),
-        owner.post(`/api/v1/bookings/${booking.id}/approve`, {}),
+        borrower.post(`/api/v1/bookings/${booking.id}/cancel`, {
+          reason: 'Changed my mind.',
+          expectedVersion: version,
+        }),
+        owner.post(`/api/v1/bookings/${booking.id}/approve`, { expectedVersion: version }),
       ]);
       const statuses = results.map((result) =>
         result.status === 'fulfilled' ? result.value.status : 'rejected',

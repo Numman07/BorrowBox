@@ -17,16 +17,27 @@ import { NotificationsService } from './notifications.service';
 export class NotificationReminderScheduler implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationReminderScheduler.name);
   private timer: NodeJS.Timeout | undefined;
+  private emailTimer: NodeJS.Timeout | undefined;
 
   constructor(private readonly notificationsService: NotificationsService) {}
 
   onModuleInit(): void {
     this.timer = setInterval(() => void this.sendPickupReminders(), 60 * 60 * 1000);
     this.timer.unref();
+    this.emailTimer = setInterval(
+      () =>
+        void this.notificationsService
+          .deliverPendingEmails()
+          .then(() => this.notificationsService.cleanupExpiredIdempotency())
+          .catch(() => undefined),
+      60 * 1000,
+    );
+    this.emailTimer.unref();
   }
 
   onModuleDestroy(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
+    if (this.emailTimer !== undefined) clearInterval(this.emailTimer);
   }
 
   async sendPickupReminders(): Promise<void> {

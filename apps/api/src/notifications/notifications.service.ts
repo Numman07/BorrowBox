@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma, type NotificationType, type TargetType } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { MailService } from '../mail/mail.service';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -67,7 +68,10 @@ function toResponse(row: {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
 
   /** Create one notification inside an existing transaction. */
   async createInTransaction(
@@ -84,7 +88,127 @@ export class NotificationsService {
         targetId: input.targetId,
       },
     });
-    return toResponse(created);
+    const response = toResponse(created);
+    // Opt-in email copy (Phase 12): delivered after the
+    // business transaction commits, deduplicated by
+    // emailSentAt, retried by the scheduler on failure.
+    const timer = setTimeout(() => {
+      void this.deliverEmail(created.id).catch((error: unknown) =>
+        this.logger.error('Notification email delivery failed.', error),
+      );
+    }, 300);
+    timer.unref();
+    return response;
+  }
+
+  /** Send the email copy of one notification when the member
+   * opted in. Mandatory account notices are sent separately by
+   * the auth flows and never depend on this preference. */
+  async deliverEmail(notificationId: string): Promise<boolean> {
+    try {
+      const notification = await this.prisma.notification.findUnique({
+        where: { id: notificationId },
+      });
+      if (notification === null || notification.emailSentAt !== null) return false;
+      // Recipient may have been removed after queueing: fetch
+      // separately so a vanished user is a safe no-op, never an
+      // inconsistent-relation crash in background work.
+      const user = await this.prisma.user.findUnique({
+        where: { id: notification.userId },
+        select: { email: true, displayName: true, deletedAt: true },
+      });
+      if (user === null || user.deletedAt !== null) return false;
+      const preference = await this.prisma.notificationPreference.findUnique({
+        where: { userId: notification.userId },
+      });
+      if (preference === null || !preference.emailEnabled) return false;
+      if (notification.type === 'MESSAGE_RECEIVED' && !preference.messageEmails) return false;
+      if (notification.type !== 'MESSAGE_RECEIVED' && !preference.bookingEmails) return false;
+      // Temporary claim, separate from successful delivery;
+      // stale claims (>5 min, interrupted worker) are recovered.
+      const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+      const claimed = await this.prisma.notification.updateMany({
+        where: {
+          id: notificationId,
+          emailSentAt: null,
+          emailAttempts: { lt: 3 },
+          OR: [{ emailClaimedAt: null }, { emailClaimedAt: { lt: staleBefore } }],
+        },
+        data: { emailClaimedAt: new Date(), emailAttempts: { increment: 1 } },
+      });
+      if (claimed.count !== 1) return false;
+      try {
+        await this.mail.sendEmail({
+          to: user.email,
+          subject: notification.title,
+          text: `Hi ${user.displayName},\n\n${notification.body}\n\nOpen BorrowBox to see the details. You can turn these emails off in your profile.`,
+        });
+      } catch {
+        await this.prisma.notification
+          .updateMany({ where: { id: notificationId }, data: { emailClaimedAt: null } })
+          .catch(() => undefined);
+        return false;
+      }
+      await this.prisma.notification.updateMany({
+        where: { id: notificationId },
+        data: { emailSentAt: new Date(), emailClaimedAt: null },
+      });
+      return true;
+    } catch (error) {
+      this.logger.error('Notification email delivery failed.', error);
+      return false;
+    }
+  }
+
+  /** Retry unsent opted-in notification emails (bounded). */
+  async deliverPendingEmails(limit = 50): Promise<{ sent: number }> {
+    // Eligible rows only: opted-out history must not consume
+    // the batch ahead of deliverable mail.
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+    const pending = await this.prisma.notification.findMany({
+      where: {
+        emailSentAt: null,
+        emailAttempts: { lt: 3 },
+        user: { deletedAt: null },
+        AND: [
+          { OR: [{ emailClaimedAt: null }, { emailClaimedAt: { lt: staleBefore } }] },
+          {
+            OR: [
+              {
+                type: 'MESSAGE_RECEIVED',
+                user: { notificationPreference: { emailEnabled: true, messageEmails: true } },
+              },
+              {
+                type: { not: 'MESSAGE_RECEIVED' },
+                user: { notificationPreference: { emailEnabled: true, bookingEmails: true } },
+              },
+            ],
+          },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+      select: { id: true },
+    });
+    let sent = 0;
+    for (const row of pending) {
+      if (await this.deliverEmail(row.id)) sent += 1;
+    }
+    return { sent };
+  }
+
+  /** Bounded cleanup of expired idempotency records. */
+  async cleanupExpiredIdempotency(limit = 500): Promise<number> {
+    const expired = await this.prisma.idempotencyRecord.findMany({
+      where: { expiresAt: { lt: new Date() } },
+      take: limit,
+      select: { id: true },
+    });
+    if (expired.length === 0) return 0;
+    const result = await this.prisma.idempotencyRecord.deleteMany({
+      where: { id: { in: expired.map((row) => row.id) } },
+    });
+    return result.count;
   }
 
   async listForUser(

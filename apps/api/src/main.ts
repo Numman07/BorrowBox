@@ -29,6 +29,7 @@ async function bootstrap(): Promise<void> {
 
   const webOrigin = config.get('WEB_ORIGIN', { infer: true });
   const port = config.get('PORT', { infer: true });
+  const host = config.get('HOST', { infer: true });
 
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: webOrigin, credentials: true });
@@ -133,6 +134,7 @@ async function bootstrap(): Promise<void> {
     'GET /api/v1/users/{id}/avatar',
     'GET /api/v1/users/{id}/reviews',
     'GET /api/v1/users/{id}/listings',
+    'GET /api/v1/settings/public',
   ]);
   const OPTIONAL_SESSION_OPERATIONS = new Set([
     'GET /api/v1/listings/{slug}',
@@ -145,6 +147,7 @@ async function bootstrap(): Promise<void> {
     'POST /api/v1/auth/forgot-password',
     'POST /api/v1/auth/reset-password',
     'POST /api/v1/auth/verify-email',
+    'POST /api/v1/auth/confirm-email-change',
   ]);
   const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
   const CSRF_HEADER = {
@@ -244,8 +247,10 @@ async function bootstrap(): Promise<void> {
 
   SwaggerModule.setup('api/docs', app, swaggerDocument);
 
-  await app.listen(port);
-  logger.log(`BorrowBox API listening on http://localhost:${port}/api/v1`);
+  // Loopback by default (S1): personal data stays on this PC
+  // unless HOST is explicitly configured otherwise.
+  await app.listen(port, host);
+  logger.log(`BorrowBox API listening on http://${host}:${port}/api/v1`);
   logger.log(`Health: http://localhost:${port}/api/v1/health/live`);
 }
 

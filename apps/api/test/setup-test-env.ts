@@ -17,3 +17,7 @@
 import { resolveTestDatabaseUrl } from './db/test-database-url';
 
 process.env.DATABASE_URL = resolveTestDatabaseUrl();
+
+// Phase 11 MFA tests need a key: fixed synthetic test key
+// (32 zero bytes, base64). Never used outside tests.
+process.env.MFA_ENCRYPTION_KEY ??= Buffer.alloc(32).toString('base64');
