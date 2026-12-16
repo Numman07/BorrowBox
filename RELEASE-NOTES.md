@@ -194,8 +194,8 @@ important ones for an operator:
 
 ### Next steps (prioritized)
 
-1. Independent review of this package (ChatGPT) and the
-   fixes it asks for.
+1. Independent review of this package and any fixes it
+   asks for.
 2. Owner review of the legal pages (or a lawyer).
 3. Prisma major-upgrade decision (deepmerge-ts advisory).
 4. SMTP against a real server, then email notifications.

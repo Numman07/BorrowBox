@@ -9,8 +9,7 @@ and return.
 > including email change, admin MFA, platform settings,
 > deletion completion, support tickets, idempotency and the
 > CI Save-button test correction; awaiting final independent
-> review — not deployed.** Windows quick start: `START-HERE.md`
-> (Bangla). The
+> review — not deployed.** Windows quick start: `START-HERE.md`. The
 > monorepo, PostgreSQL 16, Prisma 6.19.3, all 18 blueprint
 > entities + 4 auth tables + saved items + user blocks (35 tables), database-level
 > integrity (CHECK constraints + a booking overlap exclusion
