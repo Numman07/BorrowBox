@@ -54,3 +54,12 @@ the first `REPORT_STATUS` audit row.
   (`docs/database/schema.md`).
 - No identity verification: trust comes from reviews, reports
   and moderation, not documents.
+
+## General support tickets (Phase 12)
+
+Members open private support tickets from `/support` (general,
+account, booking, safety, technical) — separate from misconduct
+reports and booking disputes. Staff work the queue in Admin →
+Support; staff-only notes are never shown to the member. A
+member may hold at most 5 open tickets. Staff replies notify
+the member in-app (and by email when opted in).

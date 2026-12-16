@@ -70,8 +70,14 @@ async function seedUser(
       tokenHash: sha256Hex(sessionToken),
       csrfTokenHash: sha256Hex(csrfToken),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      mfaVerifiedAt: role === 'ADMIN' ? new Date() : null,
     },
   });
+  if (role === 'ADMIN') {
+    await prisma.mfaCredential.create({
+      data: { userId: user.id, secretCiphertext: 'e2e-test-only', confirmedAt: new Date() },
+    });
+  }
   return { id: user.id, email, sessionToken, csrfToken };
 }
 
