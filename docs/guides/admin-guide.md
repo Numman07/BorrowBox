@@ -123,3 +123,32 @@ bookings, reports, disputes, reviews by status), **Reports**,
    user individually.
 5. Record the reason on every action — the audit log is what
    the next moderator (and the user, if they appeal) will read.
+
+## Phase 11–12 admin tools
+
+- **Settings**: site name, support email/info, announcement and
+  prohibited-items policy. Every change needs a reason, is
+  version-checked, kept in history and can be restored.
+- **Support**: member ticket queue with staff-only notes.
+- **Deletion requests**: preview (dry run), hold/release,
+  cancel (restores the account) and complete erasure. Live
+  bookings, open disputes and the last admin block completion.
+- **Audit chain**: "Verify audit chain" recomputes the
+  tamper-evident hash chain; legacy pre-chain rows are reported
+  separately.
+- **MFA**: administrators with confirmed MFA must verify each
+  session before admin tools open. Promotion to ADMIN requires
+  the target to have MFA confirmed (first-admin bootstrap
+  excepted).
+
+## Lost authenticator device (local owner recovery)
+
+Admin tools require confirmed MFA and a verified session;
+there is no email bypass. If the owner loses the device and
+recovery codes, recovery is a local, physical-access
+procedure: stop the API, connect to PostgreSQL as the
+database owner, delete the admin's row from
+`mfa_credentials`, restart, sign in with the password and
+enroll a new authenticator immediately. Record the incident.
+Anyone with database-owner access already controls the data,
+so protect that account and the MFA_ENCRYPTION_KEY backup.

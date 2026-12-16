@@ -69,8 +69,14 @@ async function seedUser(
       tokenHash: sha256Hex(sessionToken),
       csrfTokenHash: sha256Hex(csrfToken),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      mfaVerifiedAt: role === 'ADMIN' ? new Date() : null,
     },
   });
+  if (role === 'ADMIN') {
+    await prisma.mfaCredential.create({
+      data: { userId: user.id, secretCiphertext: 'e2e-test-only', confirmedAt: new Date() },
+    });
+  }
   return { id: user.id, email, sessionToken, csrfToken };
 }
 
@@ -283,6 +289,8 @@ test('mobile header: every navigation item is visible and reachable at the mobil
   await assertNoOverflow(page);
 
   const nav = page.getByRole('navigation', { name: 'Main navigation' }).last();
+  // Member links render after the session resolves.
+  await expect(nav.getByRole('link', { name: 'Saved' })).toBeVisible();
   const links = nav.getByRole('link');
   const count = await links.count();
   expect(count).toBeGreaterThanOrEqual(5);
@@ -420,7 +428,7 @@ test('keyboard-only: browse, open a listing, save it, and reach Saved items', as
   await expect(page).toHaveURL(/\/listings\//);
   await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
   const listingSlug = page.url().split('/').pop();
-  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
+  const saveButton = page.getByRole('button', { name: /^(Save|Saved)$/ });
   await saveButton.focus();
   await expect(saveButton).toBeFocused();
   // The focused control has a visible outline.
@@ -486,16 +494,24 @@ test('core pages fit at 360px, 768px and 1280px with no horizontal overflow', as
     }
   }
   // Primary touch targets are at least 44px tall on a phone:
-  // the Save button on a listing detail page.
+  // the Save button on a listing detail page. Create the
+  // listing in this test so browse state from earlier tests
+  // (own listings, saved state, empty results) cannot decide
+  // which button gets measured.
+  const title = `UX Touch Drill ${RUN}`;
+  const ownerCtx = await loggedInContext(browser, owner);
+  await createPublishedListing(ownerCtx, title);
+  await ownerCtx.close();
   await page.setViewportSize({ width: 360, height: 900 });
   await page.goto('/browse');
-  // The first card's image link (inside an article). The header's
-  // "Create a listing" link also matches /listings/ but is not
-  // inside an article, so scope to the card.
-  const firstCard = page.locator('article a[href^="/listings/"]').first();
-  await firstCard.click();
-  const saveButton = page.getByRole('button', { name: 'Save' }).first();
+  await page.getByRole('link', { name: title }).first().click();
+  // Wait for the detail page so we never measure the outgoing
+  // browse card's button (CI run 49352240184 measured 0px).
+  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
   await expect(saveButton).toBeVisible();
-  expect((await saveButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect
+    .poll(async () => (await saveButton.boundingBox())?.height ?? 0)
+    .toBeGreaterThanOrEqual(44);
   await ctx.close();
 });

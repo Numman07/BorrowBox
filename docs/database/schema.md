@@ -2,7 +2,7 @@
 
 Final local review (14 Dec 2026). Source of truth:
 `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. 24 tables: the 18 Phase 2
+`apps/api/prisma/migrations/`. 35 tables (Phase 11–14 added email-change, MFA, settings, idempotency, support, notification-preference and analytics tables): the 18 Phase 2
 entities plus the 4 Phase 3 auth tables (`sessions`,
 `email_verification_tokens`, `password_reset_tokens`,
 `account_deletion_requests`), the Phase 9 `saved_items`

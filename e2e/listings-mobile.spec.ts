@@ -42,7 +42,7 @@ test('mobile: register and create a listing without horizontal overflow', async 
 
   // And it is listed in My listings after the reload.
   await page.goto('/my-listings');
-  await expect(page.getByRole('link', { name: title })).toBeVisible();
+  await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
 
   // No horizontal overflow on the edit page or the browse page.
   for (const url of ['/listings/new', '/browse']) {

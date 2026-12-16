@@ -1,0 +1,4617 @@
+{
+  "info": {
+    "name": "BorrowBox API (local)",
+    "description": "Generated from the live OpenAPI document by scripts/generate-postman.mjs. Start the API locally, import the BorrowBox-Local environment, log in, then copy the borrowbox_csrf cookie into csrfToken. Sensitive steps (MFA codes, email-change tokens) are manual: read them from your authenticator app / local mail outbox, never from this file.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /api/v1/health/live",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/health/live",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health",
+                "live"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/health/ready",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/health/ready",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "health",
+                "ready"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /api/v1/auth/register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"example\",\n  \"email\": \"ayesha.demo@borrowbox.local\",\n  \"password\": \"example\",\n  \"acceptTerms\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ayesha.demo@borrowbox.local\",\n  \"password\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "refresh"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/forgot-password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "forgot-password"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ayesha.demo@borrowbox.local\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/reset-password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "reset-password"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"example\",\n  \"newPassword\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/verify-email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "verify-email"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/resend-verification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "resend-verification"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/users/me/email-change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newEmail\": \"new@example.com\",\n  \"password\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/users/me/email-change",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "DELETE /api/v1/users/me/email-change",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/email-change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "email-change"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/users/me/mfa",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "mfa"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "DELETE /api/v1/users/me/mfa",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/mfa",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "mfa"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"example\",\n  \"code\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/users/me/mfa/enroll",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/mfa/enroll",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "mfa",
+                "enroll"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/users/me/mfa/confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/mfa/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "mfa",
+                "confirm"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/users/me/mfa/verify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/mfa/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "mfa",
+                "verify"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/users/me/mfa/recovery-codes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/mfa/recovery-codes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "mfa",
+                "recovery-codes"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/users/me/notification-preferences",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/notification-preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "notification-preferences"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/users/me/notification-preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/notification-preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "notification-preferences"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailEnabled\": true,\n  \"bookingEmails\": true,\n  \"messageEmails\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/auth/confirm-email-change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/confirm-email-change",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "confirm-email-change"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "GET /api/v1/users/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/users/me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"example\",\n  \"bio\": \"example\",\n  \"approximateArea\": \"example\",\n  \"preferredContact\": \"IN_APP\",\n  \"timezone\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/users/me",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"example\",\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/users/me/password",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "password"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"example\",\n  \"newPassword\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/users/me/blocks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/blocks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "blocks"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/users/{id}/block",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/:id/block",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":id",
+                "block"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "DELETE /api/v1/users/{id}/block",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/:id/block",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":id",
+                "block"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/users/{id}/public",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/:id/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":id",
+                "public"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/users/{id}/listings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/:id/listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":id",
+                "listings"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "example",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/users/me/avatar",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/me/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                "me",
+                "avatar"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/users/{id}/avatar",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/:id/avatar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":id",
+                "avatar"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listings",
+      "item": [
+        {
+          "name": "GET /api/v1/listings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "condition",
+                  "value": "NEW",
+                  "disabled": true
+                },
+                {
+                  "key": "lendingMode",
+                  "value": "FREE",
+                  "disabled": true
+                },
+                {
+                  "key": "area",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "availableFrom",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "availableTo",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "newest",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/listings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"example\",\n  \"description\": \"example\",\n  \"categoryId\": \"{{exampleUuid}}\",\n  \"condition\": \"NEW\",\n  \"lendingMode\": \"FREE\",\n  \"optionalFee\": 1,\n  \"feeCurrency\": \"example\",\n  \"depositAmount\": 1,\n  \"brand\": \"example\",\n  \"model\": \"example\",\n  \"replacementValue\": 1,\n  \"includedAccessories\": \"example\",\n  \"pickupArea\": \"example\",\n  \"rules\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/listings/mine",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                "mine"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "DRAFT",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/listings/{slug}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:slug",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":slug"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/listings/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"example\",\n  \"description\": \"example\",\n  \"categoryId\": \"{{exampleUuid}}\",\n  \"condition\": \"NEW\",\n  \"lendingMode\": \"FREE\",\n  \"optionalFee\": 1,\n  \"feeCurrency\": \"example\",\n  \"depositAmount\": 1,\n  \"brand\": \"example\",\n  \"model\": \"example\",\n  \"replacementValue\": 1,\n  \"includedAccessories\": \"example\",\n  \"pickupArea\": \"example\",\n  \"rules\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/listings/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/listings/{id}/publish",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "publish"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/listings/{id}/pause",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/pause",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "pause"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/listings/{id}/archive",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "archive"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/listings/{id}/images",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "images"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/v1/listings/{id}/images/{imageId}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/images/:imageId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "images",
+                ":imageId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                },
+                {
+                  "key": "imageId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/listings/{slug}/images/{imageId}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:slug/images/:imageId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":slug",
+                "images",
+                ":imageId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "{{exampleUuid}}"
+                },
+                {
+                  "key": "imageId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PUT /api/v1/listings/{id}/availability-blocks",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/availability-blocks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "availability-blocks"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"blocks\": [\n    {\n      \"startAt\": \"example\",\n      \"endAt\": \"example\",\n      \"reason\": \"example\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/listings/{id}/availability",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/availability",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "availability"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "GET /api/v1/bookings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "borrowed",
+                  "disabled": false
+                },
+                {
+                  "key": "status",
+                  "value": "ACTIVE",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "example",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/bookings/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "approve"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/reject",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "reject"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/cancel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "cancel"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/ready-for-pickup",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/ready-for-pickup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "ready-for-pickup"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conditionNotes\": \"example\",\n  \"note\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/confirm-pickup",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/confirm-pickup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "confirm-pickup"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conditionNotes\": \"example\",\n  \"note\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/request-return",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/request-return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "request-return"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conditionNotes\": \"example\",\n  \"note\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/confirm-return",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/confirm-return",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "confirm-return"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conditionNotes\": \"example\",\n  \"note\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/disputes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/disputes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "disputes"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\",\n  \"description\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/evidence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/evidence",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "evidence"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/bookings/{id}/evidence/{attachmentId}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/evidence/:attachmentId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "evidence",
+                ":attachmentId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                },
+                {
+                  "key": "attachmentId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "DELETE /api/v1/bookings/{id}/evidence/{attachmentId}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/evidence/:attachmentId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "evidence",
+                ":attachmentId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                },
+                {
+                  "key": "attachmentId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/listings/{id}/bookings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/listings/:id/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "listings",
+                ":id",
+                "bookings"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startAt\": \"example\",\n  \"endAt\": \"example\",\n  \"acceptPickupRules\": true,\n  \"requestMessage\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "GET /api/v1/notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "unreadOnly",
+                  "value": "true",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/notifications/{id}/read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/:id/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                ":id",
+                "read"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/notifications/read-all",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "read-all"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Messages",
+      "item": [
+        {
+          "name": "GET /api/v1/bookings/{id}/messages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "before",
+                  "value": "{{exampleUuid}}",
+                  "disabled": true
+                },
+                {
+                  "key": "after",
+                  "value": "{{exampleUuid}}",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/messages",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "messages"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/bookings/{id}/messages/read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/messages/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "messages",
+                "read"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reviews",
+      "item": [
+        {
+          "name": "POST /api/v1/bookings/{id}/reviews",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/bookings/:id/reviews",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "bookings",
+                ":id",
+                "reviews"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 1,\n  \"comment\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/users/{id}/reviews",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/:id/reviews",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "users",
+                ":id",
+                "reviews"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "POST /api/v1/reports",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetType\": \"USER\",\n  \"targetId\": \"{{exampleUuid}}\",\n  \"reason\": \"SCAM_SUSPICION\",\n  \"description\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/reports/{id}/evidence",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reports/:id/evidence",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                ":id",
+                "evidence"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/reports/{id}/evidence/{attachmentId}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/reports/:id/evidence/:attachmentId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                ":id",
+                "evidence",
+                ":attachmentId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                },
+                {
+                  "key": "attachmentId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "GET /api/v1/admin/dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "dashboard"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reports"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "OPEN",
+                  "disabled": true
+                },
+                {
+                  "key": "targetType",
+                  "value": "USER",
+                  "disabled": true
+                },
+                {
+                  "key": "assignedToId",
+                  "value": "{{exampleUuid}}",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/reports/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/reports/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reports",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/reports/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/reports/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reports",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"OPEN\",\n  \"assignedToId\": \"{{exampleUuid}}\",\n  \"note\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "ACTIVE",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "USER",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/users/{id}/status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id",
+                "status"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/users/{id}/role",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id/role",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id",
+                "role"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"USER\",\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/users/{id}/warn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/:id/warn",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                ":id",
+                "warn"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/listings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "listings"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "DRAFT",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/listings/{id}/moderation",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/listings/:id/moderation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "listings",
+                ":id",
+                "moderation"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"HIDE\",\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/disputes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/disputes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "disputes"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "OPEN",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/disputes/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/disputes/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "disputes",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/disputes/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/disputes/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "disputes",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resolution\": \"RESOLVED_RETURNED\",\n  \"bookingOutcome\": \"CANCELLED\",\n  \"resolutionNote\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Staff delivery of one booking evidence file (correction\nB): the ordinary booking evidence route stays\nparticipant-only, so the case view uses this explicitly\nauthorized route. A GET, so no CSRF token is needed; the\nsession cookie alone authorizes it, and the access is\naudited in the service.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/bookings/:id/evidence/:attachmentId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "bookings",
+                ":id",
+                "evidence",
+                ":attachmentId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                },
+                {
+                  "key": "attachmentId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/reviews",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/reviews",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/reviews/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/reviews/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "reviews",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PENDING\",\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "categories"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/categories",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "categories"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"example\",\n  \"slug\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/categories/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/categories/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "categories",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/audit-logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/audit-logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "actorId",
+                  "value": "{{exampleUuid}}",
+                  "disabled": true
+                },
+                {
+                  "key": "targetType",
+                  "value": "USER",
+                  "disabled": true
+                },
+                {
+                  "key": "targetId",
+                  "value": "{{exampleUuid}}",
+                  "disabled": true
+                },
+                {
+                  "key": "action",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "example",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/settings/public",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/settings/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "settings",
+                "public"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "PATCH /api/v1/admin/settings/{key}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/settings/:key",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings",
+                ":key"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"example\",\n  \"expectedVersion\": 1,\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/settings/{key}/history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/settings/:key/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings",
+                ":key",
+                "history"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/settings/{key}/restore",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/settings/:key/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "settings",
+                ":key",
+                "restore"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/deletion-requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/deletion-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "deletion-requests"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "example",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/deletion-requests/{id}/preview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/deletion-requests/:id/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "deletion-requests",
+                ":id",
+                "preview"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/deletion-requests/{id}/hold",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/deletion-requests/:id/hold",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "deletion-requests",
+                ":id",
+                "hold"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/deletion-requests/{id}/release",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/deletion-requests/:id/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "deletion-requests",
+                ":id",
+                "release"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/deletion-requests/{id}/cancel",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/deletion-requests/:id/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "deletion-requests",
+                ":id",
+                "cancel"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/deletion-requests/{id}/complete",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/deletion-requests/:id/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "deletion-requests",
+                ":id",
+                "complete"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"example\",\n  \"execute\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/audit-logs/verify",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/audit-logs/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "audit-logs",
+                "verify"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/support/tickets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/support/tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "support",
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "example",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/admin/support/tickets/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/support/tickets/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "support",
+                "tickets",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/admin/support/tickets/{id}/replies",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/support/tickets/:id/replies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "support",
+                "tickets",
+                ":id",
+                "replies"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"example\",\n  \"status\": \"OPEN\",\n  \"staffOnly\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Saved items",
+      "item": [
+        {
+          "name": "GET /api/v1/saved",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/saved",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "saved"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "1",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/saved/{listingId}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/saved/:listingId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "saved",
+                ":listingId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "listingId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/saved/{listingId}",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/saved/:listingId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "saved",
+                ":listingId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "listingId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "DELETE /api/v1/saved/{listingId}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/saved/:listingId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "saved",
+                ":listingId"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "listingId",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Support",
+      "item": [
+        {
+          "name": "POST /api/v1/support/tickets",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/support/tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "support",
+                "tickets"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"example\",\n  \"category\": \"general\",\n  \"body\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/support/tickets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/support/tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "support",
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "example",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "example",
+                  "disabled": true
+                }
+              ],
+              "variable": []
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "GET /api/v1/support/tickets/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/support/tickets/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "support",
+                "tickets",
+                ":id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable."
+          }
+        },
+        {
+          "name": "POST /api/v1/support/tickets/{id}/replies",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/support/tickets/:id/replies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "support",
+                "tickets",
+                ":id",
+                "replies"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{exampleUuid}}"
+                }
+              ]
+            },
+            "description": "Session + CSRF cookies come from logging in first (Postman cookie jar). Copy the borrowbox_csrf cookie value into the csrfToken environment variable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

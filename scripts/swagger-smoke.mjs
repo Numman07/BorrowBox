@@ -34,6 +34,7 @@ const PUBLIC_OPERATIONS = new Set([
   'GET /api/v1/users/{id}/avatar',
   'GET /api/v1/users/{id}/reviews',
   'GET /api/v1/users/{id}/listings',
+  'GET /api/v1/settings/public',
 ]);
 
 // OptionalSessionAuthGuard: anonymous or session.
@@ -50,6 +51,7 @@ const CSRF_ONLY_OPERATIONS = new Set([
   'POST /api/v1/auth/forgot-password',
   'POST /api/v1/auth/reset-password',
   'POST /api/v1/auth/verify-email',
+  'POST /api/v1/auth/confirm-email-change',
 ]);
 
 const MULTIPART_OPERATIONS = new Set([
@@ -82,7 +84,7 @@ if (!res.ok) process.exit(1);
 const doc = await res.json();
 
 const paths = Object.entries(doc.paths ?? {});
-check('paths present', paths.length === 73, `${paths.length} paths`);
+check('paths present', paths.length === 99, `${paths.length} paths`);
 
 const schemas = doc.components?.schemas ?? {};
 const withProps = Object.entries(schemas).filter(
@@ -244,7 +246,7 @@ for (const [path, pathItem] of paths) {
     }
   }
 }
-check('operations present', operations === 84, `${operations} operations`);
+check('operations present', operations === 116, `${operations} operations`);
 check(
   'security declarations match the runtime guards',
   securityProblems.length === 0,
