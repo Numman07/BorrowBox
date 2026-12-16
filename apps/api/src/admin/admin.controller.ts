@@ -41,6 +41,7 @@ import { Roles } from '../auth/roles.decorator';
 import { CurrentSession, CurrentUser } from '../auth/current-user.decorator';
 import type { SessionUser } from '../auth/session.service';
 import { AdminService } from './admin.service';
+import { AdminMfaGuard } from '../account/mfa.guard';
 import {
   CreateCategoryDto,
   ListAuditLogsQueryDto,
@@ -73,7 +74,7 @@ import {
  */
 @ApiTags('Admin')
 @Controller('admin')
-@UseGuards(SessionAuthGuard, CsrfGuard, RolesGuard)
+@UseGuards(SessionAuthGuard, CsrfGuard, RolesGuard, AdminMfaGuard)
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 

@@ -204,3 +204,17 @@ important ones for an operator:
    states (Profile, Public profile, My listings, Messages).
 7. Shared store (Redis) for the message rate limit before any
    multi-instance deployment.
+
+## R4 final candidate (16 Dec 2026)
+
+Documentation/security/release verification round.
+READ-ME-FIRST.md added (missing through R3; guide was
+START-HERE.md + README.md). README test counts reconciled
+to evidence: API 452 (40 suites), Playwright 43 passed /
+21 skipped. security-review.md and dependency-audit.md
+added: per-process rate-limit limitation documented
+(single-instance deployment; shared store required for
+multi-instance), real SMTP NOT VERIFIED, Windows NOT
+VERIFIED, deepmerge-ts advisory is transitive via Prisma
+CLI chain, fix needs Prisma major upgrade (not forced).
+Not production-ready. Nothing pushed or deployed.

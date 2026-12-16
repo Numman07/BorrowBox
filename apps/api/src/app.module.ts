@@ -15,6 +15,9 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { SavedModule } from './saved/saved.module';
 import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
+import { AuditModule } from './common/audit.module';
+import { AccountModule } from './account/account.module';
+import { SupportModule } from './support/support.module';
 
 @Module({
   imports: [
@@ -29,6 +32,7 @@ import { UsersModule } from './users/users.module';
       envFilePath: join(__dirname, '..', '..', '..', '.env'),
     }),
     DatabaseModule,
+    AuditModule,
     HealthModule,
     AuthModule,
     UsersModule,
@@ -41,6 +45,8 @@ import { UsersModule } from './users/users.module';
     ReportsModule,
     AdminModule,
     SavedModule,
+    AccountModule,
+    SupportModule,
   ],
 })
 export class AppModule {}

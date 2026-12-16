@@ -5,11 +5,14 @@ community instead of buying them. People list items they own, others request
 them for a defined period, owners approve, and both sides record handover
 and return.
 
-> **Status: Phases 0–10 complete locally (13 Dec 2026), plus
-> two independent-review correction rounds (14 Dec 2026);
-> awaiting final independent review — not deployed.** The
+> **Status: Phases 0–14 complete locally (15 Dec 2026),
+> including email change, admin MFA, platform settings,
+> deletion completion, support tickets, idempotency and the
+> CI Save-button test correction; awaiting final independent
+> review — not deployed.** Windows quick start: `START-HERE.md`
+> (Bangla). The
 > monorepo, PostgreSQL 16, Prisma 6.19.3, all 18 blueprint
-> entities + 4 auth tables + saved items + user blocks (24 tables), database-level
+> entities + 4 auth tables + saved items + user blocks (35 tables), database-level
 > integrity (CHECK constraints + a booking overlap exclusion
 > constraint + a booking-owner trigger), version-controlled
 > migrations, idempotent seed data, server-side session auth
@@ -18,9 +21,9 @@ and return.
 > verified, and so are owner-managed listings: real PostgreSQL
 > full-text search, categories, publish/pause/archive/delete,
 > booking-terms lock, availability blocks and local image upload
-> with re-encoding and EXIF stripping — **437 API unit/e2e +
+> with re-encoding and EXIF stripping — **452 API unit/e2e +
 > 40 database integration tests, 93 frontend tests and
-> Playwright browser journeys (39 passed, 21 skipped by
+> Playwright browser journeys (43 passed, 21 skipped by
 > design: each skipped scenario runs on its intended
 > desktop/mobile project)**. Bookings with
 > approval/rejection/cancellation/expiry and the full
@@ -69,7 +72,7 @@ borrowbox/
 ├── apps/
 │   ├── api/                  # NestJS API — src/main.ts, src/app.module.ts
 │   │   ├── prisma/
-│   │   │   ├── schema.prisma       # 24 tables, 16 enums (blueprint §10)
+│   │   │   ├── schema.prisma       # 35 tables, 18 enums (blueprint §10)
 │   │   │   ├── migrations/         # version-controlled migrations
 │   │   │   ├── seed.ts             # idempotent dev seed (8 categories,
 │   │   │   │                       # 3 demo users, 12 listings, 11 bookings)
@@ -218,7 +221,7 @@ npm run dev        # API on :3000, web on :5173
 Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
 
 - `docs/database/ERD.md` — entity-relationship diagram (Mermaid).
-- `docs/database/schema.md` — all 24 tables, 16 enums, CHECK
+- `docs/database/schema.md` — all 35 tables, 18 enums, CHECK
   constraints, indexes, deletion behaviour, polymorphic-target
   integrity.
 - `docs/database/migrations.md` — migration workflow, shadow
@@ -256,7 +259,7 @@ Prisma 6.19.3 + PostgreSQL 16. Full detail in `docs/database/`:
 - `RELEASE-NOTES.md` — v0.1.0 release candidate notes and known
   limitations.
 
-In short: **24 tables** (the 18 blueprint entities — User,
+In short: **35 tables** (the 18 blueprint entities — User,
 UserProfile, Category, Listing, ListingImage, AvailabilityBlock,
 Booking, BookingEvent, Handover, ReturnRecord, Conversation,
 Message, Notification, Review, Report, Dispute, Attachment,
@@ -599,10 +602,10 @@ reviews, reviewCount, averageRating }`).
 npm ci              # clean install — exit 0
 npm run lint        # ESLint 10, type-aware — clean
 npm run typecheck   # API + web + e2e — clean
-npm test            # Jest + Supertest — 39 suites, 437 tests, all pass
+npm test            # Jest + Supertest — 40 suites, 452 tests, all pass
 npm run test:db     # database integration — 6 suites, 40 tests, all pass
 npm run test:web    # Vitest + Testing Library — 93 tests, all pass
-npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 39 passed, 21 skipped by design
+npm run test:e2e    # Playwright, real API + isolated PostgreSQL — 43 passed, 21 skipped by design
 npm run build       # nest build + vite build — both pass
 npm run format:check # Prettier — clean
 npm run prisma:validate # schema valid
@@ -681,7 +684,7 @@ share one database and truncate between tests.
 
 | Suite                                             | What it proves                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 24 tables (18 entities + 4 auth tables + saved items + user blocks); `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                             |
+| `test/db/database-connectivity.spec.ts` (7 tests) | `SELECT 1` as the app user on the test DB; exactly the 35 tables (18 entities + 4 auth tables + saved items + user blocks); `citext` + `btree_gist` installed; init migration recorded; `startAt` is `timestamptz`; connected user equals the user from the test URL (not hardcoded); connected role is NOSUPERUSER / NOCREATEDB / NOCREATEROLE with LOGIN                                                                             |
 | `test/db/database-integrity.spec.ts` (10 tests)   | Duplicate email rejected case-insensitively; duplicate slugs/names; rating 0/6 rejected, 1/5 accepted; one review per reviewer per booking; self-review rejected; end ≤ start rejected (booking + availability block); owner = borrower rejected; booking owner ≠ listing owner rejected (trigger, including a disguised self-booking); negative fee rejected; FK violation; one profile/handover/return/conversation per booking/user |
 | `test/db/database-overlap.spec.ts` (9 tests)      | Multiple PENDING coexist; second overlapping approval rejected by the exclusion constraint; adjacent ranges both approve; same dates on different listings OK; rejected/cancelled don't block; cancelling an approval frees dates; READY_FOR_PICKUP, RETURN_REQUESTED and live DISPUTED block; COMPLETED and post-return DISPUTED don't block                                                                                          |
 | `test/db/database-concurrency.spec.ts` (1 test)   | Two independent transactions approving overlapping bookings concurrently — exactly one succeeds, the other fails with the exclusion constraint (or, rarely, a PostgreSQL deadlock abort, which preserves the same 1 APPROVED + 1 PENDING invariant and is accepted by the test — see `docs/database/schema.md` / the test comment), DB left with 1 APPROVED + 1 PENDING                                                                |
@@ -867,3 +870,16 @@ Per the blueprint §21: Phase 0 Discovery ✓, Phase 1 Foundation ✓,
 **Phase 4 Listings ✓**, **Phase 5 Booking Engine ✓**, **Phase 6 Handover & Return ✓**,
 **Phase 7 Communication ✓**, **Phase 8 Trust & Admin ✓**, **Phase 9 UX Hardening ✓**,
 Phase 10 QA & Release ✓ (local; final independent review pending, not deployed).
+
+## Upgrade safety (existing data)
+
+Pause writers, take a verified backup first
+(`npm run local:backup`), then run
+`npm run prisma:migrate:deploy`. That command first runs
+`scripts/check-upgrade.mjs` (read-only) and stops before
+migrating if duplicate settings revisions or multiple
+pending email changes exist. Reconcile with
+`scripts/migration-preflight.sql` (transactional, archives
+every conflicting row, never auto-deletes), then rerun.
+Direct `prisma migrate deploy` bypasses the check — do not
+use it on existing data.

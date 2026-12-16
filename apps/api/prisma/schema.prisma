@@ -51,8 +51,24 @@ enum AccountStatus {
 /// process in a later phase; Phase 3 only records the request.
 enum DeletionRequestStatus {
   PENDING
+  ON_HOLD
   COMPLETED
   CANCELLED
+}
+
+enum EmailChangeStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  SUPERSEDED
+}
+
+enum SupportTicketStatus {
+  OPEN
+  WAITING_MEMBER
+  WAITING_STAFF
+  RESOLVED
+  CLOSED
 }
 
 enum ContactMethod {
@@ -130,6 +146,7 @@ enum NotificationType {
   DISPUTE_UPDATED
   ACCOUNT_WARNING
   REPORT_UPDATED
+  MESSAGE_RECEIVED
 }
 
 /// Blueprint §5.8 report categories.
@@ -235,6 +252,15 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   deletionRequests        AccountDeletionRequest[] @relation("DeletionRequestUser")
   deletionRequestsResolved AccountDeletionRequest[] @relation("DeletionRequestResolver")
+  emailChangeRequests     EmailChangeRequest[]
+  mfaCredential           MfaCredential?
+  platformSettingsUpdated PlatformSetting[]        @relation("PlatformSettingUpdater")
+  supportTickets          SupportTicket[]          @relation("SupportTicketMember")
+  supportTicketsAssigned  SupportTicket[]          @relation("SupportTicketAssignee")
+  supportMessages         SupportMessage[]
+  idempotencyRecords      IdempotencyRecord[]
+  analyticsEvents         AnalyticsEvent[]
+  notificationPreference  NotificationPreference?
 
   @@map("users")
 }
@@ -284,6 +310,10 @@ model Session {
   /// authenticated. Used for the reauthentication check on
   /// admin role changes.
   authenticatedAt DateTime? @map("authenticated_at") @db.Timestamptz(3)
+  /// When this session completed the administrator MFA
+  /// challenge (Phase 11). Admin routes require it when the
+  /// account has an enrolled credential.
+  mfaVerifiedAt   DateTime? @map("mfa_verified_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -337,6 +367,9 @@ model AccountDeletionRequest {
   requestedAt DateTime              @default(now()) @map("requested_at") @db.Timestamptz(3)
   resolvedAt  DateTime?             @map("resolved_at") @db.Timestamptz(3)
   resolvedById String?              @map("resolved_by_id") @db.Uuid
+  holdReason  String?               @map("hold_reason") @db.VarChar(500)
+  reviewedAt  DateTime?             @map("reviewed_at") @db.Timestamptz(3)
+  completionNote String?            @map("completion_note") @db.VarChar(500)
 
   user       User  @relation("DeletionRequestUser", fields: [userId], references: [id], onDelete: Cascade)
   resolvedBy User? @relation("DeletionRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
@@ -471,6 +504,7 @@ model Booking {
   startAt        DateTime      @map("start_at") @db.Timestamptz(3)
   endAt          DateTime      @map("end_at") @db.Timestamptz(3)
   status         BookingStatus @default(PENDING)
+  version        Int           @default(1)
   requestMessage String?       @map("request_message") @db.VarChar(1000)
   approvedAt     DateTime?     @map("approved_at") @db.Timestamptz(3)
   cancelledAt    DateTime?     @map("cancelled_at") @db.Timestamptz(3)
@@ -483,6 +517,11 @@ model Booking {
   /// from this immutable time. Live disputes have returnedAt null
   /// and still block dates.
   returnedAt     DateTime?     @map("returned_at") @db.Timestamptz(3)
+  /// Durable agreement snapshot captured at approval (Phase
+  /// 11-14 security pass): the listing terms the parties agreed
+  /// to. Later listing edits never rewrite this record.
+  agreementSnapshot   Json?     @map("agreement_snapshot")
+  agreementCapturedAt DateTime? @map("agreement_captured_at") @db.Timestamptz(3)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -587,6 +626,9 @@ model Message {
 }
 
 model Notification {
+  emailSentAt DateTime? @map("email_sent_at") @db.Timestamptz(3)
+  emailAttempts Int     @default(0) @map("email_attempts")
+  emailClaimedAt DateTime? @map("email_claimed_at") @db.Timestamptz(3)
   id         String           @id @default(uuid()) @db.Uuid
   userId     String           @map("user_id") @db.Uuid
   type       NotificationType
@@ -684,6 +726,9 @@ model Dispute {
 }
 
 model Attachment {
+  removedAt   DateTime? @map("removed_at") @db.Timestamptz(3)
+  removedById String?   @map("removed_by_id") @db.Uuid
+  removalReason String? @map("removal_reason") @db.VarChar(500)
   id         String     @id @default(uuid()) @db.Uuid
   uploaderId String     @map("uploader_id") @db.Uuid
   targetType TargetType @map("target_type")
@@ -741,6 +786,13 @@ model AuditLog {
   targetType   TargetType @map("target_type")
   targetId     String     @map("target_id") @db.Uuid
   metadataJson Json?      @map("metadata_json")
+  /// Tamper-evident hash chain (Phase 11-14 security pass):
+  /// entryHash = SHA-256(prevHash + canonical entry fields).
+  /// Legacy rows predate the chain and carry null hashes; the
+  /// verifier reports them as the unchained prefix.
+  prevHash     String?    @map("prev_hash") @db.VarChar(64)
+  entryHash    String?    @unique @map("entry_hash") @db.VarChar(64)
+  requestId    String?    @map("request_id") @db.VarChar(64)
   /// Immutable: no updatedAt, never updated or deleted by the app.
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -750,4 +802,203 @@ model AuditLog {
   @@index([targetType, targetId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 11-14 local completion
+// ---------------------------------------------------------------------------
+
+/// Pending email change (Phase 11). The current address stays
+/// the sign-in address until the token sent to the new mailbox
+/// is confirmed. Only the token hash is stored.
+model EmailChangeRequest {
+  id         String            @id @default(uuid()) @db.Uuid
+  userId     String            @map("user_id") @db.Uuid
+  newEmail   String            @map("new_email") @db.Citext
+  tokenHash  String            @unique @map("token_hash") @db.VarChar(64)
+  status     EmailChangeStatus @default(PENDING)
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
+  usedAt     DateTime?         @map("used_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([newEmail, status])
+  @@map("email_change_requests")
+}
+
+/// Administrator TOTP credential (Phase 11). The secret is
+/// encrypted at rest with AES-256-GCM under MFA_ENCRYPTION_KEY;
+/// recovery codes are stored only as SHA-256 hashes.
+model MfaCredential {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @unique @map("user_id") @db.Uuid
+  secretCiphertext String    @map("secret_ciphertext")
+  confirmedAt      DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  lastUsedStep     BigInt?   @map("last_used_step")
+  failedAttempts   Int       @default(0) @map("failed_attempts")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recoveryCodes MfaRecoveryCode[]
+
+  @@map("mfa_credentials")
+}
+
+model MfaRecoveryCode {
+  id           String    @id @default(uuid()) @db.Uuid
+  credentialId String    @map("credential_id") @db.Uuid
+  codeHash     String    @unique @map("code_hash") @db.VarChar(64)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  credential MfaCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+
+  @@index([credentialId])
+  @@map("mfa_recovery_codes")
+}
+
+/// Typed platform settings (Phase 11). One row per allowlisted
+/// key; version supports optimistic concurrency; every change
+/// also writes a history row and an audit entry.
+model PlatformSetting {
+  key         String   @id @db.VarChar(64)
+  value       String   @db.Text
+  version     Int      @default(1)
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  updatedBy User?                    @relation("PlatformSettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  history   PlatformSettingHistory[]
+
+  @@map("platform_settings")
+}
+
+model PlatformSettingHistory {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @db.VarChar(64)
+  value       String   @db.Text
+  version     Int
+  changedById String?  @map("changed_by_id") @db.Uuid
+  reason      String   @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  setting PlatformSetting @relation(fields: [key], references: [key], onDelete: Cascade)
+
+  @@unique([key, version])
+  @@map("platform_setting_history")
+}
+
+/// Persistent idempotency for retryable writes (Phase 12).
+/// Scoped by actor + operation + key; the stored response is
+/// replayed for an identical retry and a conflicting payload
+/// under the same key is refused.
+model IdempotencyRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String   @map("actor_id") @db.Uuid
+  operation    String   @db.VarChar(64)
+  key          String   @db.VarChar(128)
+  requestHash  String   @map("request_hash") @db.VarChar(64)
+  responseJson Json     @map("response_json")
+  statusCode   Int      @map("status_code")
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@unique([actorId, operation, key])
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+/// General member support (Phase 12), distinct from reports
+/// and disputes. Staff-only notes live on messages flagged
+/// staffOnly and are never returned to the member.
+model SupportTicket {
+  id         String              @id @default(uuid()) @db.Uuid
+  memberId   String              @map("member_id") @db.Uuid
+  assigneeId String?             @map("assignee_id") @db.Uuid
+  subject    String              @db.VarChar(150)
+  category   String              @default("general") @db.VarChar(32)
+  status     SupportTicketStatus @default(OPEN)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  member   User             @relation("SupportTicketMember", fields: [memberId], references: [id], onDelete: Cascade)
+  assignee User?            @relation("SupportTicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  messages SupportMessage[]
+
+  @@index([memberId, createdAt])
+  @@index([status, createdAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  ticketId  String   @map("ticket_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  body      String   @db.VarChar(4000)
+  staffOnly Boolean  @default(false) @map("staff_only")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+/// Opt-in notification email preferences (Phase 12). One row
+/// per user; absence means email notifications are off.
+model NotificationPreference {
+  userId        String   @id @map("user_id") @db.Uuid
+  emailEnabled  Boolean  @default(false) @map("email_enabled")
+  bookingEmails Boolean  @default(true) @map("booking_emails")
+  messageEmails Boolean  @default(true) @map("message_emails")
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+/// Minimal first-party analytics (Phase 12): activation and
+/// request-conversion denominators. No third-party trackers,
+/// no IP addresses, aggregate staff views only.
+model AnalyticsEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  type      String   @db.VarChar(48)
+  listingId String?  @map("listing_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@index([listingId, type])
+  @@map("analytics_events")
+}
+
+/// Durable file-deletion work (review batch 1): erasure and
+/// evidence removal enqueue rows in the same transaction, a
+/// worker deletes the file and marks completion; failures stay
+/// visible and retryable instead of being swallowed.
+model FileCleanupTask {
+  id          String    @id @default(uuid()) @db.Uuid
+  storageKey  String    @map("storage_key") @db.VarChar(512)
+  kind        String    @db.VarChar(32)
+  reason      String    @db.VarChar(200)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error") @db.VarChar(500)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([completedAt, createdAt])
+  @@map("file_cleanup_tasks")
 }

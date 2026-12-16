@@ -34,3 +34,7 @@ playwright-report/
 
 # Prisma (added in Phase 2)
 # .env is already ignored above; generated client lives in node_modules
+
+# Local operations (Phase 13)
+backups/
+.local-state.json

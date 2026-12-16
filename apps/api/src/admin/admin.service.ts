@@ -19,6 +19,7 @@ import { PrismaService } from '../database/prisma.service';
 import { SessionService } from '../auth/session.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
+import { AuditService } from '../common/audit.service';
 
 export interface DashboardResponse {
   users: { total: number; byStatus: Record<string, number>; moderators: number; admins: number };
@@ -44,9 +45,11 @@ export interface DashboardResponse {
   /**
    * Blueprint §20 rates, computed live from booking events,
    * audit rows and table counts. A rate is null when its
-   * denominator is zero — never a fabricated 0. Activation and
-   * request conversion need view/profile-completion tracking
-   * the platform does not collect, so they are not reported.
+   * denominator is zero — never a fabricated 0. Activation =
+   * verified members who completed a profile area or took a
+   * first action (listing or booking request) / all members.
+   * Request conversion = booking requests / listing views
+   * (first-party analytics_events, owner views excluded).
    */
   analytics: {
     listingConversion: number | null;
@@ -57,6 +60,10 @@ export interface DashboardResponse {
     repeatUsageRate: number | null;
     medianTimeToFirstResponseHours: number | null;
     medianSafetyResponseHours: number | null;
+    activationRate: number | null;
+    requestConversionRate: number | null;
+    listingViews: number;
+    bookingRequests: number;
   };
 }
 
@@ -139,6 +146,7 @@ export class AdminService {
     private readonly sessions: SessionService,
     private readonly notifications: NotificationsService,
     private readonly storage: StorageService,
+    private readonly audit: AuditService,
   ) {}
 
   // -- Dashboard ---------------------------------------------------
@@ -247,6 +255,10 @@ export class AdminService {
         participant_users: bigint;
         median_response_hours: number | null;
         median_safety_hours: number | null;
+        members_total: bigint;
+        members_activated: bigint;
+        listing_views: bigint;
+        booking_requests: bigint;
       }[]
     >`
       WITH approved AS (
@@ -295,7 +307,17 @@ export class AdminService {
         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY hours)
           FROM first_response WHERE hours IS NOT NULL) AS median_response_hours,
         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY hours)
-          FROM first_moderation) AS median_safety_hours
+          FROM first_moderation) AS median_safety_hours,
+        (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS members_total,
+        (SELECT COUNT(*) FROM users u
+          WHERE u.deleted_at IS NULL AND u.email_verified_at IS NOT NULL
+            AND (EXISTS (SELECT 1 FROM user_profiles p
+                          WHERE p.user_id = u.id AND p.approximate_area IS NOT NULL)
+              OR EXISTS (SELECT 1 FROM listings l WHERE l.owner_id = u.id)
+              OR EXISTS (SELECT 1 FROM bookings b WHERE b.borrower_id = u.id))
+        ) AS members_activated,
+        (SELECT COUNT(*) FROM analytics_events WHERE type = 'listing_view') AS listing_views,
+        (SELECT COUNT(*) FROM analytics_events WHERE type = 'booking_requested') AS booking_requests
     `;
     const row = rows[0];
     const rate = (num: bigint, den: bigint): number | null =>
@@ -311,6 +333,10 @@ export class AdminService {
       repeatUsageRate: rate(row.repeat_users, row.participant_users),
       medianTimeToFirstResponseHours: hours(row.median_response_hours),
       medianSafetyResponseHours: hours(row.median_safety_hours),
+      activationRate: rate(row.members_activated, row.members_total),
+      requestConversionRate: rate(row.booking_requests, row.listing_views),
+      listingViews: Number(row.listing_views),
+      bookingRequests: Number(row.booking_requests),
     };
   }
 
@@ -646,6 +672,22 @@ export class AdminService {
       const target = await tx.user.findUnique({ where: { id } });
       if (target === null) throw new NotFoundException(NOT_FOUND_USER);
       this.forbidProtectedUser(adminId, target);
+      // Phase 11.2: administrator capabilities require MFA.
+      // Promotion to ADMIN needs a confirmed TOTP credential,
+      // unless no active admin exists yet (bootstrap).
+      if (dto.role === 'ADMIN' && target.role !== 'ADMIN') {
+        const credential = await tx.mfaCredential.findUnique({ where: { userId: id } });
+        const activeAdmins = await tx.user.count({
+          where: { role: 'ADMIN', status: 'ACTIVE', deletedAt: null },
+        });
+        if (credential?.confirmedAt == null && activeAdmins > 0) {
+          throw new ForbiddenException({
+            code: 'MFA_ENROLLMENT_REQUIRED',
+            message:
+              'This member must enroll in MFA (as a moderator first) before becoming an administrator.',
+          });
+        }
+      }
       const next = await tx.user.update({ where: { id }, data: { role: dto.role } });
       await this.writeAudit(tx, adminId, 'USER_ROLE', 'USER', id, {
         fromRole: target.role,
@@ -1276,15 +1318,7 @@ export class AdminService {
     targetId: string,
     metadata: Record<string, unknown>,
   ): Promise<void> {
-    await tx.auditLog.create({
-      data: {
-        actorId,
-        action,
-        targetType,
-        targetId,
-        metadataJson: metadata as Prisma.InputJsonValue,
-      },
-    });
+    await this.audit.append(tx, { actorId, action, targetType, targetId, metadata });
   }
 
   /**
