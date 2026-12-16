@@ -33,7 +33,15 @@ import {
   type UploadedImageFile,
 } from '../storage/image-validation';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AuditService } from '../common/audit.service';
 import { lockUserPair } from '../common/user-pair-lock';
+import { agreementTermsChanged, snapshotAgreement, type AgreementSnapshot } from './agreement';
+import {
+  findIdempotentReplay,
+  idempotencyRequestHash,
+  lockIdempotencyKey,
+  storeIdempotentResponse,
+} from '../common/idempotency';
 import {
   InvalidImageError,
   processListingImage,
@@ -98,6 +106,7 @@ export class BookingsService {
     private readonly config: ConfigService<Env, true>,
     private readonly storage: StorageService,
     private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
   ) {}
 
   // -- Reads -------------------------------------------------------
@@ -108,6 +117,7 @@ export class BookingsService {
     status: string | undefined,
     page: number,
     limit: number,
+    range?: { from?: Date; to?: Date },
   ): Promise<PaginatedBookings> {
     // Expire the caller's stale PENDING bookings BEFORE querying,
     // so the status filter and the total match the states actually
@@ -129,6 +139,10 @@ export class BookingsService {
       ...(status !== undefined
         ? { status: status as Prisma.EnumBookingStatusFilter['equals'] }
         : {}),
+      // Calendar date-range retrieval (Phase 12): half-open
+      // overlap with [from, to), no 50-per-side cutoff.
+      ...(range?.from !== undefined ? { endAt: { gt: range.from } } : {}),
+      ...(range?.to !== undefined ? { startAt: { lt: range.to } } : {}),
     };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.booking.count({ where }),
@@ -173,7 +187,7 @@ export class BookingsService {
         : booking;
     if (fresh === null) throw new NotFoundException(NOT_FOUND);
     const evidence = await this.prisma.attachment.findMany({
-      where: { targetType: 'BOOKING', targetId: id },
+      where: { targetType: 'BOOKING', targetId: id, removedAt: null },
       orderBy: { createdAt: 'asc' },
       select: { id: true, mimeType: true, sizeBytes: true, createdAt: true },
     });
@@ -186,7 +200,21 @@ export class BookingsService {
     userId: string,
     listingId: string,
     dto: CreateBookingDto,
+    idempotencyKey: string | null = null,
   ): Promise<BookingDetailResponse> {
+    const requestHash = idempotencyRequestHash({ listingId, ...dto });
+    if (idempotencyKey !== null) {
+      const replay = await this.prisma.$transaction(async (tx) =>
+        findIdempotentReplay<{ bookingId: string }>(
+          tx,
+          userId,
+          'booking.create',
+          idempotencyKey,
+          requestHash,
+        ),
+      );
+      if (replay !== null) return this.getBookingDetail(userId, replay.bookingId);
+    }
     const listing = await this.prisma.listing.findUnique({
       where: { id: listingId },
       include: { owner: { select: { id: true, status: true } } },
@@ -296,6 +324,22 @@ export class BookingsService {
       await Promise.resolve(
         tx.$queryRaw`SELECT "id" FROM "listings" WHERE "id" = ${listingId}::uuid FOR UPDATE`,
       );
+      if (idempotencyKey !== null) {
+        await lockIdempotencyKey(tx, userId, 'booking.create', idempotencyKey);
+        const replay = await findIdempotentReplay<{ bookingId: string }>(
+          tx,
+          userId,
+          'booking.create',
+          idempotencyKey,
+          requestHash,
+        );
+        if (replay !== null) {
+          return tx.booking.findUniqueOrThrow({
+            where: { id: replay.bookingId },
+            include: BOOKING_INCLUDE,
+          });
+        }
+      }
       const existing = await tx.booking.findFirst({
         where: {
           listingId,
@@ -412,6 +456,9 @@ export class BookingsService {
           endAt,
           status: 'PENDING',
           requestMessage: dto.requestMessage ?? null,
+          // Requested terms: approval compares against these and
+          // refuses if material terms changed meanwhile (S3).
+          agreementSnapshot: snapshotAgreement(current) as unknown as Prisma.InputJsonValue,
         },
       });
       await tx.bookingEvent.create({
@@ -436,6 +483,23 @@ export class BookingsService {
         targetType: 'BOOKING',
         targetId: booking.id,
       });
+      if (idempotencyKey !== null) {
+        await storeIdempotentResponse(
+          tx,
+          userId,
+          'booking.create',
+          idempotencyKey,
+          requestHash,
+          201,
+          {
+            bookingId: booking.id,
+          },
+        );
+      }
+      // Analytics (Phase 12): request conversion denominator.
+      await tx.analyticsEvent.create({
+        data: { userId, type: 'booking_requested', listingId },
+      });
       return tx.booking.findUniqueOrThrow({
         where: { id: booking.id },
         include: BOOKING_INCLUDE,
@@ -446,7 +510,11 @@ export class BookingsService {
 
   // -- Decisions ---------------------------------------------------
 
-  async approveBooking(userId: string, id: string): Promise<BookingDetailResponse> {
+  async approveBooking(
+    userId: string,
+    id: string,
+    expectedVersion?: number,
+  ): Promise<BookingDetailResponse> {
     await this.loadBookingForActor(userId, id, 'approve');
     await this.expireStaleForBooking(id);
     const current = await this.reloadBooking(id);
@@ -482,6 +550,12 @@ export class BookingsService {
           throw new ConflictException({
             code: 'BOOKING_STATUS_INVALID',
             message: `A ${inside.status.toLowerCase()} booking cannot be approved.`,
+          });
+        }
+        if (expectedVersion !== undefined && inside.version !== expectedVersion) {
+          throw new ConflictException({
+            code: 'BOOKING_VERSION_CONFLICT',
+            message: 'This booking changed since you loaded it. Reload and try again.',
           });
         }
         // Correction (review A1): the listing is re-read under the
@@ -529,9 +603,25 @@ export class BookingsService {
             message: 'The owner has blocked those dates.',
           });
         }
+        const currentTerms = snapshotAgreement(inside.listing);
+        const requestedTerms = inside.agreementSnapshot as AgreementSnapshot | null;
+        if (requestedTerms !== null && agreementTermsChanged(requestedTerms, currentTerms)) {
+          throw new ConflictException({
+            code: 'TERMS_CHANGED',
+            message:
+              'The listing terms changed after this request. The borrower must review the new terms and send a new request before approval.',
+          });
+        }
+        const approvedAt = new Date();
         const updated = await tx.booking.update({
           where: { id },
-          data: { status: 'APPROVED', approvedAt: new Date() },
+          data: {
+            status: 'APPROVED',
+            version: { increment: 1 },
+            approvedAt,
+            agreementSnapshot: currentTerms as unknown as Prisma.InputJsonValue,
+            agreementCapturedAt: approvedAt,
+          },
         });
         // Approval creates the handover checklist (blueprint
         // §5.5): the owner marks ready on it, the borrower
@@ -611,6 +701,7 @@ export class BookingsService {
       tx: Prisma.TransactionClient,
       booking: { id: string; status: BookingStatus; ownerId: string; borrowerId: string },
     ) => Promise<void>,
+    expectedVersion?: number,
   ): Promise<BookingDetailResponse> {
     // Actor and existence checks first, so strangers get 404 and
     // the wrong participant gets the action-specific 403 before
@@ -621,6 +712,12 @@ export class BookingsService {
         tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${id}::uuid FOR UPDATE`,
       );
       const inside = await tx.booking.findUniqueOrThrow({ where: { id } });
+      if (expectedVersion !== undefined && inside.version !== expectedVersion) {
+        throw new ConflictException({
+          code: 'BOOKING_VERSION_CONFLICT',
+          message: 'This booking changed since you loaded it. Reload and try again.',
+        });
+      }
       if (!expectedStatuses.includes(inside.status)) {
         throw new ConflictException({
           code: 'BOOKING_STATUS_INVALID',
@@ -643,7 +740,7 @@ export class BookingsService {
       }
       const updated = await tx.booking.updateMany({
         where: { id, status: { in: expectedStatuses } },
-        data: { status: nextStatus, ...extraData },
+        data: { status: nextStatus, version: { increment: 1 }, ...extraData },
       });
       if (updated.count !== 1) {
         throw new ConflictException({
@@ -708,6 +805,7 @@ export class BookingsService {
           targetId: id,
         });
       },
+      dto.expectedVersion,
     );
   }
 
@@ -759,6 +857,7 @@ export class BookingsService {
           },
         });
       },
+      dto.expectedVersion,
     );
   }
 
@@ -1187,7 +1286,8 @@ export class BookingsService {
     if (
       attachment === null ||
       attachment.targetType !== 'BOOKING' ||
-      attachment.targetId !== bookingId
+      attachment.targetId !== bookingId ||
+      attachment.removedAt !== null
     ) {
       return null;
     }
@@ -1196,6 +1296,64 @@ export class BookingsService {
 
   async readEvidenceFile(path: string): Promise<Buffer> {
     return this.storage.readImageFile(path);
+  }
+
+  /**
+   * Controlled correction for a mistaken evidence upload
+   * (Phase 12). Only the uploader may remove their own photo,
+   * and never while a dispute on the booking is open — case
+   * evidence is preserved. Removal is audited, the row is
+   * marked removed (never served again) and the file deleted.
+   */
+  async removeEvidence(
+    userId: string,
+    bookingId: string,
+    attachmentId: string,
+    reason: string,
+  ): Promise<{ removed: true }> {
+    await this.loadBookingForParticipant(userId, bookingId);
+    const attachment = await this.prisma.attachment.findUnique({ where: { id: attachmentId } });
+    if (
+      attachment === null ||
+      attachment.targetType !== 'BOOKING' ||
+      attachment.targetId !== bookingId ||
+      attachment.removedAt !== null
+    ) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'Evidence not found.' });
+    }
+    if (attachment.uploaderId !== userId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'Only the member who uploaded this evidence can remove it.',
+      });
+    }
+    const openDispute = await this.prisma.dispute.findFirst({
+      where: { bookingId, status: { in: ['OPEN', 'IN_REVIEW'] } },
+    });
+    if (openDispute !== null) {
+      throw new ConflictException({
+        code: 'EVIDENCE_HELD',
+        message: 'Evidence cannot be removed while a dispute on this booking is open.',
+      });
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.attachment.updateMany({
+        where: { id: attachmentId, removedAt: null },
+        data: { removedAt: new Date(), removedById: userId, removalReason: reason },
+      });
+      if (claimed.count !== 1) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Evidence not found.' });
+      }
+      await this.audit.append(tx, {
+        actorId: userId,
+        action: 'EVIDENCE_REMOVED',
+        targetType: 'BOOKING',
+        targetId: bookingId,
+        metadata: { attachmentId, reason },
+      });
+    });
+    await this.storage.deleteEvidenceImage(attachment.storageKey).catch(() => undefined);
+    return { removed: true };
   }
 
   // -- Expiry ------------------------------------------------------

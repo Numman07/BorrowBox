@@ -14,8 +14,40 @@
  *   no query string, no fragment.
  */
 
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+
+/** Resolve a relative path against the repository root (the
+ * folder whose package.json declares workspaces), never the
+ * process cwd: API workspace commands run in apps/api, and
+ * uploads must land in one shared place for the API, seed,
+ * background tasks and backup (review batch 1). */
+export function resolveFromRepoRoot(value: string): string {
+  if (isAbsolute(value)) return value;
+  let dir = process.cwd();
+  for (let depth = 0; depth < 6; depth += 1) {
+    const pkg = join(dir, 'package.json');
+    if (existsSync(pkg)) {
+      try {
+        const parsed = JSON.parse(readFileSync(pkg, 'utf8')) as { workspaces?: unknown };
+        if (parsed.workspaces !== undefined) return resolve(dir, value);
+      } catch {
+        /* keep walking */
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return resolve(process.cwd(), value);
+}
+
 export interface Env {
   NODE_ENV: 'development' | 'test' | 'production';
+  /** Bind address. Loopback by default (Phase 11-14 S1): the
+   * local project must never expose personal data on the LAN
+   * unless the owner explicitly configures another host. */
+  HOST: string;
   PORT: number;
   WEB_ORIGIN: string;
   DATABASE_URL: string;
@@ -33,6 +65,10 @@ export interface Env {
   SMTP_PASS: string;
   MAIL_OUTBOX_DIR: string;
   SESSION_TTL_DAYS: number;
+  /** Base64 32-byte key encrypting MFA TOTP secrets at rest.
+   * Empty means MFA enrollment is unavailable (explicit, never
+   * a silent plaintext fallback). */
+  MFA_ENCRYPTION_KEY: string;
 }
 
 /** Email providers (blueprint §5.1). `local` writes verification and
@@ -147,6 +183,11 @@ export function validateEnv(config: Record<string, unknown>): Env {
   const port = parsePort(get('PORT'));
   if (port === null) errors.push('PORT must be an integer between 1 and 65535');
 
+  const host = get('HOST') ?? '127.0.0.1';
+  if (!/^[A-Za-z0-9._:-]+$/.test(host)) {
+    errors.push('HOST must be a hostname or IP address');
+  }
+
   const webOrigin = get('WEB_ORIGIN') ?? 'http://localhost:5173';
   const webOriginError = validateWebOrigin(webOrigin);
   if (webOriginError !== null) errors.push(webOriginError);
@@ -215,10 +256,23 @@ export function validateEnv(config: Record<string, unknown>): Env {
     errors.push('SMTP_USER and SMTP_PASS must be set together');
   }
 
-  const mailOutboxDir = get('MAIL_OUTBOX_DIR') ?? './uploads/outbox';
+  const mailOutboxDir = resolveFromRepoRoot(get('MAIL_OUTBOX_DIR') ?? './uploads/outbox');
 
   const sessionTtlDays = parsePositiveInt(get('SESSION_TTL_DAYS'), 7);
   if (sessionTtlDays === null) errors.push('SESSION_TTL_DAYS must be a positive integer');
+
+  const mfaEncryptionKey = get('MFA_ENCRYPTION_KEY') ?? '';
+  if (mfaEncryptionKey !== '') {
+    let keyBytes: number;
+    try {
+      keyBytes = Buffer.from(mfaEncryptionKey, 'base64').length;
+    } catch {
+      keyBytes = 0;
+    }
+    if (keyBytes !== 32) {
+      errors.push('MFA_ENCRYPTION_KEY must be base64 for exactly 32 bytes');
+    }
+  }
 
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration:\n- ${errors.join('\n- ')}`);
@@ -226,11 +280,12 @@ export function validateEnv(config: Record<string, unknown>): Env {
 
   return {
     NODE_ENV: nodeEnv,
+    HOST: host,
     PORT: port as number,
     WEB_ORIGIN: normalizedWebOrigin,
     DATABASE_URL: databaseUrl as string,
     SESSION_SECRET: sessionSecret as string,
-    UPLOAD_DIR: get('UPLOAD_DIR') ?? './uploads',
+    UPLOAD_DIR: resolveFromRepoRoot(get('UPLOAD_DIR') ?? './uploads'),
     MAX_UPLOAD_BYTES: maxUploadBytes as number,
     MAX_IMAGES_PER_LISTING: maxImages as number,
     BOOKING_MAX_DAYS: bookingMaxDays as number,
@@ -242,5 +297,6 @@ export function validateEnv(config: Record<string, unknown>): Env {
     SMTP_PASS: smtpPass,
     MAIL_OUTBOX_DIR: mailOutboxDir,
     SESSION_TTL_DAYS: sessionTtlDays as number,
+    MFA_ENCRYPTION_KEY: mfaEncryptionKey,
   };
 }

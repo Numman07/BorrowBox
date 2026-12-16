@@ -51,6 +51,8 @@ export interface ListingSummaryResponse {
   category: ListingCategorySummary;
   owner: ListingOwnerSummary;
   images: ListingImageResponse[];
+  /** Owner queue count; present on My listings only. */
+  pendingRequestCount?: number;
 }
 
 export interface ListingDetailResponse extends ListingSummaryResponse {

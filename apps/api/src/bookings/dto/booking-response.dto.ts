@@ -185,6 +185,9 @@ export class BookingEvidenceResponseDto {
 
 /** Booking list entry. */
 export class BookingSummaryResponseDto {
+  @ApiProperty({ example: 1, minimum: 1 })
+  version!: number;
+
   @ApiProperty({ format: 'uuid' })
   id!: string;
 

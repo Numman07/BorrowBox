@@ -86,7 +86,7 @@ describe('validateEnv — Phase 3 email and session rules', () => {
 
   it('defaults MAIL_OUTBOX_DIR and SESSION_TTL_DAYS', () => {
     const env = validateEnv(validBase);
-    expect(env.MAIL_OUTBOX_DIR).toBe('./uploads/outbox');
+    expect(env.MAIL_OUTBOX_DIR.endsWith('uploads/outbox')).toBe(true);
     expect(env.SESSION_TTL_DAYS).toBe(7);
   });
 

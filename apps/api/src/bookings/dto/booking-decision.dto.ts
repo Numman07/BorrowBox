@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { trimString } from '../../auth/dto/auth.dto';
 
@@ -10,4 +10,12 @@ export class BookingDecisionDto {
   @Transform(({ value }: { value: unknown }) => trimString(value))
   @MaxLength(1000)
   reason?: string;
+
+  /** Revision the client saw; competing intents from the same
+   * revision cannot both commit (review R2). Optional for
+   * existing clients. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedVersion?: number;
 }

@@ -35,3 +35,8 @@ export const IMAGE_FILE_RESPONSE = {
     'image/webp': { schema: { type: 'string', format: 'binary' } },
   },
 } as const;
+
+export class RemovedResponseDto {
+  @ApiProperty()
+  removed!: boolean;
+}

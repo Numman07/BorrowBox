@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -8,6 +9,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Headers,
   Query,
   Res,
   UploadedFile,
@@ -15,7 +17,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { IMAGE_FILE_RESPONSE } from '../common/response.dto';
+import { IMAGE_FILE_RESPONSE, RemovedResponseDto } from '../common/response.dto';
 import {
   BookingDetailResponseDto,
   BookingEvidenceResponseDto,
@@ -35,6 +37,7 @@ import { CreateBookingDto } from './dto/create-booking.dto';
 import { HandoverNotesDto } from './dto/handover-notes.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 import { OpenDisputeDto } from './dto/open-dispute.dto';
+import { normalizeIdempotencyKey } from '../common/idempotency';
 
 @ApiTags('Bookings')
 @Controller('bookings')
@@ -51,6 +54,10 @@ export class BookingsController {
       query.status,
       query.page ?? 1,
       query.limit ?? 20,
+      {
+        from: query.from !== undefined ? new Date(query.from) : undefined,
+        to: query.to !== undefined ? new Date(query.to) : undefined,
+      },
     );
   }
 
@@ -63,8 +70,12 @@ export class BookingsController {
   @Post(':id/approve')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: BookingDetailResponseDto })
-  async approveBooking(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.bookingsService.approveBooking(user.id, id);
+  async approveBooking(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: BookingDecisionDto,
+  ) {
+    return this.bookingsService.approveBooking(user.id, id, dto.expectedVersion);
   }
 
   @Post(':id/reject')
@@ -184,6 +195,23 @@ export class BookingsController {
     // cache store it.
     res.type(file.mime).set('Cache-Control', 'private, no-store').send(buffer);
   }
+
+  @Delete(':id/evidence/:attachmentId')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: RemovedResponseDto })
+  async removeEvidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Body() dto: BookingDecisionDto,
+  ) {
+    return this.bookingsService.removeEvidence(
+      user.id,
+      id,
+      attachmentId,
+      dto.reason ?? 'Mistaken upload',
+    );
+  }
 }
 
 @ApiTags('Bookings')
@@ -199,7 +227,13 @@ export class ListingBookingsController {
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateBookingDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.bookingsService.requestBooking(user.id, id, dto);
+    return this.bookingsService.requestBooking(
+      user.id,
+      id,
+      dto,
+      normalizeIdempotencyKey(idempotencyKey),
+    );
   }
 }

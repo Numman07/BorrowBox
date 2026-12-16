@@ -143,6 +143,8 @@ export class ListingsService {
     const where = Prisma.sql`
       l."status" = 'PUBLISHED'
       AND l."deleted_at" IS NULL
+      AND EXISTS (SELECT 1 FROM "users" ou WHERE ou."id" = l."owner_id"
+        AND ou."deleted_at" IS NULL AND ou."status" NOT IN ('SUSPENDED', 'DELETION_PENDING'))
       AND (${tsQuery === undefined ? Prisma.sql`TRUE` : Prisma.sql`${fts} @@ to_tsquery('english', ${tsQuery})`})
       AND (${dto.category === undefined ? Prisma.sql`TRUE` : Prisma.sql`c."slug" = ${dto.category}`})
       AND (${dto.condition === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."condition"::text = ${dto.condition}`})
@@ -254,6 +256,17 @@ export class ListingsService {
     if (listing === null || listing.deletedAt !== null) return null;
     const isOwner = viewerId !== null && listing.ownerId === viewerId;
     if (listing.status !== 'PUBLISHED' && !isOwner) return null;
+    // Phase 12: suspended/deleted owners' listings are hidden
+    // from guests and other members; history stays intact and
+    // restoring the account restores visibility.
+    if (
+      !isOwner &&
+      (listing.owner.deletedAt !== null ||
+        listing.owner.status === 'SUSPENDED' ||
+        listing.owner.status === 'DELETION_PENDING')
+    ) {
+      return null;
+    }
     return { listing, isOwner };
   }
 
@@ -268,6 +281,14 @@ export class ListingsService {
   ): Promise<ListingDetailResponse | null> {
     const visible = await this.getListingBySlug(slug, viewerId);
     if (visible === null) return null;
+    if (!visible.isOwner) {
+      // First-party analytics: owner views excluded, no IPs.
+      await this.prisma.analyticsEvent
+        .create({
+          data: { userId: viewerId, type: 'listing_view', listingId: visible.listing.id },
+        })
+        .catch(() => undefined);
+    }
     const bookingTermsLocked = visible.isOwner
       ? await this.hasTermsLockedBooking(visible.listing.id)
       : false;
@@ -292,8 +313,17 @@ export class ListingsService {
         include: LISTING_INCLUDE,
       }),
     ]);
+    const pendingCounts = await this.prisma.booking.groupBy({
+      by: ['listingId'],
+      where: { listingId: { in: rows.map((row) => row.id) }, status: 'PENDING' },
+      _count: { _all: true },
+    });
+    const pendingByListing = new Map(pendingCounts.map((row) => [row.listingId, row._count._all]));
     return {
-      items: rows.map((row) => toListingSummary(row)),
+      items: rows.map((row) => ({
+        ...toListingSummary(row),
+        pendingRequestCount: pendingByListing.get(row.id) ?? 0,
+      })),
       page,
       limit,
       total,
