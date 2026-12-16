@@ -10,6 +10,13 @@ import type { Prisma, UserRole } from '@prisma/client';
 import { RateLimitStore } from '../auth/rate-limit.store';
 import { PrismaService } from '../database/prisma.service';
 import { lockUserPair } from '../common/user-pair-lock';
+import { NotificationsService } from '../notifications/notifications.service';
+import {
+  findIdempotentReplay,
+  idempotencyRequestHash,
+  lockIdempotencyKey,
+  storeIdempotentResponse,
+} from '../common/idempotency';
 
 export interface MessageResponse {
   id: string;
@@ -75,6 +82,7 @@ export class MessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly rateLimit: RateLimitStore,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async loadBookingForReader(
@@ -184,7 +192,13 @@ export class MessagesService {
     };
   }
 
-  async sendMessage(userId: string, bookingId: string, body: string): Promise<MessageResponse> {
+  async sendMessage(
+    userId: string,
+    bookingId: string,
+    body: string,
+    idempotencyKey: string | null = null,
+  ): Promise<MessageResponse> {
+    const requestHash = idempotencyRequestHash({ bookingId, body });
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
       select: { id: true, ownerId: true, borrowerId: true },
@@ -229,6 +243,17 @@ export class MessagesService {
       );
     }
     const created = await this.prisma.$transaction(async (tx) => {
+      if (idempotencyKey !== null) {
+        await lockIdempotencyKey(tx, userId, 'message.create', idempotencyKey);
+        const replay = await findIdempotentReplay<MessageResponse>(
+          tx,
+          userId,
+          'message.create',
+          idempotencyKey,
+          requestHash,
+        );
+        if (replay !== null) return replay;
+      }
       // Same pair serialization as booking requests: a block
       // committed while this send was being prepared must stop
       // the message, and a send that wins the lock stands.
@@ -256,12 +281,34 @@ export class MessagesService {
         update: {},
         create: { bookingId },
       });
-      return tx.message.create({
+      const message = await tx.message.create({
         data: { conversationId: conversation.id, senderId: userId, body },
         include: { sender: { select: { displayName: true } } },
       });
+      // Notify the other participant without any message text.
+      await this.notifications.createInTransaction(tx, {
+        userId: otherId,
+        type: 'MESSAGE_RECEIVED',
+        title: 'New message',
+        body: 'You have a new message about a booking.',
+        targetType: 'BOOKING',
+        targetId: bookingId,
+      });
+      const response = toMessageResponse(message);
+      if (idempotencyKey !== null) {
+        await storeIdempotentResponse(
+          tx,
+          userId,
+          'message.create',
+          idempotencyKey,
+          requestHash,
+          201,
+          response,
+        );
+      }
+      return response;
     });
-    return toMessageResponse(created);
+    return created;
   }
 
   /** Mark the other participant's unread messages read. Returns

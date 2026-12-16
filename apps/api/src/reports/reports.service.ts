@@ -265,7 +265,8 @@ export class ReportsService {
     if (
       attachment === null ||
       attachment.targetType !== 'REPORT' ||
-      attachment.targetId !== reportId
+      attachment.targetId !== reportId ||
+      attachment.removedAt !== null
     ) {
       return null;
     }

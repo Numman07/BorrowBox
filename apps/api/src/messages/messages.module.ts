@@ -3,10 +3,11 @@ import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
 import { MessagesController } from './messages.controller';
 import { MessagesService } from './messages.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /** Booking-scoped conversations (blueprint §5.6). */
 @Module({
-  imports: [DatabaseModule, AuthModule],
+  imports: [DatabaseModule, AuthModule, NotificationsModule],
   controllers: [MessagesController],
   providers: [MessagesService],
 })
