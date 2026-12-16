@@ -111,8 +111,9 @@ npm run local:backup
 ```
 
 This creates a dated backup in `backups\` (database + uploaded photos
-+ checksum). Secrets from `.env` are not included — store them
-separately.
+
+- checksum). Secrets from `.env` are not included — store them
+  separately.
 
 Restore into a separate database (the live one is untouched):
 
