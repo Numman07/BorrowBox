@@ -8,10 +8,10 @@ owner approves, and both sides record the handover and the return. No
 payments, no delivery, just borrowing between people who live near each
 other.
 
-![BorrowBox home page](docs/screenshots/home.png)
+![BorrowBox home page](docs/screenshots/home.svg)
 
 <p align="center">
-  <img src="docs/screenshots/mobile.png" alt="BorrowBox on mobile" width="260">
+  <img src="docs/screenshots/mobile.svg" alt="BorrowBox on mobile" width="260">
 </p>
 
 ## Features
