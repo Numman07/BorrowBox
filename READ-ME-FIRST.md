@@ -124,7 +124,7 @@ the uploads folder; back up with `npm run local:backup`.
 
 ## R5 note
 
-R4 Round 1 had 3 Web and 2 Playwright timeout failures;
+R4 Round 1 had 3 Web and 2 playwright timeout failures;
 Round 2 passed. Both rounds were not fully successful.
 Migration 20261217000000_review_r2 is a sequence label;
 Prisma orders lexicographically, order is correct, and
