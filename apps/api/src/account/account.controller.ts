@@ -127,6 +127,7 @@ export class AccountController {
   }
 
   @Post('mfa/recovery-codes')
+  @RateLimit({ prefix: 'mfa-recovery', max: 5, windowMs: 15 * 60 * 1000 })
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: RecoveryCodesResponseDto })
   async mfaRecoveryCodes(
@@ -138,6 +139,7 @@ export class AccountController {
   }
 
   @Delete('mfa')
+  @RateLimit({ prefix: 'mfa-revoke', max: 5, windowMs: 15 * 60 * 1000 })
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: CancelledResponseDto })
   async mfaRevoke(@CurrentUser() user: SessionUser, @Body() dto: MfaRevokeDto) {
