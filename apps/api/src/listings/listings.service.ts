@@ -6,8 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@prisma/client';
-import type { ListingStatus } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client';
+import type { ListingStatus } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { StorageService } from '../storage/storage.service';
