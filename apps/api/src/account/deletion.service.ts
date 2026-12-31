@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -79,6 +80,10 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async list(status?: string): Promise<unknown[]> {
+    const allowed = ['PENDING', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
+    if (status !== undefined && !allowed.includes(status)) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Invalid status.' });
+    }
     const rows = await this.prisma.accountDeletionRequest.findMany({
       where: status !== undefined ? { status: status as never } : {},
       orderBy: { requestedAt: 'asc' },
@@ -123,10 +128,16 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.prisma.$transaction(async (tx) => {
-      await tx.accountDeletionRequest.update({
-        where: { id },
+      const held = await tx.accountDeletionRequest.updateMany({
+        where: { id, status: { in: ['PENDING', 'ON_HOLD'] } },
         data: { status: 'ON_HOLD', holdReason: reason, reviewedAt: new Date() },
       });
+      if (held.count === 0) {
+        throw new ConflictException({
+          code: 'DELETION_CLOSED',
+          message: 'This deletion request is already closed.',
+        });
+      }
       await this.audit.append(tx, {
         actorId: adminId,
         action: 'ACCOUNT_DELETION_HELD',
@@ -147,10 +158,16 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.prisma.$transaction(async (tx) => {
-      await tx.accountDeletionRequest.update({
-        where: { id },
+      const released = await tx.accountDeletionRequest.updateMany({
+        where: { id, status: 'ON_HOLD' },
         data: { status: 'PENDING', holdReason: null, reviewedAt: new Date() },
       });
+      if (released.count === 0) {
+        throw new ConflictException({
+          code: 'DELETION_NOT_HELD',
+          message: 'This deletion request is not on hold.',
+        });
+      }
       await this.audit.append(tx, {
         actorId: adminId,
         action: 'ACCOUNT_DELETION_RELEASED',
@@ -172,8 +189,8 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.prisma.$transaction(async (tx) => {
-      await tx.accountDeletionRequest.update({
-        where: { id },
+      const cancelled = await tx.accountDeletionRequest.updateMany({
+        where: { id, status: { in: ['PENDING', 'ON_HOLD'] } },
         data: {
           status: 'CANCELLED',
           resolvedAt: new Date(),
@@ -182,6 +199,12 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
           reviewedAt: new Date(),
         },
       });
+      if (cancelled.count === 0) {
+        throw new ConflictException({
+          code: 'DELETION_CLOSED',
+          message: 'This deletion request is already closed.',
+        });
+      }
       await tx.user.update({ where: { id: request.userId }, data: { status: 'ACTIVE' } });
       await this.audit.append(tx, {
         actorId: adminId,
@@ -322,6 +345,8 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
       await tx.notificationPreference.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.savedItem.deleteMany({ where: { userId } });
+      await tx.idempotencyRecord.deleteMany({ where: { actorId: userId } });
+      await tx.analyticsEvent.updateMany({ where: { userId }, data: { userId: null } });
       await tx.userBlock.deleteMany({
         where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
       });
