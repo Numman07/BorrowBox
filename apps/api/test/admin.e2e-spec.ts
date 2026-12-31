@@ -220,7 +220,7 @@ describe('admin e2e', () => {
       },
     });
     const client = await loginAsStaff(created.id);
-    if (role === 'ADMIN') await grantAdminMfa(ctx.prisma, created.id);
+    await grantAdminMfa(ctx.prisma, created.id);
     return { client, id: created.id, email };
   }
 
@@ -511,6 +511,10 @@ describe('admin e2e', () => {
       select: { email: true },
     });
     other = await loginClient(ctx.server, otherRow!.email, PASSWORD);
+    // Staff tools require MFA; a freshly promoted moderator is
+    // gated until enrollment, then works.
+    expect((await other.get('/api/v1/admin/dashboard')).status).toBe(403);
+    await grantAdminMfa(ctx.prisma, otherId);
     expect((await other.get('/api/v1/admin/dashboard')).status).toBe(200);
     // Demote back so later tests see `other` as an ordinary user.
     const demote = await admin.patch(`/api/v1/admin/users/${otherId}/role`, {
