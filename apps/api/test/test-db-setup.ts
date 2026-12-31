@@ -35,7 +35,7 @@
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../src/database/prisma-client';
 import { resolveTestDatabaseUrl, TEST_DATABASE_NAME } from './db/test-database-url';
 
 export const DEMO_EMAILS = [
@@ -59,12 +59,12 @@ export interface PrepareTestDatabaseDeps {
 }
 
 const ROOT = join(__dirname, '..', '..', '..');
-const SCHEMA = join(__dirname, '..', 'prisma', 'schema.prisma');
+const PRISMA_CONFIG = join(__dirname, '..', 'prisma.config.ts');
 const PRISMA_BIN = join(ROOT, 'node_modules', '.bin', 'prisma');
 const SEED_PATH = join(__dirname, '..', 'prisma', 'seed.ts');
 
 function defaultConnect(url: string): TestDatabaseConnection {
-  const prisma = new PrismaClient({ datasources: { db: { url } } });
+  const prisma = createPrismaClient(url);
   return {
     async currentDatabase(): Promise<string | undefined> {
       const rows = await prisma.$queryRaw<
@@ -97,8 +97,9 @@ function defaultConnect(url: string): TestDatabaseConnection {
 }
 
 function defaultRunMigrate(url: string): void {
-  execSync(`"${PRISMA_BIN}" migrate deploy --schema "${SCHEMA}"`, {
+  execSync(`"${PRISMA_BIN}" migrate deploy --config "${PRISMA_CONFIG}"`, {
     stdio: 'inherit',
+    cwd: ROOT,
     env: { ...process.env, DATABASE_URL: url },
   });
 }
