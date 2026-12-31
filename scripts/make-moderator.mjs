@@ -14,7 +14,7 @@
  * any database other than borrowbox / borrowbox_test. Never
  * point it at a real database.
  */
-import { PrismaClient } from '@prisma/client';
+import pg from 'pg';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: '.env' });
@@ -72,10 +72,13 @@ async function main() {
   }
   guardDatabase();
 
-  const prisma = new PrismaClient();
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   try {
-    const user = await prisma.user.findUnique({ where: { email: email.trim() } });
-    if (user === null) {
+    const { rows } = await pool.query('SELECT id, email, role FROM users WHERE email = $1', [
+      email.trim(),
+    ]);
+    const user = rows[0];
+    if (user === undefined) {
       console.error(`No user with email ${email.trim()}. Register first, then run this again.`);
       process.exitCode = 1;
       return;
@@ -84,14 +87,14 @@ async function main() {
       console.log(`${user.email} is already ${role}. Nothing changed.`);
       return;
     }
-    const updated = await prisma.user.update({
-      where: { id: user.id },
-      data: { role },
-    });
-    console.log(`${updated.email} is now ${updated.role}.`);
+    const { rows: updatedRows } = await pool.query(
+      'UPDATE users SET role = $1, updated_at = now() WHERE id = $2 RETURNING email, role',
+      [role, user.id],
+    );
+    console.log(`${updatedRows[0].email} is now ${updatedRows[0].role}.`);
     console.log('Note: an already-logged-in session picks the new role up on its next request.');
   } finally {
-    await prisma.$disconnect();
+    await pool.end();
   }
 }
 
