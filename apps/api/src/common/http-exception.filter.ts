@@ -101,6 +101,24 @@ export class HttpExceptionFilter implements ExceptionFilter {
       return;
     }
 
+    // Malformed identifiers (e.g. a non-UUID id in the path) make
+    // Prisma throw a validation error; that is a client error,
+    // not a server fault. Map it to a clean 404 so probing with
+    // garbage ids reveals nothing and never looks like a crash.
+    if (
+      exception instanceof Error &&
+      (exception.name === 'PrismaClientValidationError' ||
+        /invalid input syntax for type uuid|Inconsistent column data/i.test(exception.message))
+    ) {
+      response.status(HttpStatus.NOT_FOUND).json({
+        statusCode: HttpStatus.NOT_FOUND,
+        code: 'NOT_FOUND',
+        message: 'Not found.',
+        ...(requestId ? { requestId } : {}),
+      });
+      return;
+    }
+
     // Unknown error: log it, return a generic 500. Never leak it.
     this.logger.error(
       `Unhandled error${requestId ? ` [${requestId}]` : ''}: ${
