@@ -37,8 +37,8 @@
  * the monorepo root .env themselves, so the command works from a
  * fresh checkout from either the repo root or apps/api.
  */
-import { PrismaClient } from '@prisma/client';
-import type { BookingEvent, LendingMode, ListingCondition } from '@prisma/client';
+import { createPrismaClient } from '../src/database/prisma-client';
+import type { BookingEvent, LendingMode, ListingCondition } from '../src/generated/prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -77,7 +77,7 @@ loadRootEnv();
  * The seed's own client, exported so tests can disconnect it after
  * importing the module (otherwise Jest would hang on the open pool).
  */
-export const seedPrisma = new PrismaClient();
+export const seedPrisma = createPrismaClient(process.env.DATABASE_URL ?? '');
 const prisma = seedPrisma;
 
 const DEMO_PASSWORD = 'DemoPass123!';
