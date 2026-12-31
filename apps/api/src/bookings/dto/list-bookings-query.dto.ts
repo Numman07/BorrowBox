@@ -1,6 +1,6 @@
 import { IsDateString, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BookingStatus } from '@prisma/client';
+import { BookingStatus } from '../../generated/prisma/client';
 
 export class ListBookingsQueryDto {
   @IsEnum(['borrowed', 'lent'])
