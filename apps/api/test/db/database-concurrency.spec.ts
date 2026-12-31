@@ -9,7 +9,8 @@
  * second transaction fail at the database — no application code and
  * no frontend check is involved.
  */
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
+import { createPrismaClient } from '../../src/database/prisma-client';
 import {
   createTestPrisma,
   truncateAll,
@@ -70,9 +71,7 @@ describe('Concurrent booking approvals', () => {
     // started at the same time. Mirrors the Phase 5 approval flow:
     // lock the booking row, re-check, then approve.
     const approveInTransaction = async (bookingId: string): Promise<string> => {
-      const client = new PrismaClient({
-        datasources: { db: { url: getTestDatabaseUrl() } },
-      });
+      const client = createPrismaClient(getTestDatabaseUrl());
       try {
         return await client.$transaction(async (tx) => {
           await tx.$executeRaw`SELECT * FROM "bookings" WHERE "id" = ${bookingId}::uuid FOR UPDATE`;
