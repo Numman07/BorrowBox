@@ -4,8 +4,8 @@
  * and audit history must survive the deletion of its actor.
  * Runs against the isolated borrowbox_test database (see db-test-utils).
  */
-import type { PrismaClient } from '@prisma/client';
-import { Prisma } from '@prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
+import { Prisma } from '../../src/generated/prisma/client';
 import {
   createTestPrisma,
   truncateAll,
