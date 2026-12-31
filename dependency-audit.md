@@ -1,4 +1,17 @@
-# Dependency audit (R6)
+# Dependency audit
+
+## Current status (31 Dec 2026) — advisory resolved
+
+Prisma, @prisma/client and @prisma/adapter-pg are pinned to
+exactly 7.10.1. The installed chain is prisma@7.10.1 ->
+@prisma/config@7.10.1 -> deepmerge-ts@8.0.2, so advisory
+GHSA-ggr8-5vv4-36mx (fixed in deepmerge-ts 8.0.0) no longer
+applies. Verified with `npm ls deepmerge-ts`. The npm audit
+endpoint is still proxy-blocked (403) in this environment, so
+no fresh audit count is claimed. Never upgrade to
+`prisma@latest` (8.x is a different product line).
+
+## R6 status (historical)
 
 Advisory: GHSA-ggr8-5vv4-36mx in deepmerge-ts.
 Installed: deepmerge-ts 7.1.5, transitive only, via
