@@ -487,6 +487,21 @@ export async function registerClient(
   if (res.status !== 201) {
     throw new Error(`register failed (${res.status}): ${JSON.stringify(res.body)}`);
   }
+  // Lending, booking and messaging now require a verified email.
+  // Test accounts are verified directly in the disposable test
+  // database, the same end state as clicking the emailed link;
+  // the verification flow itself is covered by the auth specs.
+  const prisma = new PrismaClient({
+    datasources: { db: { url: resolveTestDatabaseUrl() } },
+  });
+  try {
+    await prisma.user.update({
+      where: { email },
+      data: { emailVerifiedAt: new Date() },
+    });
+  } finally {
+    await prisma.$disconnect();
+  }
   return client;
 }
 
