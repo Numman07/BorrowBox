@@ -10,6 +10,7 @@ import {
   createAuthTestApp,
   holdListingLock,
   registerClient,
+  grantAdminMfa,
   testEmail,
   waitForLockWaiters,
   type AuthTestApp,
@@ -116,6 +117,7 @@ describe('bookings e2e', () => {
     });
     const sessions = ctx.app.get(SessionService);
     const session = await sessions.create(created.id, {});
+    await grantAdminMfa(ctx.prisma, created.id);
     const client = new TestClient(ctx.server);
     client.setCookie('borrowbox_session', session.rawToken);
     client.setCookie('borrowbox_csrf', session.rawCsrfToken);
