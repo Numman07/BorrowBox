@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountModule } from '../account/account.module';
 import { ConfigService } from '@nestjs/config';
 import { MulterModule } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -18,6 +19,7 @@ import { ReportsService } from './reports.service';
  */
 @Module({
   imports: [
+    AccountModule,
     DatabaseModule,
     AuthModule,
     StorageModule,
@@ -25,7 +27,14 @@ import { ReportsService } from './reports.service';
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
         storage: memoryStorage(),
-        limits: { fileSize: config.get('MAX_UPLOAD_BYTES', { infer: true }) },
+        limits: {
+          fileSize: config.get('MAX_UPLOAD_BYTES', { infer: true }),
+          files: 1,
+          fields: 10,
+          parts: 12,
+          fieldSize: 8192,
+          fieldNameSize: 100,
+        },
       }),
     }),
   ],
