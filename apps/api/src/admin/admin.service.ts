@@ -516,7 +516,7 @@ export class AdminService {
             : `${review.rating}/5${review.comment === null ? '' : ` — ${review.comment.slice(0, 200)}`}`;
       }
       const attachments = await tx.attachment.findMany({
-        where: { targetType: 'REPORT', targetId: id },
+        where: { targetType: 'REPORT', targetId: id, removedAt: null },
         orderBy: { createdAt: 'asc' },
         include: { uploader: { select: { displayName: true } } },
       });
@@ -902,7 +902,7 @@ export class AdminService {
         include: { actor: { select: { displayName: true } } },
       });
       const attachments = await tx.attachment.findMany({
-        where: { targetType: 'BOOKING', targetId: dispute.bookingId },
+        where: { targetType: 'BOOKING', targetId: dispute.bookingId, removedAt: null },
         orderBy: { createdAt: 'asc' },
         include: { uploader: { select: { displayName: true } } },
       });
@@ -973,7 +973,8 @@ export class AdminService {
       if (
         attachment === null ||
         attachment.targetType !== 'BOOKING' ||
-        attachment.targetId !== bookingId
+        attachment.targetId !== bookingId ||
+        attachment.removedAt !== null
       ) {
         return null;
       }
