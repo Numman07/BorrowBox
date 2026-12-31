@@ -79,6 +79,7 @@ export class UsersController {
   }
 
   @Patch('me/password')
+  @RateLimit({ prefix: 'password-change', max: 5, windowMs: 15 * 60 * 1000 })
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @ApiOkResponse({ type: AuthUserResponseDto })
   async changePassword(
@@ -102,6 +103,7 @@ export class UsersController {
 
   @Delete('me')
   @HttpCode(HttpStatus.OK)
+  @RateLimit({ prefix: 'deletion-request', max: 5, windowMs: 15 * 60 * 1000 })
   @UseGuards(SessionAuthGuard, CsrfGuard)
   @ApiOkResponse({ type: MessageResponseDto })
   async requestDeletion(
