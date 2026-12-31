@@ -1,4 +1,4 @@
-import type { Listing } from '@prisma/client';
+import type { Listing } from '../generated/prisma/client';
 
 /** Durable agreement snapshot (S3): the exact listing terms a
  * borrower requested and, at approval, both parties agreed to.
