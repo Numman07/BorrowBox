@@ -5,7 +5,7 @@
  * The seed is run against the isolated borrowbox_test database by
  * pointing DATABASE_URL at it before the seed module is loaded.
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
 import { createTestPrisma, truncateAll, getTestDatabaseUrl } from './db-test-utils';
 
 describe('Seed idempotency', () => {
