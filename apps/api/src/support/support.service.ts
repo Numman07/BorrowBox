@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -150,6 +151,16 @@ export class SupportService {
   }
 
   async listStaff(status: string | undefined, page: number, limit: number) {
+    const allowed: SupportTicketStatus[] = [
+      'OPEN',
+      'WAITING_MEMBER',
+      'WAITING_STAFF',
+      'RESOLVED',
+      'CLOSED',
+    ];
+    if (status !== undefined && !allowed.includes(status as SupportTicketStatus)) {
+      throw new BadRequestException({ code: 'VALIDATION_ERROR', message: 'Invalid status.' });
+    }
     const where = status !== undefined ? { status: status as SupportTicketStatus } : {};
     const [total, rows] = await Promise.all([
       this.prisma.supportTicket.count({ where }),
