@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import request from 'supertest';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../src/database/prisma-client';
 import { AppModule } from '../src/app.module';
 import { MailService } from '../src/mail/mail.service';
 import { InMemoryMailProvider } from '../src/mail/in-memory-mail.provider';
@@ -170,9 +170,7 @@ export interface ListingLockHolder {
 }
 
 export async function holdListingLock(listingId: string): Promise<ListingLockHolder> {
-  const holder = new PrismaClient({
-    datasources: { db: { url: resolveTestDatabaseUrl() } },
-  });
+  const holder = createPrismaClient(resolveTestDatabaseUrl());
   let release!: () => void;
   let acquired!: () => void;
   const acquiredPromise = new Promise<void>((resolve) => {
@@ -491,9 +489,7 @@ export async function registerClient(
   // Test accounts are verified directly in the disposable test
   // database, the same end state as clicking the emailed link;
   // the verification flow itself is covered by the auth specs.
-  const prisma = new PrismaClient({
-    datasources: { db: { url: resolveTestDatabaseUrl() } },
-  });
+  const prisma = createPrismaClient(resolveTestDatabaseUrl());
   try {
     await prisma.user.update({
       where: { email },
