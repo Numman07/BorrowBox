@@ -9,3 +9,4 @@ playwright-report/
 uploads/
 *.tsbuildinfo
 docs/postman/*.json
+apps/api/src/generated/
