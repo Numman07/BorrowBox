@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { UserRole } from '@prisma/client';
+import type { UserRole } from '../generated/prisma/client';
 import type { AuthenticatedRequest } from './authenticated-request';
 import { ROLES_KEY } from './roles.decorator';
 
