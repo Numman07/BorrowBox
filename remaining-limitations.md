@@ -13,12 +13,11 @@ approval, hosted CI, deployment or publication clearance.
   backup automation are documented, not verified live.
 - Hosted GitHub Actions has not run. The restricted-role CI
   evidence in this package is a local reproduction.
-- `deepmerge-ts@7.1.5` advisory GHSA-ggr8-5vv4-36mx remains in
-  the Prisma dependency chain. It is fixed in 8.0.0 and needs a
-  Prisma major-upgrade decision; it was not forced. npm audit
-  could not be rerun from this machine because the registry
-  audit endpoint is proxy-blocked, so no zero-findings claim is
-  made.
+- The `deepmerge-ts` advisory GHSA-ggr8-5vv4-36mx was resolved
+  on 31 Dec 2026 by upgrading Prisma to exactly 7.10.1
+  (deepmerge-ts 8.0.2 in the installed tree). npm audit still
+  cannot run from this machine because the registry audit
+  endpoint is proxy-blocked, so no zero-findings claim is made.
 
 ## Product gaps documented rather than faked
 
