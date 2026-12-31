@@ -21,7 +21,7 @@ export class AdminMfaGuard implements CanActivate {
     const user = request.sessionUser;
     const session = request.session;
     if (user === undefined || session === undefined) return true;
-    if (user.role !== 'ADMIN') return true;
+    if (user.role !== 'ADMIN' && user.role !== 'MODERATOR') return true;
     if (session.mfaVerifiedAt != null) return true;
     if (await this.mfa.hasConfirmedCredential(user.id)) {
       throw new ForbiddenException({
@@ -31,7 +31,7 @@ export class AdminMfaGuard implements CanActivate {
     }
     throw new ForbiddenException({
       code: 'MFA_ENROLLMENT_REQUIRED',
-      message: 'Set up two-factor authentication in your profile to use admin tools.',
+      message: 'Set up two-factor authentication in your profile to use staff tools.',
     });
   }
 }
