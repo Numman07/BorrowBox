@@ -234,8 +234,14 @@ export class BookingsService {
     }
     const borrower = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { status: true },
+      select: { status: true, emailVerifiedAt: true },
     });
+    if (borrower !== null && borrower.emailVerifiedAt === null) {
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Verify your email address before requesting a booking.',
+      });
+    }
     if (borrower === null || borrower.status !== 'ACTIVE') {
       throw new ConflictException({
         code: 'ACCOUNT_NOT_ACTIVE',
@@ -1337,6 +1343,16 @@ export class BookingsService {
       });
     }
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "bookings" WHERE "id" = ${bookingId}::uuid FOR UPDATE`;
+      const disputeNow = await tx.dispute.findFirst({
+        where: { bookingId, status: { in: ['OPEN', 'IN_REVIEW'] } },
+      });
+      if (disputeNow !== null) {
+        throw new ConflictException({
+          code: 'EVIDENCE_HELD',
+          message: 'Evidence cannot be removed while a dispute on this booking is open.',
+        });
+      }
       const claimed = await tx.attachment.updateMany({
         where: { id: attachmentId, removedAt: null },
         data: { removedAt: new Date(), removedById: userId, removalReason: reason },
