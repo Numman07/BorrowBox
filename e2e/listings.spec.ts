@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../apps/api/src/database/prisma-client';
 import dotenv from 'dotenv';
 
 dotenv.config({ path: '.env' });
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
 
 /**
  * Phase 4 browser journeys (listings & discovery).
