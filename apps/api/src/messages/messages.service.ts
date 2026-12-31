@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma, UserRole } from '@prisma/client';
+import type { Prisma, UserRole } from '../generated/prisma/client';
 import { RateLimitStore } from '../auth/rate-limit.store';
 import { PrismaService } from '../database/prisma.service';
 import { lockUserPair } from '../common/user-pair-lock';
