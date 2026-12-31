@@ -13,7 +13,8 @@
  * shape the old domain-wide cleanup deleted) and its listing
  * must survive run-owned cleanup for every suite prefix.
  */
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../src/generated/prisma/client';
+import { createPrismaClient } from '../src/database/prisma-client';
 import {
   cleanupTestUsers,
   ADMIN_TEST_PREFIX,
@@ -164,7 +165,7 @@ describe('run-owned cleanup preserves unrelated accounts (sentinel)', () => {
   let sentinelListingId: string;
 
   beforeAll(async () => {
-    prisma = new PrismaClient({ datasources: { db: { url: resolveTestDatabaseUrl() } } });
+    prisma = createPrismaClient(resolveTestDatabaseUrl());
     // A previous interrupted run of this spec may have left the
     // sentinel behind; remove exactly that account and its
     // listings before recreating it (identified by its exact
