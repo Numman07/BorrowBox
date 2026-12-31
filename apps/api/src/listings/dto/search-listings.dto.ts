@@ -11,7 +11,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { LendingMode, ListingCondition, ListingStatus } from '@prisma/client';
+import { LendingMode, ListingCondition, ListingStatus } from '../../generated/prisma/client';
 import { trimString } from '../../auth/dto/auth.dto';
 
 /**
