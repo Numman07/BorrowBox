@@ -44,6 +44,7 @@ describe('Profiles', () => {
     it('returns the private profile and rejects unauthenticated access', async () => {
       const email = testEmail(USERS_TEST_PREFIX);
       const client = await registerClient(ctx.server, email, password, 'Private User');
+      await ctx.prisma.user.update({ where: { email }, data: { emailVerifiedAt: null } });
       const res = await client.get('/api/v1/users/me');
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({
