@@ -7,19 +7,20 @@ is the list to work through, in order, before BorrowBox goes live.
 
 - [ ] Legal pages reviewed by the owner (terms, privacy, community
       guidelines, cookies). They are drafts until then.
-- [ ] Decide the Prisma upgrade: the pinned Prisma 6.19.3 (latest
-      6.x) carries the deepmerge-ts 7.1.5 advisory through
-      `@prisma/config`. It is CLI-only and not reachable at runtime.
-      The fix is exactly Prisma 7.10.1 (7.0-7.10.0 still ship the
-      vulnerable version). Never install `prisma@latest` — the 8.x
-      line is a different product and breaks this stack. Upgrade in
-      its own change with the full test suite, or accept the
-      CLI-only risk in writing.
-- [ ] Production bootstrap: the seed and make-moderator scripts
-      refuse production, so a fresh hosted database has no
-      categories and no first admin. A small production-safe
-      bootstrap (categories + first-admin promotion, no demo
-      users) must be built before launch.
+- [x] Prisma upgraded to exactly 7.10.1 (31 Dec 2026), which
+      ships deepmerge-ts 8.0.2 and resolves advisory
+      GHSA-ggr8-5vv4-36mx. Never install `prisma@latest` — the
+      8.x line is a different product and breaks this stack.
+      Keep prisma, @prisma/client and @prisma/adapter-pg pinned
+      to the same exact version.
+- [x] Production bootstrap built (31 Dec 2026):
+      `npm run bootstrap:production` creates the default
+      categories and the first admin from
+      BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD /
+      BOOTSTRAP_ADMIN_NAME, refuses once an admin exists, and
+      never prints the password. Run it once after the first
+      migration deploy, sign in, enroll MFA, then remove
+      BOOTSTRAP_ADMIN_PASSWORD from the environment.
 - [ ] Single-origin deployment: auth cookies/CSRF assume web and
       API share a host. Split free-tier domains break login.
       Use a same-origin `/api` rewrite proxy (recommended), or
