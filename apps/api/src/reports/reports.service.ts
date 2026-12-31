@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { ReportReason, TargetType, UserRole } from '@prisma/client';
+import type { ReportReason, TargetType, UserRole } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { StorageService } from '../storage/storage.service';
