@@ -1,6 +1,6 @@
 import { IsEnum, IsIn, IsNotEmpty, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { ReportReason } from '@prisma/client';
+import { ReportReason } from '../../generated/prisma/client';
 import { trimString } from '../../auth/dto/auth.dto';
 
 /** Targets a report can name (blueprint §5.8). Reports and
