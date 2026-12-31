@@ -31,6 +31,9 @@ async function bootstrap(): Promise<void> {
   const port = config.get('PORT', { infer: true });
   const host = config.get('HOST', { infer: true });
 
+  if (config.get('TRUST_PROXY', { infer: true }) === 1) {
+    app.set('trust proxy', 1);
+  }
   app.setGlobalPrefix('api/v1');
   app.enableCors({ origin: webOrigin, credentials: true });
   app.enableShutdownHooks();
@@ -245,7 +248,9 @@ async function bootstrap(): Promise<void> {
   components.schemas = schemas as typeof components.schemas;
   swaggerDocument.components = components;
 
-  SwaggerModule.setup('api/docs', app, swaggerDocument);
+  if (process.env.NODE_ENV !== 'production') {
+    SwaggerModule.setup('api/docs', app, swaggerDocument);
+  }
 
   // Loopback by default (S1): personal data stays on this PC
   // unless HOST is explicitly configured otherwise.
