@@ -12,6 +12,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/build/**',
       '**/coverage/**',
+      'apps/api/src/generated/**',
       'apps/web/dist/**',
       // Plain .mjs dev scripts (scripts/make-moderator.mjs): the
       // type-aware rules crash on files with no type information.
