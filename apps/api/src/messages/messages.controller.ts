@@ -11,6 +11,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { AdminMfaGuard } from '../account/mfa.guard';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { MarkedResponseDto } from '../common/response.dto';
 import { ConversationResponseDto, ChatMessageResponseDto } from './dto/message-response.dto';
@@ -30,7 +31,7 @@ import { normalizeIdempotencyKey } from '../common/idempotency';
  */
 @ApiTags('Messages')
 @Controller('bookings')
-@UseGuards(SessionAuthGuard, CsrfGuard)
+@UseGuards(SessionAuthGuard, CsrfGuard, AdminMfaGuard)
 export class MessagesController {
   constructor(private readonly messagesService: MessagesService) {}
 
