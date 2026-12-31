@@ -1,4 +1,4 @@
-import type { User, UserProfile } from '@prisma/client';
+import type { User, UserProfile } from '../generated/prisma/client';
 
 /** The private profile returned to the account owner (GET /users/me,
  * login/register responses). Never includes the password hash. */
