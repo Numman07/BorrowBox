@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { Prisma, TargetType } from '@prisma/client';
+import type { Prisma, TargetType } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 
 export interface AuditEntryInput {
