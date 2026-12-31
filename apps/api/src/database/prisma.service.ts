@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../generated/prisma/client';
 import type { Env } from '../config/env.validation';
 
 /**
@@ -14,8 +15,8 @@ import type { Env } from '../config/env.validation';
  *   so SIGTERM/SIGINT drain the pool cleanly.
  *
  * Timeouts (preserved from the Phase 1 raw-pg health check):
- * - connection_timeout=2s and pool_timeout=3s are appended to the
- *   configured DATABASE_URL when the URL does not set them itself.
+ * - The pg adapter gets a 2s connection timeout so a dead
+ *   database fails fast instead of hanging a request.
  * - The readiness probe adds its own 3s ceiling (see HealthService).
  *
  * Migrations run as a separate, privileged step (prisma migrate) and
@@ -32,9 +33,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor(config: ConfigService<Env, true>) {
     super({
-      datasources: {
-        db: { url: PrismaService.withTimeoutParams(config.get('DATABASE_URL', { infer: true })) },
-      },
+      adapter: new PrismaPg({
+        connectionString: PrismaService.stripPrismaParams(
+          config.get('DATABASE_URL', { infer: true }),
+        ),
+        connectionTimeoutMillis: 2000,
+      }),
       // No Prisma logging: Prisma's raw warn/error output embeds
       // connection details (host, port, user), so it is disabled
       // entirely. Failures are reported by the service's own static
@@ -64,17 +68,16 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   }
 
   /**
-   * Appends Prisma PostgreSQL connection-string timeouts when the
-   * configured URL does not set them. Values already present in the
-   * URL win — this never overrides an explicit choice.
+   * Removes Prisma-6-era connection-string parameters
+   * (connection_timeout, pool_timeout, connection_limit) that the
+   * pg driver does not understand, so an older DATABASE_URL keeps
+   * working after the Prisma 7 upgrade. Everything else in the
+   * URL is passed through untouched.
    */
-  private static withTimeoutParams(rawUrl: string): string {
+  private static stripPrismaParams(rawUrl: string): string {
     const url = new URL(rawUrl);
-    if (!url.searchParams.has('connection_timeout')) {
-      url.searchParams.set('connection_timeout', '2');
-    }
-    if (!url.searchParams.has('pool_timeout')) {
-      url.searchParams.set('pool_timeout', '3');
+    for (const param of ['connection_timeout', 'pool_timeout', 'connection_limit']) {
+      url.searchParams.delete(param);
     }
     return url.toString();
   }
