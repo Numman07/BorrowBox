@@ -2,7 +2,7 @@
  * Database connectivity and schema correctness.
  * Runs against the isolated borrowbox_test database (see db-test-utils).
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
 import { createTestPrisma, getTestDatabaseUrl } from './db-test-utils';
 
 describe('Database connectivity', () => {
