@@ -15,6 +15,7 @@ export default function VerifyEmailPage(): React.ReactElement {
   const { refreshUser } = useAuth();
 
   useEffect(() => {
+    window.history.replaceState(null, '', window.location.pathname);
     if (token === '' || started.current) return;
     started.current = true;
     void authApi
