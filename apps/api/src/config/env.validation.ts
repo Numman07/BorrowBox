@@ -48,6 +48,10 @@ export interface Env {
    * local project must never expose personal data on the LAN
    * unless the owner explicitly configures another host. */
   HOST: string;
+  /** 1 when exactly one trusted reverse proxy sits in front
+   * (hosted deployment), so rate limiting sees real client IPs.
+   * 0 locally; never enable without a proxy you control. */
+  TRUST_PROXY: number;
   PORT: number;
   WEB_ORIGIN: string;
   DATABASE_URL: string;
@@ -281,6 +285,7 @@ export function validateEnv(config: Record<string, unknown>): Env {
   return {
     NODE_ENV: nodeEnv,
     HOST: host,
+    TRUST_PROXY: get('TRUST_PROXY') === '1' ? 1 : 0,
     PORT: port as number,
     WEB_ORIGIN: normalizedWebOrigin,
     DATABASE_URL: databaseUrl as string,
