@@ -1,7 +1,7 @@
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { projectContext } from './context';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../apps/api/src/database/prisma-client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 
@@ -28,7 +28,7 @@ dotenv.config({ path: '.env' });
 
 const PASSWORD = 'TestPassword123456';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
 
 interface SeededUser {
   id: string;
