@@ -31,6 +31,10 @@ export class SmtpMailProvider extends MailService {
       host,
       port,
       secure: port === 465,
+      requireTLS: port !== 465,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       ...(user !== '' ? { auth: { user, pass } } : {}),
     });
   }
