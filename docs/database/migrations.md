@@ -1,6 +1,6 @@
 # BorrowBox — migrations
 
-Phase 4. Prisma 6.19.3, PostgreSQL 16.
+Phase 4. Prisma 7.10.1, PostgreSQL 16.
 
 ## The workflow
 
@@ -32,8 +32,9 @@ npm run prisma:generate
 npm run prisma:studio
 ```
 
-All root scripts pass `--schema apps/api/prisma/schema.prisma`
-explicitly, so they must be run from the repository root.
+All root scripts pass `--config apps/api/prisma.config.ts`
+explicitly (Prisma 7 reads connection URLs from that config, not
+from schema.prisma), so they must be run from the repository root.
 
 ## Applied migrations
 
