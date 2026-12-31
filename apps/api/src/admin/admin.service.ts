@@ -14,7 +14,7 @@ import type {
   ReviewStatus,
   TargetType,
   UserRole,
-} from '@prisma/client';
+} from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { SessionService } from '../auth/session.service';
 import { NotificationsService } from '../notifications/notifications.service';
