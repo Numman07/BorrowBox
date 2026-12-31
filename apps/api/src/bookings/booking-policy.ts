@@ -1,4 +1,4 @@
-import type { BookingStatus } from '@prisma/client';
+import type { BookingStatus } from '../generated/prisma/client';
 
 /**
  * The booking state machine (blueprint §14). Transitions are
