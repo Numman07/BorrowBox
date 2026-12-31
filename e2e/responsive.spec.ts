@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../apps/api/src/database/prisma-client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 
@@ -14,7 +14,7 @@ dotenv.config({ path: '.env' });
  * runs on the desktop project only and sets explicit viewports.
  */
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
 
 const VIEWPORTS = [
   { label: 'tablet', width: 768, height: 1024 },
