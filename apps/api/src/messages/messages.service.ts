@@ -104,8 +104,14 @@ export class MessagesService {
   private async requireActiveUser(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { status: true },
+      select: { status: true, emailVerifiedAt: true },
     });
+    if (user !== null && user.emailVerifiedAt === null) {
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Verify your email address before sending messages.',
+      });
+    }
     if (user === null || user.status !== 'ACTIVE') {
       throw new ConflictException({
         code: 'ACCOUNT_NOT_ACTIVE',
