@@ -4,7 +4,7 @@
  * instant another starts does not overlap it.
  * Runs against the isolated borrowbox_test database (see db-test-utils).
  */
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
 import {
   createTestPrisma,
   truncateAll,
