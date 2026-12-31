@@ -1,4 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { PrismaClient } from '@prisma/client';
+import dotenv from 'dotenv';
+
+dotenv.config({ path: '.env' });
+const prisma = new PrismaClient();
 
 /**
  * Phase 4 browser journeys (listings & discovery).
@@ -61,6 +66,10 @@ test('owner creates, photographs, publishes, then pauses a listing', async ({ pa
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  // Lending requires a verified email; mark this test account
+  // verified directly (the emailed-link flow is covered by the
+  // auth journey).
+  await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
 
   // Create the listing as a draft.
   await page.goto('/listings/new');
