@@ -3,8 +3,8 @@
  * one-to-one relationships (blueprint §10.3).
  * Runs against the isolated borrowbox_test database (see db-test-utils).
  */
-import type { PrismaClient } from '@prisma/client';
-import { Prisma } from '@prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
+import { Prisma } from '../../src/generated/prisma/client';
 import {
   createTestPrisma,
   truncateAll,
@@ -54,10 +54,11 @@ async function expectRangeConstructionError(promise: Promise<unknown>): Promise<
   } catch (error) {
     caught = error;
   }
-  expect(caught).toBeInstanceOf(Prisma.PrismaClientUnknownRequestError);
-  expect((caught as Prisma.PrismaClientUnknownRequestError).message).toContain(
-    'range lower bound must be less than or equal to range upper bound',
-  );
+  expect(caught).toBeInstanceOf(Error);
+  const detail = `${(caught as Error).message} ${JSON.stringify(
+    (caught as { meta?: unknown }).meta ?? {},
+  )}`;
+  expect(detail).toContain('range lower bound must be less than or equal to range upper bound');
 }
 
 describe('Database integrity', () => {
