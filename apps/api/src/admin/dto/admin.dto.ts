@@ -21,7 +21,7 @@ import {
   ReviewStatus,
   TargetType,
   UserRole,
-} from '@prisma/client';
+} from '../../generated/prisma/client';
 import { trimString } from '../../auth/dto/auth.dto';
 
 /** Shared pagination + filter query for admin lists. */
