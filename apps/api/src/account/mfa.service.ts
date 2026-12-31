@@ -203,10 +203,10 @@ export class MfaService {
       });
     }
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () =>
-      randomBytes(5)
+      randomBytes(10)
         .toString('hex')
         .toUpperCase()
-        .replace(/(.{5})/, '$1-'),
+        .replace(/(.{5})(.{5})(.{5})/, '$1-$2-$3-'),
     );
     await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.mfaCredential.updateMany({
@@ -373,10 +373,10 @@ export class MfaService {
       });
     }
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () =>
-      randomBytes(5)
+      randomBytes(10)
         .toString('hex')
         .toUpperCase()
-        .replace(/(.{5})/, '$1-'),
+        .replace(/(.{5})(.{5})(.{5})/, '$1-$2-$3-'),
     );
     await this.prisma.$transaction(async (tx) => {
       await tx.mfaRecoveryCode.deleteMany({ where: { credentialId: credential.id } });
