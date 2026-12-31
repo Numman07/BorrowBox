@@ -13,6 +13,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { AdminMfaGuard } from '../account/mfa.guard';
 import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { IMAGE_FILE_RESPONSE } from '../common/response.dto';
 import { ReportEvidenceResponseDto, ReportResponseDto } from './dto/report-response.dto';
@@ -34,7 +35,7 @@ import { ReportsService } from './reports.service';
  */
 @ApiTags('Reports')
 @Controller('reports')
-@UseGuards(SessionAuthGuard, CsrfGuard)
+@UseGuards(SessionAuthGuard, CsrfGuard, AdminMfaGuard)
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
