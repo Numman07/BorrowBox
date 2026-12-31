@@ -6,6 +6,7 @@ import {
   cleanupTestUsers,
   createAuthTestApp,
   loginClient,
+  grantAdminMfa,
   registerClient,
   testEmail,
   type AuthTestApp,
@@ -170,7 +171,7 @@ describe('booking messages e2e', () => {
     // A moderator cannot be registered through the API (register
     // only creates USER), so create the row directly and log in.
     const moderatorEmail = testEmail(MESSAGES_TEST_PREFIX);
-    await ctx.prisma.user.create({
+    const moderatorRow = await ctx.prisma.user.create({
       data: {
         email: moderatorEmail,
         passwordHash: await bcrypt.hash(PASSWORD, 12),
@@ -181,6 +182,7 @@ describe('booking messages e2e', () => {
       },
     });
     moderator = await loginClient(ctx.server, moderatorEmail, PASSWORD);
+    await grantAdminMfa(ctx.prisma, moderatorRow.id);
     const ownerMe = await owner.get('/api/v1/users/me');
     ownerId = (ownerMe.body as unknown as { id: string }).id;
     const borrowerMe = await borrower.get('/api/v1/users/me');
