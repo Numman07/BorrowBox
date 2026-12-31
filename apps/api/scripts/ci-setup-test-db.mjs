@@ -12,10 +12,11 @@
  *   CI_TEST_DATABASE          — test database (borrowbox_test)
  *   CI_TEST_SHADOW_DATABASE   — shadow database for `migrate dev`
  *
- * Run after `npm ci` + `prisma generate`, before `migrate deploy`.
+ * Run after `npm ci`, before `migrate deploy`. Uses the pg driver
+ * directly; no generated Prisma client is needed for this setup.
  * Idempotent: safe to run twice against the same server.
  */
-import { PrismaClient } from '@prisma/client';
+import pg from 'pg';
 
 function required(name) {
   const value = process.env[name];
@@ -44,7 +45,13 @@ assertSafeIdentifier(testShadowDatabase, 'CI_TEST_SHADOW_DATABASE');
 // Escape a literal for embedding in SQL: single quotes are doubled.
 const literal = (value) => `'${value.replace(/'/g, "''")}'`;
 
-const prisma = new PrismaClient({ datasources: { db: { url: bootstrapUrl } } });
+const client = new pg.Client({ connectionString: bootstrapUrl });
+await client.connect();
+const prisma = {
+  $executeRawUnsafe: (sql) => client.query(sql),
+  $queryRawUnsafe: async (sql) => (await client.query(sql)).rows,
+  $disconnect: () => client.end(),
+};
 
 try {
   await prisma.$executeRawUnsafe(`
