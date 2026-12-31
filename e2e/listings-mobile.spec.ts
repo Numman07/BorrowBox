@@ -1,4 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { PrismaClient } from '@prisma/client';
+import dotenv from 'dotenv';
+
+dotenv.config({ path: '.env' });
+const prisma = new PrismaClient();
 
 /**
  * Phase 4 mobile journey (Pixel 7, 360px-class viewport):
@@ -27,6 +32,10 @@ test('mobile: register and create a listing without horizontal overflow', async 
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  // Lending requires a verified email; mark this test account
+  // verified directly (the emailed-link flow is covered by the
+  // auth journey).
+  await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
 
   await page.goto('/listings/new');
   await page.getByLabel('Title').fill(title);
