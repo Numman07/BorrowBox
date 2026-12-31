@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { ContactMethod } from '@prisma/client';
+import { ContactMethod } from '../../generated/prisma/client';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../auth/password.service';
 import { IsPasswordByteLength } from '../../auth/password-byte-length.validator';
 import { trimString } from '../../auth/dto/auth.dto';
