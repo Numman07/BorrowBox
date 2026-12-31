@@ -6,6 +6,7 @@ import {
   cleanupTestUsers,
   createAuthTestApp,
   loginClient,
+  grantAdminMfa,
   registerClient,
   testEmail,
   type AuthTestApp,
@@ -185,7 +186,7 @@ describe('reviews e2e', () => {
       'Reviews Other',
     );
     const moderatorEmail = testEmail(REVIEWS_TEST_PREFIX);
-    await ctx.prisma.user.create({
+    const moderatorRow = await ctx.prisma.user.create({
       data: {
         email: moderatorEmail,
         passwordHash: await bcrypt.hash(PASSWORD, 12),
@@ -196,6 +197,7 @@ describe('reviews e2e', () => {
       },
     });
     moderator = await loginClient(ctx.server, moderatorEmail, PASSWORD);
+    await grantAdminMfa(ctx.prisma, moderatorRow.id);
     const ownerMe = await owner.get('/api/v1/users/me');
     ownerId = (ownerMe.body as unknown as { id: string }).id;
     const borrowerMe = await borrower.get('/api/v1/users/me');
