@@ -68,7 +68,7 @@ describe('Phase 11-12 local completion (e2e)', () => {
       await ctx.prisma.user.update({ where: { id }, data: { role } });
     }
     await ctx.prisma.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
-    if (role === 'ADMIN' && grantMfa) await grantAdminMfa(ctx.prisma, id);
+    if (role !== 'USER' && grantMfa) await grantAdminMfa(ctx.prisma, id);
     return { email, client, id };
   }
 
@@ -214,7 +214,7 @@ describe('Phase 11-12 local completion (e2e)', () => {
     ).toBe(200);
 
     // Promotion to ADMIN requires the target to have MFA.
-    const candidate = await makeUser('MODERATOR');
+    const candidate = await makeUser('MODERATOR', false);
     const promote = await another.patch(`/api/v1/admin/users/${candidate.id}/role`, {
       role: 'ADMIN',
       reason: 'test promotion',
