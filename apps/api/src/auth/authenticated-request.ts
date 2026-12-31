@@ -1,4 +1,4 @@
-import type { Session } from '@prisma/client';
+import type { Session } from '../generated/prisma/client';
 import type { Request } from 'express';
 import type { SessionUser } from './session.service';
 
