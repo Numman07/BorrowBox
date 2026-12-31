@@ -41,7 +41,7 @@ other.
 | -------- | -------------------------------------------- |
 | Frontend | React 19, TypeScript, Vite 7, Tailwind CSS 4 |
 | Backend  | NestJS 11 (modular monolith), REST `/api/v1` |
-| Database | PostgreSQL 16, Prisma 6                      |
+| Database | PostgreSQL 16, Prisma 7.10.1                 |
 | Testing  | Jest, Supertest, Vitest, Playwright          |
 | CI       | GitHub Actions                               |
 
@@ -64,6 +64,20 @@ Open http://localhost:5173. With the demo seed you can log in as
 
 API documentation (Swagger UI) is at http://localhost:3000/api/docs
 while the API is running.
+
+For a fresh production database (no demo seed), create the default
+categories and the first admin once, after migrating:
+
+```bash
+BOOTSTRAP_ADMIN_EMAIL=you@example.com \
+BOOTSTRAP_ADMIN_PASSWORD='a-long-unique-password' \
+BOOTSTRAP_ADMIN_NAME='Your Name' \
+npm run bootstrap:production
+```
+
+It refuses to run once an admin exists. Sign in, enroll MFA, then
+remove `BOOTSTRAP_ADMIN_PASSWORD` from the environment. See
+[docs/launch/production-checklist.md](docs/launch/production-checklist.md).
 
 ## How it works
 
