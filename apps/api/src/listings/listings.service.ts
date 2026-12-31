@@ -149,7 +149,7 @@ export class ListingsService {
       AND (${dto.category === undefined ? Prisma.sql`TRUE` : Prisma.sql`c."slug" = ${dto.category}`})
       AND (${dto.condition === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."condition"::text = ${dto.condition}`})
       AND (${dto.lendingMode === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."lending_mode"::text = ${dto.lendingMode}`})
-      AND (${dto.area === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."pickup_area" ILIKE ${`%${dto.area}%`}`})
+      AND (${dto.area === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."pickup_area" ILIKE ${`%${dto.area.replace(/[\\%_]/g, '\\$&')}%`} ESCAPE '\\'`})
       AND (${
         from === undefined || to === undefined
           ? Prisma.sql`TRUE`
@@ -1020,12 +1020,18 @@ export class ListingsService {
   private async requireActiveUser(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { status: true },
+      select: { status: true, emailVerifiedAt: true },
     });
     if (user === null || user.status !== 'ACTIVE') {
       throw new ConflictException({
         code: 'ACCOUNT_NOT_ACTIVE',
         message: 'Your account is not active, so you cannot do that.',
+      });
+    }
+    if (user.emailVerifiedAt === null) {
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Verify your email address before lending items.',
       });
     }
   }
