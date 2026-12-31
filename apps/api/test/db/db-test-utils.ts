@@ -7,7 +7,9 @@
  * refuses any non-test target before the suite can migrate or
  * truncate anything.
  */
-import { PrismaClient, Prisma } from '@prisma/client';
+import { Prisma } from '../../src/generated/prisma/client';
+import type { PrismaClient } from '../../src/generated/prisma/client';
+import { createPrismaClient } from '../../src/database/prisma-client';
 import { resolveTestDatabaseUrl, TEST_DATABASE_NAME } from './test-database-url';
 
 export { TEST_DATABASE_NAME };
@@ -21,10 +23,7 @@ export function createTestPrisma(): PrismaClient {
   // No Prisma logging: Prisma's raw warn/error output embeds
   // connection details, so it is disabled entirely (same as the
   // API service). Tests assert on thrown errors, not on log output.
-  return new PrismaClient({
-    datasources: { db: { url: getTestDatabaseUrl() } },
-    log: [],
-  });
+  return createPrismaClient(getTestDatabaseUrl());
 }
 
 /**
@@ -125,13 +124,12 @@ export async function createListing(
  * True when the error is the named PostgreSQL CHECK or exclusion
  * constraint firing.
  *
- * Prisma 6.19.3 surfaces unique (P2002) and foreign-key (P2003)
- * failures as PrismaClientKnownRequestError, but CHECK (SQLSTATE
- * 23514) and exclusion (SQLSTATE 23P01) failures arrive as
- * PrismaClientUnknownRequestError whose message embeds the raw
- * PostgreSQL error, including the SQLSTATE code and the constraint
- * name. Both shapes are accepted; the constraint name must match,
- * so a different constraint firing still fails the test.
+ * Prisma 7 (driver adapter) surfaces CHECK (SQLSTATE 23514) and
+ * exclusion (SQLSTATE 23P01) failures with the raw PostgreSQL
+ * error under meta.driverAdapterError.cause (originalCode +
+ * originalMessage). The older Prisma 6 shapes are still accepted.
+ * The SQLSTATE and the constraint name must both match, so a
+ * different constraint firing still fails the test.
  */
 export function isConstraintViolation(
   error: unknown,
@@ -139,6 +137,15 @@ export function isConstraintViolation(
   sqlState: '23514' | '23P01',
 ): boolean {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    const cause = (
+      error.meta?.driverAdapterError as
+        { cause?: { originalCode?: string; originalMessage?: string } } | undefined
+    )?.cause;
+    if (cause !== undefined) {
+      return (
+        cause.originalCode === sqlState && (cause.originalMessage ?? '').includes(constraintName)
+      );
+    }
     if (error.code !== 'P2004') return false;
     const dbError = (error.meta?.database_error as string | undefined) ?? '';
     return dbError.includes(constraintName);
@@ -167,6 +174,18 @@ export function isConstraintViolation(
  */
 export function isOverlapRejection(error: unknown): boolean {
   if (isConstraintViolation(error, 'bookings_no_overlapping_confirmed', '23P01')) return true;
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    const cause = (
+      error.meta?.driverAdapterError as
+        { cause?: { originalCode?: string; originalMessage?: string } } | undefined
+    )?.cause;
+    if (
+      cause?.originalCode === '40P01' &&
+      (cause.originalMessage ?? '').includes('deadlock detected')
+    ) {
+      return true;
+    }
+  }
   if (error instanceof Prisma.PrismaClientUnknownRequestError) {
     return error.message.includes('code: "40P01"') && error.message.includes('deadlock detected');
   }
