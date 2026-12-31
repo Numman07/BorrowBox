@@ -13,5 +13,5 @@
   },
   "exclude": ["node_modules", "dist"],
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*", "test/**/*"]
+  "include": ["src/**/*", "test/**/*", "prisma/**/*", "prisma.config.ts"]
 }
