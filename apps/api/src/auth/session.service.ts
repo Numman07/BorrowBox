@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { AccountStatus, Session, UserRole } from '@prisma/client';
+import type { AccountStatus, Session, UserRole } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { TokenService } from './tokens.service';
