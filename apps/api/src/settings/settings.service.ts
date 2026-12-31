@@ -42,7 +42,9 @@ export class SettingsService {
   ) {}
 
   private definition(key: string): (typeof SETTING_DEFINITIONS)[SettingKey] {
-    const definition = SETTING_DEFINITIONS[key as SettingKey];
+    const definition = Object.hasOwn(SETTING_DEFINITIONS, key)
+      ? SETTING_DEFINITIONS[key as SettingKey]
+      : undefined;
     if (definition === undefined) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Unknown setting.' });
     }
