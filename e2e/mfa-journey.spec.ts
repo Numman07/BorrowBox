@@ -1,12 +1,12 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { PrismaClient } from '@prisma/client';
+import { createPrismaClient } from '../apps/api/src/database/prisma-client';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import { projectContext } from './context';
 
 dotenv.config({ path: '.env' });
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
 const PASSWORD = 'TestPassword123456';
 
 function totp(secretBase32: string): string {
