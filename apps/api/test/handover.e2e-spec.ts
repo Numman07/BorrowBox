@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { BookingEventType } from '@prisma/client';
+import type { BookingEventType } from '../src/generated/prisma/client';
 import {
   HANDOVER_TEST_PREFIX,
   TestClient,
