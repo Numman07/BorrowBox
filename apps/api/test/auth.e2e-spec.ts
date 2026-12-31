@@ -221,6 +221,9 @@ describe('Authentication', () => {
     it('logs in with the registered credentials', async () => {
       const email = testEmail();
       await registerClient(ctx.server, email);
+      // registerClient verifies test accounts for lending flows;
+      // this spec asserts the fresh-account state, so undo it.
+      await ctx.prisma.user.update({ where: { email }, data: { emailVerifiedAt: null } });
       const client = await loginClient(ctx.server, email);
       expect(client.hasSession()).toBe(true);
       const me = await client.get('/api/v1/users/me');
@@ -550,6 +553,7 @@ describe('Authentication', () => {
     it('resends a verification email, invalidates the old token, and reports already-verified', async () => {
       const email = testEmail();
       const client = await registerClient(ctx.server, email);
+      await ctx.prisma.user.update({ where: { email }, data: { emailVerifiedAt: null } });
       const oldToken = extractToken(ctx.mail.verificationEmails[0].verifyUrl);
       const res = await client.post('/api/v1/auth/resend-verification', {});
       expect(res.status).toBe(200);
