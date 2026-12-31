@@ -1,4 +1,4 @@
-import type { BookingStatus, ListingStatus } from '@prisma/client';
+import type { BookingStatus, ListingStatus } from '../generated/prisma/client';
 
 /**
  * Listing policy (blueprint §5.2, §5.4, §6.2).
