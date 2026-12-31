@@ -8,6 +8,7 @@ import {
   cleanupTestUsers,
   createAuthTestApp,
   registerClient,
+  grantAdminMfa,
   testEmail,
   type AuthTestApp,
   type TestResponse,
@@ -334,6 +335,7 @@ describe('handover, return and disputes e2e', () => {
     const d = await ctx.prisma.dispute.findFirstOrThrow({ where: { bookingId: first.id } });
     const staffId = ((await other.get('/api/v1/users/me')).body as { id: string }).id;
     await ctx.prisma.user.update({ where: { id: staffId }, data: { role: 'MODERATOR' } });
+    await grantAdminMfa(ctx.prisma, staffId);
     try {
       const decision = await other.patch(`/api/v1/admin/disputes/${d.id}`, {
         resolution: 'NO_VIOLATION',
@@ -454,6 +456,7 @@ describe('handover, return and disputes e2e', () => {
     });
     const staffId = ((await other.get('/api/v1/users/me')).body as { id: string }).id;
     await ctx.prisma.user.update({ where: { id: staffId }, data: { role: 'MODERATOR' } });
+    await grantAdminMfa(ctx.prisma, staffId);
     try {
       for (const reason of ['Scratch after return', 'Second scratch found later']) {
         const opened = await owner.post(`/api/v1/bookings/${first.id}/disputes`, { reason });
