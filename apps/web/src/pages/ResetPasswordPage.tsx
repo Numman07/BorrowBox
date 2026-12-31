@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiError, authApi } from '../lib/api';
@@ -9,6 +9,9 @@ import { Alert, AuthCard, Field, SubmitButton, PasswordInput } from '../componen
 export default function ResetPasswordPage(): React.ReactElement {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
+  useEffect(() => {
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
   const [newPassword, setNewPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
