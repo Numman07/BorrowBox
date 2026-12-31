@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BookingEventType } from '@prisma/client';
+import type { BookingEventType } from '../src/generated/prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { SessionService } from '../src/auth/session.service';
 import { BookingsService } from '../src/bookings/bookings.service';
