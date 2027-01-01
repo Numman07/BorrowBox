@@ -8,6 +8,8 @@ owner approves, and both sides record the handover and the return. No
 payments, no delivery, just borrowing between people who live near each
 other.
 
+**Live:** https://borrow-box-topaz.vercel.app
+
 ![BorrowBox home page](docs/screenshots/home.svg)
 
 <p align="center">
@@ -17,9 +19,11 @@ other.
 ## Features
 
 - **Listings** — publish items with photos, categories, pickup area, rules
-  and an optional lending fee; pause, archive or delete any time
-- **Search** — PostgreSQL full-text search with category, area and date
-  filters, plus saved items
+  and an optional fee per day; pause, archive or delete any time
+- **Search** — live partial search (typing `key` finds a keyboard) plus
+  PostgreSQL full-text search, category, area and date filters, saved items
+- **Identity verification** — borrowers submit a national ID photo, an
+  admin reviews it in the panel; listing needs no ID, borrowing does
 - **Bookings** — request dates, owner approves or rejects, pickup and
   return are confirmed step by step, with a full event timeline
 - **No double-booking** — overlapping confirmed bookings are impossible at
@@ -28,11 +32,14 @@ other.
   pickup reminders
 - **Trust & safety** — reviews after completed bookings, reports with
   private evidence photos, disputes, user blocking
-- **Admin panel** — dashboard, moderation queues, dispute resolution,
-  category management and an audit log of every staff action
+- **Admin panel** — dashboard, moderation queues, ID verification review,
+  dispute resolution, category management and an audit log of every
+  staff action
 - **Accounts** — server-side sessions, email verification, password reset,
   email change, two-factor authentication (TOTP) for admins, account
   deletion with data holds
+- **Security alerts** — email alerts for repeated failed logins, admin
+  logins and logins from a new device
 - **Support** — help centre, support tickets, platform settings
 
 ## Tech stack
@@ -44,6 +51,9 @@ other.
 | Database | PostgreSQL 16, Prisma 7.10.1                 |
 | Testing  | Jest, Supertest, Vitest, Playwright          |
 | CI       | GitHub Actions                               |
+| Hosting  | Vercel (web), Render (API), Neon (database)  |
+| Storage  | Supabase Storage (private bucket)            |
+| Email    | MailerSend (HTTPS API)                       |
 
 ## Quick start
 
@@ -79,10 +89,22 @@ It refuses to run once an admin exists. Sign in, enroll MFA, then
 remove `BOOTSTRAP_ADMIN_PASSWORD` from the environment. See
 [docs/launch/production-checklist.md](docs/launch/production-checklist.md).
 
+## Deployment
+
+The live site runs on free tiers: the web app on Vercel (with `/api`
+proxied to the API so cookies stay same-origin), the API on Render, and
+PostgreSQL on Neon. Photos live in a private Supabase Storage bucket and
+are only served through the API after an access check. Transactional
+email (verification, password reset, security alerts) goes through
+MailerSend. The homepage leads with category tiles into filtered
+browsing, and the header keeps the main actions one tap away on desktop
+and mobile.
+
 ## How it works
 
 1. An owner lists an item with photos and lending rules.
-2. A borrower picks dates and sends a request.
+2. A verified borrower picks dates and sends a request; any fee per day
+   is shown with the total before sending.
 3. The owner approves — the agreed terms are locked from that moment.
 4. Owner marks the item ready, borrower confirms pickup.
 5. Borrower requests the return, owner inspects and confirms.
@@ -129,6 +151,9 @@ development data. CI runs the same checks on every push.
 - Passwords hashed with bcrypt (cost 12); tokens stored hashed, single-use
 - Uploads are type-checked by content, re-encoded, and stripped of EXIF
 - Private evidence photos are only served to the people involved
+- ID photos are stored privately, shown only to the admin during review,
+  and every view is audit-logged
+- Login rate limits, failed-login alerts and a global request ceiling
 - The API connects to PostgreSQL as a least-privilege user, never a
   superuser
 
