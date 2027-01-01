@@ -77,6 +77,8 @@ describe('Database connectivity', () => {
       'file_cleanup_tasks',
       'handovers',
       'idempotency_records',
+      'identity_verifications',
+      'known_devices',
       'listing_images',
       'listings',
       'messages',
