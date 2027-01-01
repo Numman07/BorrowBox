@@ -37,7 +37,7 @@ export default function ForgotPasswordPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard
         title="Forgot your password?"
         description="Enter your account email and we will send a reset link. The link expires in 1 hour and can only be used once."
