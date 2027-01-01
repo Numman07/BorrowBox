@@ -76,8 +76,8 @@ export default function PublicProfilePage(): React.ReactElement {
   }, [id, user]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="w-full">
         {profile === null && !notFound && !failed ? (
           <p className="text-sm text-slate-600" role="status">
             Loading profile…
