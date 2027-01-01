@@ -138,6 +138,7 @@ describe('Profiles', () => {
         'bio',
         'displayName',
         'id',
+        'idVerified',
         'memberSince',
       ]);
       expect(res.body).toMatchObject({
