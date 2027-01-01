@@ -80,7 +80,7 @@ export default function NotificationsPage(): React.ReactElement {
 
   if (user === null) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <Alert kind="info">
           Please{' '}
           <Link className="font-medium underline" to="/login">
@@ -95,7 +95,7 @@ export default function NotificationsPage(): React.ReactElement {
   const totalPages = Math.max(1, Math.ceil(total / 20));
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold">Notifications</h1>
         {unreadCount > 0 ? (
