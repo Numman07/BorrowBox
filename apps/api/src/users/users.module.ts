@@ -5,6 +5,7 @@ import { memoryStorage } from 'multer';
 import type { Env } from '../config/env.validation';
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
+import { StorageModule } from '../storage/storage.module';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
@@ -20,6 +21,7 @@ import { UsersService } from './users.service';
   imports: [
     DatabaseModule,
     AuthModule,
+    StorageModule,
     MulterModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({

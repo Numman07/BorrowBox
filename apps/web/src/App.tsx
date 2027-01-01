@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import {
+  BrowserRouter,
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { checkApiHealth, settingsApi } from './lib/api';
 import Landing from './pages/Landing';
@@ -168,42 +176,80 @@ function Header(): React.ReactElement {
               </Link>
             </>
           )}
-          <ApiStatusBadge status={apiStatus} />
+          {apiStatus === 'offline' ? <ApiStatusBadge status={apiStatus} /> : null}
         </div>
       </div>
-      <nav
-        aria-label="Main navigation"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-4 py-2 text-sm font-medium text-slate-600 md:hidden"
-      >
-        <Link className="shrink-0 hover:text-cyan-800" to="/browse">
-          Browse
-        </Link>
-        {user !== null ? (
-          <>
-            <Link className="shrink-0 hover:text-cyan-800" to="/my-listings">
-              My listings
-            </Link>
-            <Link className="shrink-0 hover:text-cyan-800" to="/bookings">
-              My bookings
-            </Link>
-            <Link className="shrink-0 hover:text-cyan-800" to="/calendar">
-              Calendar
-            </Link>
-            <Link className="shrink-0 hover:text-cyan-800" to="/saved">
-              Saved items
-            </Link>
-            {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
-              <Link className="shrink-0 hover:text-cyan-800" to="/admin">
-                Admin
-              </Link>
-            ) : null}
-            <Link className="shrink-0 hover:text-cyan-800" to="/listings/new">
-              Create a listing
-            </Link>
-          </>
-        ) : null}
-      </nav>
     </header>
+  );
+}
+
+function MobileBottomNav(): React.ReactElement {
+  const { user } = useAuth();
+  const itemClass = ({ isActive }: { isActive: boolean }): string =>
+    `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium ${
+      isActive ? 'text-cyan-800' : 'text-slate-600'
+    }`;
+  return (
+    <nav
+      aria-label="Mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      <NavLink to="/browse" className={itemClass}>
+        <span aria-hidden="true" className="text-base leading-none">
+          ⌕
+        </span>
+        Browse
+      </NavLink>
+      {user !== null ? (
+        <>
+          <NavLink to="/my-listings" className={itemClass}>
+            <span aria-hidden="true" className="text-base leading-none">
+              ▦
+            </span>
+            My items
+          </NavLink>
+          <NavLink to="/listings/new" className={itemClass}>
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-cyan-700 text-base leading-none text-white"
+            >
+              +
+            </span>
+            Add item
+          </NavLink>
+          <NavLink to="/bookings" className={itemClass}>
+            <span aria-hidden="true" className="text-base leading-none">
+              ▤
+            </span>
+            Bookings
+          </NavLink>
+          <NavLink to="/profile" className={itemClass}>
+            <span aria-hidden="true" className="text-base leading-none">
+              ●
+            </span>
+            Profile
+          </NavLink>
+        </>
+      ) : (
+        <>
+          <NavLink to="/login" className={itemClass}>
+            <span aria-hidden="true" className="text-base leading-none">
+              →
+            </span>
+            Log in
+          </NavLink>
+          <NavLink to="/register" className={itemClass}>
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-cyan-700 text-base leading-none text-white"
+            >
+              +
+            </span>
+            Join free
+          </NavLink>
+        </>
+      )}
+    </nav>
   );
 }
 
@@ -243,7 +289,7 @@ export default function App(): React.ReactElement {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+        <div className="min-h-screen bg-slate-50 pb-16 text-slate-900 antialiased md:pb-0">
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-cyan-800 focus:outline-2"
@@ -324,6 +370,7 @@ export default function App(): React.ReactElement {
               <p>Free and open-source. No paid service is required to run it.</p>
             </div>
           </footer>
+          <MobileBottomNav />
           <ToastHost />
         </div>
       </AuthProvider>

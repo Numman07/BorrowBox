@@ -122,13 +122,28 @@ export default function BookingsPage(): React.ReactElement {
           <Alert kind="error">Could not load your bookings. Please try again.</Alert>
         </div>
       ) : bookings.length === 0 ? (
-        <p className="mt-6 text-sm text-slate-600">
-          {tab === 'borrowed'
-            ? 'You have not requested any items yet.'
-            : tab === 'lent'
-              ? 'Nobody has booked your items yet.'
-              : 'No incoming requests right now.'}
-        </p>
+        <div className="mt-6 rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <p className="text-lg font-semibold">
+            {tab === 'borrowed'
+              ? 'You have not requested any items yet.'
+              : tab === 'lent'
+                ? 'Nobody has booked your items yet.'
+                : 'No incoming requests right now.'}
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            {tab === 'borrowed'
+              ? 'Browse items near you and send your first request.'
+              : 'When someone requests one of your items, it will appear here.'}
+          </p>
+          {tab === 'borrowed' ? (
+            <Link
+              to="/browse"
+              className="mt-4 inline-block rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
+            >
+              Browse items
+            </Link>
+          ) : null}
+        </div>
       ) : (
         <div className="mt-6 space-y-3">
           <p className="text-sm text-slate-600">

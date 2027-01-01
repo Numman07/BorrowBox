@@ -178,71 +178,78 @@ export default function BrowsePage(): React.ReactElement {
               ))}
             </select>
           </Field>
-          <Field label="Condition">
-            <select
-              className={inputClassName}
-              value={condition}
-              onChange={(event) => updateParams({ condition: event.target.value })}
-            >
-              {CONDITIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Lending mode">
-            <select
-              className={inputClassName}
-              value={lendingMode}
-              onChange={(event) => updateParams({ lendingMode: event.target.value })}
-            >
-              {LENDING_MODES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Approximate area">
-            <input
-              type="text"
-              className={inputClassName}
-              placeholder="e.g. Dhanmondi, Dhaka"
-              value={area}
-              onChange={(event) => updateParams({ area: event.target.value })}
-            />
-          </Field>
-          <Field label="Sort by">
-            <select
-              className={inputClassName}
-              value={sort}
-              onChange={(event) => updateParams({ sort: event.target.value })}
-            >
-              {SORTS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Available from">
-            <input
-              type="date"
-              className={inputClassName}
-              value={availableFrom}
-              onChange={(event) => updateParams({ availableFrom: event.target.value })}
-            />
-          </Field>
-          <Field label="Available to">
-            <input
-              type="date"
-              className={inputClassName}
-              value={availableTo}
-              onChange={(event) => updateParams({ availableTo: event.target.value })}
-            />
-          </Field>
         </div>
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-medium text-cyan-800">
+            More filters (condition, area, dates)
+          </summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Condition">
+              <select
+                className={inputClassName}
+                value={condition}
+                onChange={(event) => updateParams({ condition: event.target.value })}
+              >
+                {CONDITIONS.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Lending mode">
+              <select
+                className={inputClassName}
+                value={lendingMode}
+                onChange={(event) => updateParams({ lendingMode: event.target.value })}
+              >
+                {LENDING_MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Approximate area">
+              <input
+                type="text"
+                className={inputClassName}
+                placeholder="e.g. Dhanmondi, Dhaka"
+                value={area}
+                onChange={(event) => updateParams({ area: event.target.value })}
+              />
+            </Field>
+            <Field label="Sort by">
+              <select
+                className={inputClassName}
+                value={sort}
+                onChange={(event) => updateParams({ sort: event.target.value })}
+              >
+                {SORTS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Available from">
+              <input
+                type="date"
+                className={inputClassName}
+                value={availableFrom}
+                onChange={(event) => updateParams({ availableFrom: event.target.value })}
+              />
+            </Field>
+            <Field label="Available to">
+              <input
+                type="date"
+                className={inputClassName}
+                value={availableTo}
+                onChange={(event) => updateParams({ availableTo: event.target.value })}
+              />
+            </Field>
+          </div>
+        </details>
         {hasFilters ? (
           <button
             type="button"

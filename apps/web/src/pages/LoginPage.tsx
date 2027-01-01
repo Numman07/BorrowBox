@@ -61,6 +61,7 @@ export default function LoginPage(): React.ReactElement {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={busy}
+              placeholder="you@example.com"
               required
             />
           </Field>

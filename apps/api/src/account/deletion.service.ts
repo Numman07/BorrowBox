@@ -411,8 +411,8 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
         if (task.kind === 'evidence') await this.storage.deleteEvidenceImage(task.storageKey);
         else if (task.kind === 'listing-image')
           await this.storage.deleteListingImage(task.storageKey);
+        else if (task.kind === 'avatar') await this.storage.deleteAvatarImage(task.storageKey);
         else {
-          await rm(join(uploadDir, 'avatars', task.storageKey), { force: true });
           await rm(join(uploadDir, task.storageKey), { force: true });
         }
         await this.prisma.fileCleanupTask.update({

@@ -71,6 +71,7 @@ export default function ListingFormPage(): React.ReactElement {
   const [replacementValue, setReplacementValue] = useState('');
   const [includedAccessories, setIncludedAccessories] = useState('');
   const [pickupArea, setPickupArea] = useState('');
+  const pickupPrefilled = useRef(false);
   const [rules, setRules] = useState('');
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -155,6 +156,13 @@ export default function ListingFormPage(): React.ReactElement {
       cancelled = true;
     };
   }, [isEdit, slug]);
+
+  useEffect(() => {
+    if (!isEdit && !pickupPrefilled.current && user?.profile?.approximateArea) {
+      pickupPrefilled.current = true;
+      setPickupArea(user.profile.approximateArea);
+    }
+  }, [isEdit, user]);
 
   useEffect(() => {
     if (listing === null || initialized.current) return;
@@ -431,8 +439,15 @@ export default function ListingFormPage(): React.ReactElement {
       <p className="mt-1 text-sm text-slate-600">
         {isEdit
           ? 'Change the details below. The web address of your listing never changes.'
-          : 'Your listing starts as a draft. Add photos and publish it when it is ready.'}
+          : 'Only 4 things are required: title, description, category and pickup area. Everything else is optional.'}
       </p>
+      {!isEdit ? (
+        <ol className="mt-3 flex flex-wrap gap-2 text-sm font-medium text-slate-700">
+          <li className="rounded-full bg-cyan-700 px-3 py-1 text-white">1. Item details</li>
+          <li className="rounded-full border border-slate-300 bg-white px-3 py-1">2. Add photos</li>
+          <li className="rounded-full border border-slate-300 bg-white px-3 py-1">3. Publish</li>
+        </ol>
+      ) : null}
 
       {notice !== null ? (
         <div className="mt-4">
@@ -473,9 +488,12 @@ export default function ListingFormPage(): React.ReactElement {
             className={inputClassName}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="What is it, what condition is it in, what should borrowers know?"
+            placeholder="What is it, what condition is it in, what should borrowers know? (at least 30 characters)"
           />
         </Field>
+        <p className="-mt-3 text-xs text-slate-500">
+          {description.trim().length} / 30 characters minimum
+        </p>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Category" error={fieldError('categoryId')}>
             <select
@@ -572,50 +590,60 @@ export default function ListingFormPage(): React.ReactElement {
             </Field>
           </div>
         </fieldset>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Brand (optional)">
-            <input
-              type="text"
-              className={inputClassName}
-              value={brand}
-              onChange={(event) => setBrand(event.target.value)}
-              placeholder="e.g. Bosch"
-            />
-          </Field>
-          <Field label="Model (optional)">
-            <input
-              type="text"
-              className={inputClassName}
-              value={model}
-              onChange={(event) => setModel(event.target.value)}
-              placeholder="e.g. GSR 120-LI"
-            />
-          </Field>
-        </div>
-        <Field
-          label="Replacement value in BDT (optional, private — never shown publicly)"
-          error={fieldError('replacementValue')}
-        >
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            className={inputClassName}
-            value={replacementValue}
-            onChange={(event) => setReplacementValue(event.target.value)}
-            placeholder="e.g. 12000"
-          />
-        </Field>
-        <Field label="Included accessories (optional)" error={fieldError('includedAccessories')}>
-          <textarea
-            rows={2}
-            className={inputClassName}
-            value={includedAccessories}
-            disabled={locked}
-            onChange={(event) => setIncludedAccessories(event.target.value)}
-            placeholder="e.g. Two batteries, charger, carry case"
-          />
-        </Field>
+        <details className="rounded-lg border border-slate-200 p-4">
+          <summary className="cursor-pointer text-sm font-medium text-cyan-800">
+            More details (optional) — brand, model, accessories
+          </summary>
+          <div className="mt-4 space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field label="Brand (optional)">
+                <input
+                  type="text"
+                  className={inputClassName}
+                  value={brand}
+                  onChange={(event) => setBrand(event.target.value)}
+                  placeholder="e.g. Bosch"
+                />
+              </Field>
+              <Field label="Model (optional)">
+                <input
+                  type="text"
+                  className={inputClassName}
+                  value={model}
+                  onChange={(event) => setModel(event.target.value)}
+                  placeholder="e.g. GSR 120-LI"
+                />
+              </Field>
+            </div>
+            <Field
+              label="Replacement value in BDT (optional, private — never shown publicly)"
+              error={fieldError('replacementValue')}
+            >
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className={inputClassName}
+                value={replacementValue}
+                onChange={(event) => setReplacementValue(event.target.value)}
+                placeholder="e.g. 12000"
+              />
+            </Field>
+            <Field
+              label="Included accessories (optional)"
+              error={fieldError('includedAccessories')}
+            >
+              <textarea
+                rows={2}
+                className={inputClassName}
+                value={includedAccessories}
+                disabled={locked}
+                onChange={(event) => setIncludedAccessories(event.target.value)}
+                placeholder="e.g. Two batteries, charger, carry case"
+              />
+            </Field>
+          </div>
+        </details>
         <Field
           label="Pickup area (approximate — never an exact address)"
           error={fieldError('pickupArea')}

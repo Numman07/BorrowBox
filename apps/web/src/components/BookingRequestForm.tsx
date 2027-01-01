@@ -71,11 +71,15 @@ export default function BookingRequestForm({
 
   return (
     <form onSubmit={(event) => void onSubmit(event)} className="mt-4 space-y-4" noValidate>
+      <p className="text-sm text-slate-600">
+        Pick the days you need it. The owner replies to your request — nothing is charged now.
+      </p>
       <Field label="Start date" error={fieldErrors['startAt']}>
         <input
           type="date"
           value={startDate}
           onChange={(event) => setStartDate(event.target.value)}
+          min={new Date().toISOString().slice(0, 10)}
           className={inputClassName}
         />
       </Field>

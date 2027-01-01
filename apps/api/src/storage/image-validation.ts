@@ -119,3 +119,12 @@ export function isSafeEvidenceKey(key: string): boolean {
     key,
   );
 }
+
+/** Avatar storage keys are always `avatars/<uuid>.<ext>` in the
+ * database driver; the profile row keeps the bare `<uuid>.<ext>`
+ * filename. Only this shape is ever accepted. */
+export function isSafeAvatarStorageKey(key: string): boolean {
+  return /^avatars\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/.test(
+    key,
+  );
+}

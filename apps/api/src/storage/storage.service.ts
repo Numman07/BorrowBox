@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Env } from '../config/env.validation';
 import {
+  isSafeAvatarStorageKey,
   isSafeEvidenceKey,
   isSafeListingImageKey,
   isSafeSeedImageKey,
@@ -13,19 +14,43 @@ import {
 import type { ProcessedImage } from './image-processing';
 
 /**
- * Local storage adapter (blueprint §12.4, §10 storage adapter).
+ * Storage adapter (blueprint §12.4, §10 storage adapter).
  *
- * Listing images live under UPLOAD_DIR/listings/ with random UUID
- * names; seed placeholder SVGs live under apps/api/prisma/
- * seed-assets/ and are read-only. Files are stored outside any
- * executable web root and are served only through the controlled
- * listing-image route, which checks listing visibility first.
- * Private evidence (Phase 6/8 attachments) uses a different
- * directory and is never served by the public image route.
+ * Two drivers, selected by STORAGE_DRIVER:
+ * - `local` (default, development/tests): listing images live
+ *   under UPLOAD_DIR/listings/, private evidence under
+ *   UPLOAD_DIR/evidence/, avatars under UPLOAD_DIR/avatars/,
+ *   all with random UUID names.
+ * - `supabase`: the same keys, but the bytes live in a private
+ *   Supabase Storage bucket, so uploads survive hosts whose
+ *   local disk is wiped on restart. The bucket is never public:
+ *   the API downloads with the service-role key and serves the
+ *   bytes only through its authorized routes.
+ *
+ * Seed placeholder SVGs live under apps/api/prisma/seed-assets/
+ * and are read-only files in both drivers. Files are served only
+ * through the controlled routes, which check visibility /
+ * participation first; private evidence is never served by the
+ * public image route.
  */
 @Injectable()
 export class StorageService {
   constructor(private readonly config: ConfigService<Env, true>) {}
+
+  private get supabaseDriver(): boolean {
+    return this.config.get('STORAGE_DRIVER', { infer: true }) === 'supabase';
+  }
+
+  private supabaseObjectUrl(key: string): string {
+    const base = this.config.get('SUPABASE_URL', { infer: true });
+    const bucket = this.config.get('SUPABASE_STORAGE_BUCKET', { infer: true });
+    return `${base}/storage/v1/object/${bucket}/${key}`;
+  }
+
+  private supabaseHeaders(): Record<string, string> {
+    const key = this.config.get('SUPABASE_SERVICE_ROLE_KEY', { infer: true });
+    return { authorization: `Bearer ${key}`, apikey: key };
+  }
 
   private listingsDir(): string {
     return join(this.config.get('UPLOAD_DIR', { infer: true }), 'listings');
@@ -38,67 +63,123 @@ export class StorageService {
     return join(this.config.get('UPLOAD_DIR', { infer: true }), 'evidence');
   }
 
+  private avatarsDir(): string {
+    return join(this.config.get('UPLOAD_DIR', { infer: true }), 'avatars');
+  }
+
   /** Seed SVGs sit next to the Prisma schema, in src/ and dist/. */
   private seedAssetsDir(): string {
     return join(__dirname, '..', '..', 'prisma', 'seed-assets');
   }
 
-  /** Store a processed listing image. Returns its storage key
-   * (`listings/<uuid>.<ext>`). */
-  async saveListingImage(image: ProcessedImage): Promise<string> {
-    const dir = this.listingsDir();
+  private async save(key: string, dir: string, image: ProcessedImage): Promise<string> {
+    if (this.supabaseDriver) {
+      const response = await fetch(this.supabaseObjectUrl(key), {
+        method: 'POST',
+        headers: { ...this.supabaseHeaders(), 'content-type': image.mime },
+        body: new Uint8Array(image.buffer),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(
+          `Supabase storage upload failed (${response.status}): ${detail.slice(0, 300)}`,
+        );
+      }
+      return key;
+    }
     await mkdir(dir, { recursive: true });
-    const key = `listings/${randomUUID()}.${image.ext}`;
-    await writeFile(join(dir, key.slice('listings/'.length)), image.buffer);
+    await writeFile(join(dir, key.slice(key.indexOf('/') + 1)), image.buffer);
     return key;
   }
 
-  /** Remove a stored listing image. Strict: confirmed absence
-   * is success, any other failure throws so durable cleanup
-   * jobs record and retry it (review R2). */
+  /** Strict delete: confirmed absence is success, any other
+   * failure throws so durable cleanup jobs record and retry it
+   * (review R2). */
+  private async remove(key: string, dir: string): Promise<void> {
+    if (this.supabaseDriver) {
+      const response = await fetch(this.supabaseObjectUrl(key), {
+        method: 'DELETE',
+        headers: this.supabaseHeaders(),
+        signal: AbortSignal.timeout(30_000),
+      });
+      // Confirmed absence is success (strict-delete contract).
+      if (!response.ok && response.status !== 404) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(
+          `Supabase storage delete failed (${response.status}): ${detail.slice(0, 300)}`,
+        );
+      }
+      return;
+    }
+    await rm(join(dir, key.slice(key.indexOf('/') + 1)), { force: true });
+  }
+
+  /** Store a processed listing image. Returns its storage key
+   * (`listings/<uuid>.<ext>`). */
+  async saveListingImage(image: ProcessedImage): Promise<string> {
+    return this.save(`listings/${randomUUID()}.${image.ext}`, this.listingsDir(), image);
+  }
+
+  /** Remove a stored listing image (strict, see above). */
   async deleteListingImage(key: string): Promise<void> {
     if (!isSafeListingImageKey(key)) throw new Error(`Unsafe listing image key: ${key}`);
-    await rm(join(this.listingsDir(), key.slice('listings/'.length)), { force: true });
+    await this.remove(key, this.listingsDir());
   }
 
   /** Store a processed evidence image. Returns its storage key
    * (`evidence/<uuid>.<ext>`). */
   async saveEvidenceImage(image: ProcessedImage): Promise<string> {
-    const dir = this.evidenceDir();
-    await mkdir(dir, { recursive: true });
-    const key = `evidence/${randomUUID()}.${image.ext}`;
-    await writeFile(join(dir, key.slice('evidence/'.length)), image.buffer);
-    return key;
+    return this.save(`evidence/${randomUUID()}.${image.ext}`, this.evidenceDir(), image);
   }
 
   /** Remove a stored evidence image (strict, see above). */
   async deleteEvidenceImage(key: string): Promise<void> {
     if (!isSafeEvidenceKey(key)) throw new Error(`Unsafe evidence key: ${key}`);
-    await rm(join(this.evidenceDir(), key.slice('evidence/'.length)), { force: true });
+    await this.remove(key, this.evidenceDir());
+  }
+
+  /** Store a processed avatar image. Returns the bare filename
+   * (`<uuid>.<ext>`) kept on the profile row. */
+  async saveAvatarImage(image: ProcessedImage): Promise<string> {
+    const key = await this.save(`avatars/${randomUUID()}.${image.ext}`, this.avatarsDir(), image);
+    return key.slice('avatars/'.length);
+  }
+
+  /** Remove a stored avatar image by its bare filename. */
+  async deleteAvatarImage(fileName: string): Promise<void> {
+    const key = `avatars/${fileName}`;
+    if (!isSafeAvatarStorageKey(key)) throw new Error(`Unsafe avatar key: ${fileName}`);
+    await this.remove(key, this.avatarsDir());
   }
 
   /**
-   * Resolve an evidence storage key to a file on disk.
-   * Returns null for any key outside the evidence shape.
+   * Resolve an evidence storage key for the serving route.
+   * Returns null for any key outside the evidence shape. In the
+   * supabase driver `path` is the storage key itself, read back
+   * by readImageFile; locally it is the file path.
    */
   resolveEvidence(key: string): { path: string; mime: string } | null {
     if (!isSafeEvidenceKey(key)) return null;
     const ext = key.slice(key.lastIndexOf('.') + 1);
     const mime = mimeForExtension(ext);
     if (mime === null) return null;
+    if (this.supabaseDriver) return { path: key, mime };
     return { path: join(this.evidenceDir(), key.slice('evidence/'.length)), mime };
   }
 
   /**
-   * Resolve a listing-image storage key to a file on disk.
+   * Resolve a listing-image storage key for the serving route.
    * Returns null for any key outside the two known shapes, so a
-   * crafted key can never escape its directory.
+   * crafted key can never escape its directory. Seed SVGs are
+   * always files; uploaded images follow the driver.
    */
   resolveListingImage(key: string): { path: string; mime: string } | null {
     if (isSafeListingImageKey(key)) {
       const ext = key.slice(key.lastIndexOf('.') + 1);
       const mime = mimeForExtension(ext);
       if (mime === null) return null;
+      if (this.supabaseDriver) return { path: key, mime };
       return { path: join(this.listingsDir(), key.slice('listings/'.length)), mime };
     }
     if (isSafeSeedImageKey(key)) {
@@ -110,8 +191,46 @@ export class StorageService {
     return null;
   }
 
-  /** Read an image file resolved by resolveListingImage. */
+  /** Resolve an avatar bare filename for the serving route. */
+  resolveAvatar(fileName: string): { path: string; mime: string } | null {
+    const key = `avatars/${fileName}`;
+    if (!isSafeAvatarStorageKey(key)) return null;
+    const ext = fileName.slice(fileName.lastIndexOf('.') + 1);
+    const mime = mimeForExtension(ext);
+    if (mime === null) return null;
+    if (this.supabaseDriver) return { path: key, mime };
+    return { path: join(this.avatarsDir(), fileName), mime };
+  }
+
+  /**
+   * Read an image resolved by resolveListingImage /
+   * resolveEvidence / resolveAvatar. A key-shaped path is read
+   * from Supabase Storage; anything else is a local file path.
+   * A missing file is a 404, never a 500: the row pointing at
+   * it can outlive the bytes (e.g. uploads from before the
+   * supabase driver was enabled on an ephemeral disk).
+   */
   async readImageFile(path: string): Promise<Buffer> {
-    return readFile(path);
+    if (isSafeListingImageKey(path) || isSafeEvidenceKey(path) || isSafeAvatarStorageKey(path)) {
+      const response = await fetch(this.supabaseObjectUrl(path), {
+        headers: this.supabaseHeaders(),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (response.status === 400 || response.status === 404) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Image not found.' });
+      }
+      if (!response.ok) {
+        throw new Error(`Supabase storage download failed (${response.status})`);
+      }
+      return Buffer.from(await response.arrayBuffer());
+    }
+    try {
+      return await readFile(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: 'Image not found.' });
+      }
+      throw error;
+    }
   }
 }

@@ -57,6 +57,15 @@ export interface Env {
   DATABASE_URL: string;
   SESSION_SECRET: string;
   UPLOAD_DIR: string;
+  /** Image storage backend. `local` writes under UPLOAD_DIR
+   * (development/tests). `supabase` stores images in a private
+   * Supabase Storage bucket so uploads survive hosts with an
+   * ephemeral disk; bytes are still served only through the
+   * authorized API routes. */
+  STORAGE_DRIVER: 'local' | 'supabase';
+  SUPABASE_URL: string;
+  SUPABASE_SERVICE_ROLE_KEY: string;
+  SUPABASE_STORAGE_BUCKET: string;
   MAX_UPLOAD_BYTES: number;
   MAX_IMAGES_PER_LISTING: number;
   BOOKING_MAX_DAYS: number;
@@ -92,6 +101,8 @@ const VALID_EMAIL_PROVIDERS = [
 ] as const;
 
 const VALID_NODE_ENVS = ['development', 'test', 'production'] as const;
+
+const VALID_STORAGE_DRIVERS = ['local', 'supabase'] as const;
 
 /** Minimum SESSION_SECRET length enforced in production. */
 const PRODUCTION_MIN_SECRET_LENGTH = 32;
@@ -284,6 +295,20 @@ export function validateEnv(config: Record<string, unknown>): Env {
     errors.push('SMTP_USER and SMTP_PASS must be set together');
   }
 
+  const storageDriverRaw = get('STORAGE_DRIVER') ?? 'local';
+  if (!VALID_STORAGE_DRIVERS.includes(storageDriverRaw as (typeof VALID_STORAGE_DRIVERS)[number])) {
+    errors.push(`STORAGE_DRIVER must be one of: ${VALID_STORAGE_DRIVERS.join(', ')}`);
+  }
+  const storageDriver = storageDriverRaw as Env['STORAGE_DRIVER'];
+  const supabaseUrl = (get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
+  const supabaseServiceRoleKey = get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const supabaseStorageBucket = get('SUPABASE_STORAGE_BUCKET') ?? 'borrowbox';
+  if (storageDriver === 'supabase' && (supabaseUrl === '' || supabaseServiceRoleKey === '')) {
+    errors.push(
+      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when STORAGE_DRIVER=supabase',
+    );
+  }
+
   const mailOutboxDir = resolveFromRepoRoot(get('MAIL_OUTBOX_DIR') ?? './uploads/outbox');
 
   const sessionTtlDays = parsePositiveInt(get('SESSION_TTL_DAYS'), 7);
@@ -315,6 +340,10 @@ export function validateEnv(config: Record<string, unknown>): Env {
     DATABASE_URL: databaseUrl as string,
     SESSION_SECRET: sessionSecret as string,
     UPLOAD_DIR: resolveFromRepoRoot(get('UPLOAD_DIR') ?? './uploads'),
+    STORAGE_DRIVER: storageDriver,
+    SUPABASE_URL: supabaseUrl,
+    SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey,
+    SUPABASE_STORAGE_BUCKET: supabaseStorageBucket,
     MAX_UPLOAD_BYTES: maxUploadBytes as number,
     MAX_IMAGES_PER_LISTING: maxImages as number,
     BOOKING_MAX_DAYS: bookingMaxDays as number,

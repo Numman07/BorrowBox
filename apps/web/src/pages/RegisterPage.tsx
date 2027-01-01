@@ -63,6 +63,7 @@ export default function RegisterPage(): React.ReactElement {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               disabled={busy}
+              placeholder="Your name, e.g. Ayesha Rahman"
               required
             />
           </Field>
@@ -74,6 +75,7 @@ export default function RegisterPage(): React.ReactElement {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={busy}
+              placeholder="you@example.com"
               required
             />
           </Field>
@@ -106,6 +108,9 @@ export default function RegisterPage(): React.ReactElement {
             ) : null}
           </div>
           <SubmitButton busy={busy}>Create account</SubmitButton>
+          <p className="text-center text-sm text-slate-600">
+            Next step: we email you a verification link. Click it, then you can borrow and lend.
+          </p>
         </form>
         <p className="mt-6 text-center text-sm text-slate-600">
           Already have an account?{' '}

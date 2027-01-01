@@ -7,9 +7,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { PasswordService } from '../auth/password.service';
@@ -30,6 +27,7 @@ import {
   detectImageType,
   type UploadedImageFile,
 } from '../storage/image-validation';
+import { StorageService } from '../storage/storage.service';
 import {
   InvalidImageError,
   processListingImage,
@@ -62,11 +60,8 @@ export class UsersService {
     private readonly config: ConfigService<Env, true>,
     private readonly passwords: PasswordService,
     private readonly sessions: SessionService,
+    private readonly storage: StorageService,
   ) {}
-
-  private avatarDir(): string {
-    return join(this.config.get('UPLOAD_DIR', { infer: true }), 'avatars');
-  }
 
   async getPrivateProfile(userId: string): Promise<PrivateUserResponse> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
@@ -355,14 +350,11 @@ export class UsersService {
       }
       throw error;
     }
-    const dir = this.avatarDir();
-    await mkdir(dir, { recursive: true });
-    const key = `${randomUUID()}.${processed.ext}`;
     const profile = await this.prisma.userProfile.findUnique({
       where: { userId },
       select: { avatarKey: true },
     });
-    await writeFile(join(dir, key), processed.buffer);
+    const key = await this.storage.saveAvatarImage(processed);
     try {
       await this.prisma.userProfile.upsert({
         where: { userId },
@@ -372,12 +364,12 @@ export class UsersService {
     } catch (error) {
       // Discard the failed write: the new file must not linger
       // without a row pointing at it.
-      await rm(join(dir, key), { force: true }).catch(() => undefined);
+      await this.storage.deleteAvatarImage(key).catch(() => undefined);
       throw error;
     }
     // Remove the previous avatar file (best-effort, never fatal).
     if (profile?.avatarKey !== null && profile?.avatarKey !== undefined) {
-      await rm(join(dir, profile.avatarKey), { force: true }).catch(() => undefined);
+      await this.storage.deleteAvatarImage(profile.avatarKey).catch(() => undefined);
     }
     return `/api/v1/users/${userId}/avatar`;
   }
@@ -391,16 +383,11 @@ export class UsersService {
     });
     if (profile?.avatarKey === null || profile?.avatarKey === undefined) return null;
     if (!isSafeAvatarKey(profile.avatarKey)) return null;
-    const mime = profile.avatarKey.endsWith('.png')
-      ? 'image/png'
-      : profile.avatarKey.endsWith('.webp')
-        ? 'image/webp'
-        : 'image/jpeg';
-    return { path: join(this.avatarDir(), profile.avatarKey), mime };
+    return this.storage.resolveAvatar(profile.avatarKey);
   }
 
   /** Read an avatar file (used by the serving route's tests). */
   async readAvatarFile(path: string): Promise<Buffer> {
-    return readFile(path);
+    return this.storage.readImageFile(path);
   }
 }
