@@ -98,7 +98,7 @@ export default function CalendarPage(): React.ReactElement {
 
   if (user === null) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <h1 className="text-2xl font-bold">Booking calendar</h1>
         <p className="mt-2 text-sm text-slate-600">
           <Link to="/login" className="font-medium text-cyan-700 hover:underline">
@@ -127,7 +127,7 @@ export default function CalendarPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Booking calendar</h1>
         <div className="flex items-center gap-2">
