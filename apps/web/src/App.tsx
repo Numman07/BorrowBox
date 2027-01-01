@@ -300,7 +300,7 @@ export default function App(): React.ReactElement {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="min-h-screen bg-slate-50 pb-16 text-slate-900 antialiased md:pb-0">
+        <div className="flex min-h-screen flex-col bg-slate-50 pb-16 text-slate-900 antialiased md:pb-0">
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-cyan-800 focus:outline-2"
@@ -356,7 +356,7 @@ export default function App(): React.ReactElement {
               />
             </Routes>
           </main>
-          <footer className="border-t border-slate-200 bg-white">
+          <footer className="mt-auto border-t border-slate-200 bg-white">
             <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <p>© {new Date().getFullYear()} BorrowBox — community borrowing platform.</p>
               <nav aria-label="Legal and safety" className="flex flex-wrap gap-x-4 gap-y-1">
