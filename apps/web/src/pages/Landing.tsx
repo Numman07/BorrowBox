@@ -34,6 +34,7 @@ export default function Landing(): React.ReactElement {
   const [searchText, setSearchText] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [recent, setRecent] = useState<Listing[]>([]);
+  const [recentLoaded, setRecentLoaded] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -63,7 +64,10 @@ export default function Landing(): React.ReactElement {
       .then((res) => {
         if (!cancelled) setRecent(res.items);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setRecentLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -138,7 +142,22 @@ export default function Landing(): React.ReactElement {
         </div>
       </section>
 
-      {recent.length > 0 ? (
+      {recentLoaded && recent.length === 0 ? (
+        <section aria-labelledby="recent-heading" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <h2 id="recent-heading" className="text-2xl font-bold">
+            Recently listed
+          </h2>
+          <p className="mt-3 text-slate-600">
+            No items yet. Be the first to lend something to your neighbours.
+          </p>
+          <Link
+            to={user ? '/listings/new' : '/register'}
+            className="mt-4 inline-block rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-800"
+          >
+            {user ? 'Add your first item' : 'Join free to lend'}
+          </Link>
+        </section>
+      ) : recent.length > 0 ? (
         <section aria-labelledby="recent-heading" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="recent-heading" className="text-2xl font-bold">
@@ -169,9 +188,7 @@ export default function Landing(): React.ReactElement {
         <h2 id="categories-heading" className="text-2xl font-bold">
           Categories
         </h2>
-        <p className="mt-2 text-slate-600">
-          The eight launch categories from the BorrowBox blueprint.
-        </p>
+        <p className="mt-2 text-slate-600">Pick a category to see what neighbours are lending.</p>
         <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {categories.map((category) => (
             <li key={category.id}>

@@ -62,7 +62,7 @@ test('owner creates, photographs, publishes, then pauses a listing', async ({ pa
   await page.goto('/register');
   await page.getByLabel('Display name').fill('Playwright Lender');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password (at least 12 characters)').fill(PASSWORD);
+  await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
@@ -71,27 +71,21 @@ test('owner creates, photographs, publishes, then pauses a listing', async ({ pa
   // auth journey).
   await prisma.user.update({ where: { email }, data: { emailVerifiedAt: new Date() } });
 
-  // Create the listing as a draft.
+  // Create and publish in one page, photo included.
   await page.goto('/listings/new');
   await expect(page.getByRole('heading', { name: 'Create a listing' })).toBeVisible();
   await page.getByLabel('Title').fill(title);
   await page.getByLabel('Description').fill('A cordless drill for the Playwright test run.');
   await page.getByLabel('Category').selectOption({ label: 'Tools' });
   await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
-  await page.getByRole('button', { name: 'Create listing' }).click();
-  await expect(page.getByText('Listing created as a draft.')).toBeVisible();
-
-  // Upload a photo; it appears in the photo list.
   await page
-    .getByLabel('Add photos')
+    .getByLabel(/Photos/)
     .setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: PNG_1X1 });
-  await page.getByRole('button', { name: 'Upload 1 photo' }).click();
-  await expect(page.getByText('Photos uploaded.')).toBeVisible();
+  await page.getByRole('button', { name: 'Publish item' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('img', { name: title }).first()).toBeVisible();
 
-  // Publish, then check it appears in public search.
-  await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Listing published.')).toBeVisible();
+  // It appears in public search.
   await page.goto(`/browse?q=${encodeURIComponent(title)}`);
   await expect(page.getByText(title)).toBeVisible();
 

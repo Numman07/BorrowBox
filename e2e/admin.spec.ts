@@ -147,10 +147,8 @@ async function createPublishedListing(context: BrowserContext, title: string): P
   await page.getByLabel('Description').fill('A cordless drill for the Playwright admin test.');
   await page.getByLabel('Category').selectOption({ label: 'Tools' });
   await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
-  await page.getByRole('button', { name: 'Create listing' }).click();
-  await expect(page.getByRole('button', { name: 'Publish' })).toBeVisible();
-  await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByText('Listing published.')).toBeVisible();
+  await page.getByRole('button', { name: 'Publish item' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await page.close();
 }
 

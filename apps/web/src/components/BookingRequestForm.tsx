@@ -78,7 +78,17 @@ export default function BookingRequestForm({
         <input
           type="date"
           value={startDate}
-          onChange={(event) => setStartDate(event.target.value)}
+          onChange={(event) => {
+            const start = event.target.value;
+            setStartDate(start);
+            // Default to a one-day borrow so the end date is
+            // already sensible; the user can still change it.
+            if (start !== '' && (endDate === '' || endDate <= start)) {
+              const next = new Date(`${start}T12:00:00Z`);
+              next.setUTCDate(next.getUTCDate() + 1);
+              setEndDate(next.toISOString().slice(0, 10));
+            }
+          }}
           min={new Date().toISOString().slice(0, 10)}
           className={inputClassName}
         />
@@ -88,6 +98,7 @@ export default function BookingRequestForm({
           type="date"
           value={endDate}
           onChange={(event) => setEndDate(event.target.value)}
+          min={startDate === '' ? new Date().toISOString().slice(0, 10) : startDate}
           className={inputClassName}
         />
       </Field>

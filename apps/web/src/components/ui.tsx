@@ -50,7 +50,7 @@ export function Field({
 }
 
 export const inputClassName =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-cyan-700 focus:outline-2 focus:outline-cyan-700 disabled:bg-slate-100';
+  'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base shadow-sm sm:text-sm focus:border-cyan-700 focus:outline-2 focus:outline-cyan-700 disabled:bg-slate-100';
 
 /**
  * Password input with a show/hide toggle (blueprint §7.2).

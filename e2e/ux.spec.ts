@@ -146,14 +146,10 @@ async function createPublishedListing(context: BrowserContext, title: string): P
   await page.getByLabel('Description').fill('A cordless drill for the Playwright UX test.');
   await page.getByLabel('Category').selectOption({ label: 'Tools' });
   await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
-  await page.getByRole('button', { name: 'Create listing' }).click();
-  await expect(page.getByRole('button', { name: 'Publish' })).toBeVisible();
-  await page.getByRole('button', { name: 'Publish' }).click();
-  // After publishing, the status actions change to Pause/Archive.
-  // (Do not assert on the "Listing published." text: the inline
-  // notice and the toast say the same thing, so the text matches
-  // two elements.)
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // One-page flow publishes in one click and lands on the
+  // live listing page.
+  await page.getByRole('button', { name: 'Publish item' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await page.close();
 }
 
@@ -288,7 +284,7 @@ test('mobile header: every navigation item is visible and reachable at the mobil
   await expect(page.getByRole('banner')).toBeVisible();
   await assertNoOverflow(page);
 
-  const nav = page.getByRole('navigation', { name: 'Main navigation' }).last();
+  const nav = page.getByRole('navigation', { name: 'Mobile navigation' });
   // Member links render after the session resolves.
   await expect(nav.getByRole('link', { name: 'Saved' })).toBeVisible();
   const links = nav.getByRole('link');
@@ -438,8 +434,9 @@ test('keyboard-only: browse, open a listing, save it, and reach Saved items', as
   expect(outline).not.toBe('0px none');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeVisible();
-  // Reach Saved items from the header with the keyboard.
-  const savedLink = page.getByRole('link', { name: 'Saved items' }).first();
+  // Reach Saved items from the navigation with the keyboard
+  // (desktop header link or mobile bottom-nav link).
+  const savedLink = page.getByRole('link', { name: /Saved/ }).filter({ visible: true }).first();
   await savedLink.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Saved items' })).toBeVisible();

@@ -12,6 +12,7 @@ import {
 import ListingCard from '../components/ListingCard';
 import { useAuth } from '../lib/auth';
 import ReportForm from '../components/ReportForm';
+import SafeImage from '../components/SafeImage';
 
 /** A user's public profile (blueprint §12.6): only public fields.
  * Suspended and deletion-pending accounts are hidden (404). */
@@ -101,8 +102,9 @@ export default function PublicProfilePage(): React.ReactElement {
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex items-center gap-4">
               {profile.avatarUrl !== null ? (
-                <img
+                <SafeImage
                   src={`${API_BASE_URL}${profile.avatarUrl}`}
+                  fallbackLabel={profile.displayName}
                   alt={`Profile photo of ${profile.displayName}`}
                   className="h-20 w-20 rounded-full object-cover"
                 />

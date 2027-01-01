@@ -13,6 +13,7 @@ import {
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
+import SafeImage from '../components/SafeImage';
 
 const CONDITIONS = [
   { value: 'NEW', label: 'New' },
@@ -64,7 +65,6 @@ export default function ListingFormPage(): React.ReactElement {
   const [condition, setCondition] = useState('GOOD');
   const [lendingMode, setLendingMode] = useState('FREE');
   const [optionalFee, setOptionalFee] = useState('');
-  const [feeCurrency, setFeeCurrency] = useState('BDT');
   const [depositAmount, setDepositAmount] = useState('');
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
@@ -173,7 +173,6 @@ export default function ListingFormPage(): React.ReactElement {
     setCondition(listing.condition);
     setLendingMode(listing.lendingMode);
     setOptionalFee(listing.optionalFee ?? '');
-    setFeeCurrency(listing.feeCurrency);
     setDepositAmount(listing.depositAmount ?? '');
     setBrand(listing.brand ?? '');
     setModel(listing.model ?? '');
@@ -262,7 +261,7 @@ export default function ListingFormPage(): React.ReactElement {
       condition,
       lendingMode,
       ...(lendingMode === 'FEE' && feeNumber !== undefined ? { optionalFee: feeNumber } : {}),
-      ...(lendingMode === 'FEE' ? { feeCurrency: feeCurrency.trim() || 'BDT' } : {}),
+      ...(lendingMode === 'FEE' ? { feeCurrency: 'BDT' } : {}),
       ...(depositNumber !== undefined ? { depositAmount: depositNumber } : {}),
       ...(brand.trim() !== '' ? { brand: brand.trim() } : {}),
       ...(model.trim() !== '' ? { model: model.trim() } : {}),
@@ -300,7 +299,17 @@ export default function ListingFormPage(): React.ReactElement {
         setNotice('Your listing has been saved.');
       } else {
         const created = await listingsApi.create(data);
-        void navigate(`/listings/${created.slug}/edit?created=1`);
+        try {
+          for (const file of selectedFiles) {
+            await listingsApi.uploadImage(created.id, file);
+          }
+          await listingsApi.publish(created.id);
+          void navigate(`/listings/${created.slug}`);
+        } catch {
+          // The draft is saved; finish photos/publish on the edit
+          // page instead of losing the entered details.
+          void navigate(`/listings/${created.slug}/edit?created=1`);
+        }
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -439,7 +448,7 @@ export default function ListingFormPage(): React.ReactElement {
       <p className="mt-1 text-sm text-slate-600">
         {isEdit
           ? 'Change the details below. The web address of your listing never changes.'
-          : 'Only 4 things are required: title, description, category and pickup area. Everything else is optional.'}
+          : 'Only 4 things are required: title, description, category and pickup area. Add photos here too — everything on one page.'}
       </p>
       {!isEdit ? (
         <ol className="mt-3 flex flex-wrap gap-2 text-sm font-medium text-slate-700">
@@ -563,16 +572,6 @@ export default function ListingFormPage(): React.ReactElement {
                   placeholder="e.g. 150"
                 />
               </Field>
-              <Field label="Fee currency">
-                <input
-                  type="text"
-                  className={inputClassName}
-                  value={feeCurrency}
-                  disabled={locked}
-                  onChange={(event) => setFeeCurrency(event.target.value.toUpperCase())}
-                  maxLength={3}
-                />
-              </Field>
             </div>
           ) : null}
           <div className="mt-4">
@@ -667,7 +666,35 @@ export default function ListingFormPage(): React.ReactElement {
             placeholder="e.g. Return by 6pm, in the same condition."
           />
         </Field>
-        <SubmitButton busy={busy}>{isEdit ? 'Save listing' : 'Create listing'}</SubmitButton>
+        {!isEdit ? (
+          <div>
+            <label
+              htmlFor="new-listing-photos"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Photos (optional, up to 8)
+            </label>
+            <input
+              id="new-listing-photos"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              className="mt-1 block w-full text-sm text-slate-600"
+              onChange={(event) => setSelectedFiles([...(event.target.files ?? [])].slice(0, 8))}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              {selectedFiles.length > 0
+                ? `${selectedFiles.length} photo${selectedFiles.length === 1 ? '' : 's'} selected. They upload when you publish.`
+                : 'Items with photos get borrowed faster. JPEG, PNG or WebP, up to 5 MB each.'}
+            </p>
+          </div>
+        ) : null}
+        <SubmitButton busy={busy}>{isEdit ? 'Save listing' : 'Publish item'}</SubmitButton>
+        {!isEdit ? (
+          <p className="-mt-2 text-center text-xs text-slate-500">
+            One click saves your item, uploads the photos and makes it live.
+          </p>
+        ) : null}
       </form>
 
       {isEdit && listing !== null ? (
@@ -687,8 +714,9 @@ export default function ListingFormPage(): React.ReactElement {
               <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
                 {images.map((image) => (
                   <li key={image.id} className="relative">
-                    <img
+                    <SafeImage
                       src={listingImageSrc(image.url)}
+                      fallbackLabel={listing.title}
                       alt={image.altText ?? listing.title}
                       className="aspect-square w-full rounded-lg object-cover"
                     />

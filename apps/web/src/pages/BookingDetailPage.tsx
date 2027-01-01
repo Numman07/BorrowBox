@@ -7,6 +7,7 @@ import { formatDate, formatDateTime } from '../lib/format';
 import { Alert, Field, Skeleton, SubmitButton, inputClassName } from '../components/ui';
 import ReviewForm from '../components/ReviewForm';
 import ReportForm from '../components/ReportForm';
+import SafeImage from '../components/SafeImage';
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: 'Pending',
@@ -314,8 +315,9 @@ export default function BookingDetailPage(): React.ReactElement {
               </span>
             </div>
             {mainImage ? (
-              <img
+              <SafeImage
                 src={listingImageSrc(mainImage.url)}
+                fallbackLabel={booking.listing.title}
                 alt={mainImage.altText ?? booking.listing.title}
                 className="mt-4 aspect-[4/3] w-full rounded-xl border border-slate-200 object-cover"
               />

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { listingImageSrc, type Listing } from '../lib/api';
 import SaveButton from './SaveButton';
+import SafeImage from './SafeImage';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -37,8 +38,9 @@ export default function ListingCard({
         className="block focus:outline-2 focus:outline-cyan-700"
       >
         {firstImage ? (
-          <img
+          <SafeImage
             src={listingImageSrc(firstImage.url)}
+            fallbackLabel={listing.title}
             alt={firstImage.altText || listing.title}
             className="aspect-[4/3] w-full object-cover"
             loading="lazy"

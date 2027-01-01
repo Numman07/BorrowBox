@@ -43,7 +43,7 @@ const LISTING: Listing = {
   images: [],
 };
 
-let mockUser: { id: string; displayName: string } | null = null;
+let mockUser: { id: string; displayName: string; emailVerified: boolean } | null = null;
 
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: mockUser }),
@@ -68,7 +68,7 @@ describe('ListingDetailPage', () => {
   }
 
   it('a logged-in non-owner sees the booking request form (Phase 5)', async () => {
-    mockUser = { id: 'user-2', displayName: 'Tanvir' };
+    mockUser = { id: 'user-2', displayName: 'Tanvir', emailVerified: true };
     renderPage();
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Test Drill' })).toBeInTheDocument();
@@ -80,7 +80,7 @@ describe('ListingDetailPage', () => {
   });
 
   it('the owner sees the owner panel instead of the request button', async () => {
-    mockUser = { id: 'owner-1', displayName: 'Ayesha' };
+    mockUser = { id: 'owner-1', displayName: 'Ayesha', emailVerified: true };
     renderPage();
     await waitFor(() => {
       expect(screen.getByText('This is your listing.')).toBeInTheDocument();

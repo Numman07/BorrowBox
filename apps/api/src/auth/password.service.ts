@@ -25,8 +25,8 @@ import * as bcrypt from 'bcryptjs';
  */
 export const PASSWORD_HASH_COST = 12;
 
-/** Minimum / maximum password length (blueprint §13: 12–128). */
-export const PASSWORD_MIN_LENGTH = 12;
+/** Minimum / maximum password length (blueprint §13: 8–128). */
+export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 
 /** bcrypt's silent-truncation limit, in UTF-8 bytes. */

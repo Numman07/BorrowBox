@@ -44,7 +44,7 @@ export default function ResetPasswordPage(): React.ReactElement {
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
       <AuthCard
         title="Choose a new password"
-        description="Your new password must be at least 12 characters."
+        description="Your new password must be at least 8 characters."
       >
         {token === '' ? (
           <Alert kind="error">

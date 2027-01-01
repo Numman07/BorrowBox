@@ -15,6 +15,7 @@ import { Alert, Skeleton } from '../components/ui';
 import BookingRequestForm from '../components/BookingRequestForm';
 import SaveButton from '../components/SaveButton';
 import ReportForm from '../components/ReportForm';
+import SafeImage from '../components/SafeImage';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -142,8 +143,9 @@ export default function ListingDetailPage(): React.ReactElement {
       <div className="mt-4 grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {mainImage ? (
-            <img
+            <SafeImage
               src={listingImageSrc(mainImage.url)}
+              fallbackLabel={listing.title}
               alt={mainImage.altText ?? listing.title}
               className="aspect-[4/3] w-full rounded-xl border border-slate-200 object-cover"
             />
@@ -163,8 +165,9 @@ export default function ListingDetailPage(): React.ReactElement {
                   aria-pressed={index === selectedImage}
                   className={`shrink-0 overflow-hidden rounded-lg border-2 ${index === selectedImage ? 'border-cyan-700' : 'border-transparent'}`}
                 >
-                  <img
+                  <SafeImage
                     src={listingImageSrc(image.url)}
+                    fallbackLabel={listing.title}
                     alt={image.altText ?? `Photo ${index + 1}`}
                     className="h-16 w-20 object-cover"
                   />
@@ -244,6 +247,17 @@ export default function ListingDetailPage(): React.ReactElement {
                   Log in to request this item
                 </Link>
               </div>
+            ) : !user.emailVerified ? (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <p className="font-medium">Verify your email first</p>
+                <p className="mt-1">
+                  We sent a verification link to your inbox. After verifying, you can request this
+                  item.
+                </p>
+                <Link to="/profile" className="mt-2 inline-block font-medium underline">
+                  Resend the verification email
+                </Link>
+              </div>
             ) : (
               <div className="mt-4 space-y-3">
                 <SaveButton
@@ -270,8 +284,9 @@ export default function ListingDetailPage(): React.ReactElement {
             <h2 className="text-base font-semibold">Owner</h2>
             <div className="mt-3 flex items-center gap-3">
               {listing.owner.avatarUrl !== null ? (
-                <img
+                <SafeImage
                   src={`${API_BASE_URL}${listing.owner.avatarUrl}`}
+                  fallbackLabel={listing.owner.displayName}
                   alt=""
                   className="h-12 w-12 rounded-full object-cover"
                 />

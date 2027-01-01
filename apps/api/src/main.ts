@@ -231,7 +231,7 @@ async function bootstrap(): Promise<void> {
     properties: {
       statusCode: { type: 'integer', example: 400 },
       code: { type: 'string', example: 'VALIDATION_ERROR' },
-      message: { type: 'string', example: 'Password must be at least 12 characters.' },
+      message: { type: 'string', example: 'Password must be at least 8 characters.' },
       requestId: { type: 'string', example: '9f2c1a7e-4b5d-4c8a-9e1f-2a3b4c5d6e7f' },
       details: {
         type: 'array',
@@ -239,7 +239,7 @@ async function bootstrap(): Promise<void> {
           type: 'object',
           properties: {
             field: { type: 'string', example: 'password' },
-            message: { type: 'string', example: 'Password must be at least 12 characters.' },
+            message: { type: 'string', example: 'Password must be at least 8 characters.' },
           },
         },
       },

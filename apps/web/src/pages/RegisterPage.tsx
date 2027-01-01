@@ -79,7 +79,7 @@ export default function RegisterPage(): React.ReactElement {
               required
             />
           </Field>
-          <Field label="Password (at least 12 characters)" error={errors.password}>
+          <Field label="Password (at least 8 characters)" error={errors.password}>
             <PasswordInput
               autoComplete="new-password"
               value={password}

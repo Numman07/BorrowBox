@@ -28,7 +28,7 @@ test('mobile: register and create a listing without horizontal overflow', async 
   await page.goto('/register');
   await page.getByLabel('Display name').fill('Mobile Lender');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password (at least 12 characters)').fill(PASSWORD);
+  await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
@@ -42,12 +42,14 @@ test('mobile: register and create a listing without horizontal overflow', async 
   await page.getByLabel('Description').fill('A cordless drill created from a phone.');
   await page.getByLabel('Category').selectOption({ label: 'Tools' });
   await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
-  await page.getByRole('button', { name: 'Create listing' }).click();
-  await expect(page.getByText('Listing created as a draft.')).toBeVisible();
+  // One-page flow: one click creates, uploads any photos and
+  // publishes, landing on the live listing page.
+  await page.getByRole('button', { name: 'Publish item' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 
-  // The draft survives a reload: the edit page still shows it.
+  // The published listing survives a reload.
   await page.reload();
-  await expect(page.getByLabel('Title')).toHaveValue(title);
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 
   // And it is listed in My listings after the reload.
   await page.goto('/my-listings');
@@ -62,8 +64,8 @@ test('mobile: register and create a listing without horizontal overflow', async 
     expect(overflow).toBe(0);
   }
   await page.goto(`/browse?q=${encodeURIComponent(title)}`);
-  await expect(page.getByText('No listings match your search')).toBeVisible();
+  await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Log out' }).click();
-  await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Log in' })).toBeVisible();
 });

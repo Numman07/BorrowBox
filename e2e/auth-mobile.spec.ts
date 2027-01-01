@@ -59,7 +59,7 @@ test('mobile journey: register, verify, edit profile, log out', async ({ page })
 
   await page.getByLabel('Display name').fill('Mobile User');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password (at least 12 characters)').fill(PASSWORD);
+  await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
@@ -87,5 +87,5 @@ test('mobile journey: register, verify, edit profile, log out', async ({ page })
   expect(overflow).toBe(0);
 
   await page.getByRole('button', { name: 'Log out' }).click();
-  await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Log in' })).toBeVisible();
 });

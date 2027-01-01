@@ -8,6 +8,8 @@ import type * as ApiModule from '../lib/api';
 
 const mockCreate = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockListCategories = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockUploadImage = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockPublish = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 
 vi.mock('../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>();
@@ -18,6 +20,8 @@ vi.mock('../lib/api', async (importOriginal) => {
       listCategories: (...args: unknown[]) => mockListCategories(...args),
       getBySlug: vi.fn(),
       getAvailability: vi.fn(),
+      uploadImage: (...args: unknown[]) => mockUploadImage(...args),
+      publish: (...args: unknown[]) => mockPublish(...args),
     },
   };
 });
@@ -37,6 +41,9 @@ describe('ListingFormPage (create)', () => {
       categories: [{ id: 'cat-books', name: 'Books', slug: 'books', parentId: null }],
     });
     mockCreate.mockResolvedValue({ id: 'listing-1', slug: 'test-book' });
+    mockUploadImage.mockReset();
+    mockPublish.mockReset();
+    mockPublish.mockResolvedValue({ id: 'listing-1', slug: 'test-book', status: 'PUBLISHED' });
   });
 
   function renderPage(): void {
@@ -45,6 +52,7 @@ describe('ListingFormPage (create)', () => {
         <Routes>
           <Route path="/listings/new" element={<ListingFormPage />} />
           <Route path="/listings/:slug/edit" element={<div>Edit page</div>} />
+          <Route path="/listings/:slug" element={<div>Listing page</div>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -57,7 +65,7 @@ describe('ListingFormPage (create)', () => {
     await user.type(screen.getByLabelText('Description'), 'A book for testing the listing form.');
     await user.selectOptions(screen.getByLabelText('Category'), 'cat-books');
     await user.type(screen.getByLabelText(/Pickup area/), 'Dhanmondi, Dhaka');
-    await user.click(screen.getByRole('button', { name: 'Create listing' }));
+    await user.click(screen.getByRole('button', { name: 'Publish item' }));
     await waitFor(() => {
       expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -71,7 +79,8 @@ describe('ListingFormPage (create)', () => {
       );
     });
     await waitFor(() => {
-      expect(screen.getByText('Edit page')).toBeInTheDocument();
+      expect(mockPublish).toHaveBeenCalledWith('listing-1');
+      expect(screen.getByText('Listing page')).toBeInTheDocument();
     });
   });
 
@@ -83,7 +92,7 @@ describe('ListingFormPage (create)', () => {
     await user.selectOptions(screen.getByLabelText('Category'), 'cat-books');
     await user.type(screen.getByLabelText(/Pickup area/), 'Dhanmondi, Dhaka');
     await user.click(screen.getByLabelText('Optional fee'));
-    await user.click(screen.getByRole('button', { name: 'Create listing' }));
+    await user.click(screen.getByRole('button', { name: 'Publish item' }));
     await waitFor(() => {
       expect(screen.getByText('A paid listing needs a fee greater than 0.')).toBeInTheDocument();
     });
@@ -102,7 +111,7 @@ describe('ListingFormPage (create)', () => {
     await user.type(screen.getByLabelText('Description'), 'A book for testing the listing form.');
     await user.selectOptions(screen.getByLabelText('Category'), 'cat-books');
     await user.type(screen.getByLabelText(/Pickup area/), 'Dhanmondi, Dhaka');
-    await user.click(screen.getByRole('button', { name: 'Create listing' }));
+    await user.click(screen.getByRole('button', { name: 'Publish item' }));
     await waitFor(() => {
       expect(screen.getByText('Title must be at least 5 characters.')).toBeInTheDocument();
     });

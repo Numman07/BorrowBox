@@ -5,6 +5,7 @@ import { ApiError, authApi, usersApi, API_BASE_URL } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
 import AccountSecurity from '../components/AccountSecurity';
+import SafeImage from '../components/SafeImage';
 
 /** The account owner's profile (blueprint §5.1, §11.2): private
  * details, email verification state, profile editing and avatar. */
@@ -185,8 +186,9 @@ export default function ProfilePage(): React.ReactElement {
           </p>
           <div className="mt-4 flex items-center gap-4">
             {avatarSrc !== null ? (
-              <img
+              <SafeImage
                 src={avatarSrc}
+                fallbackLabel={user.displayName}
                 alt="Your profile photo"
                 className="h-20 w-20 rounded-full object-cover"
               />

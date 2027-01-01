@@ -9,7 +9,7 @@ import {
   useParams,
 } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
-import { checkApiHealth, settingsApi } from './lib/api';
+import { settingsApi } from './lib/api';
 import Landing from './pages/Landing';
 import BrowsePage from './pages/BrowsePage';
 import ListingDetailPage from './pages/ListingDetailPage';
@@ -38,42 +38,10 @@ import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
 import LegalPage from './pages/LegalPage';
 import { ToastHost } from './components/Toast';
 
-type ApiStatus = 'checking' | 'online' | 'offline';
-
-function ApiStatusBadge({ status }: { status: ApiStatus }): React.ReactElement {
-  const label =
-    status === 'online' ? 'API online' : status === 'offline' ? 'API offline' : 'Checking API…';
-  const dotClass =
-    status === 'online' ? 'bg-emerald-500' : status === 'offline' ? 'bg-red-500' : 'bg-amber-500';
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700"
-      role="status"
-      aria-live="polite"
-    >
-      <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
-      {/* The label is screen-reader-only on phones (correction
-          D4): the full "API online" pill squeezed the account
-          header at 390px. */}
-      <span className="sr-only sm:not-sr-only">{label}</span>
-    </span>
-  );
-}
-
 function Header(): React.ReactElement {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [apiStatus, setApiStatus] = useState<ApiStatus>('checking');
 
-  useEffect(() => {
-    let cancelled = false;
-    void checkApiHealth().then((online) => {
-      if (!cancelled) setApiStatus(online ? 'online' : 'offline');
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function onLogout(): Promise<void> {
     await logout();
@@ -118,6 +86,12 @@ function Header(): React.ReactElement {
           </Link>
           {user !== null ? (
             <>
+              <Link
+                className="rounded-lg bg-cyan-700 px-3 py-2 font-semibold text-white hover:bg-cyan-800"
+                to="/listings/new"
+              >
+                + Add item
+              </Link>
               <Link className="hover:text-cyan-800" to="/my-listings">
                 My listings
               </Link>
@@ -176,7 +150,6 @@ function Header(): React.ReactElement {
               </Link>
             </>
           )}
-          {apiStatus === 'offline' ? <ApiStatusBadge status={apiStatus} /> : null}
         </div>
       </div>
     </header>
@@ -222,6 +195,12 @@ function MobileBottomNav(): React.ReactElement {
               ▤
             </span>
             Bookings
+          </NavLink>
+          <NavLink to="/saved" className={itemClass}>
+            <span aria-hidden="true" className="text-base leading-none">
+              ♥
+            </span>
+            Saved
           </NavLink>
           <NavLink to="/profile" className={itemClass}>
             <span aria-hidden="true" className="text-base leading-none">
@@ -346,7 +325,7 @@ export default function App(): React.ReactElement {
           </main>
           <footer className="border-t border-slate-200 bg-white">
             <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p>© 2026 BorrowBox — community borrowing platform.</p>
+              <p>© {new Date().getFullYear()} BorrowBox — community borrowing platform.</p>
               <nav aria-label="Legal and safety" className="flex flex-wrap gap-x-4 gap-y-1">
                 <Link to="/safety" className="hover:text-cyan-800 hover:underline">
                   Help &amp; safety
@@ -367,7 +346,7 @@ export default function App(): React.ReactElement {
                   Cookies
                 </Link>
               </nav>
-              <p>Free and open-source. No paid service is required to run it.</p>
+              <p>Borrow and lend with people near you.</p>
             </div>
           </footer>
           <MobileBottomNav />

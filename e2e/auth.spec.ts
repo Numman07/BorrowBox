@@ -64,7 +64,7 @@ test('auth journey: register, verify, profile, password change, deletion request
   // Register through the real form.
   await page.getByLabel('Display name').fill('Playwright User');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password (at least 12 characters)').fill(PASSWORD);
+  await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
@@ -107,7 +107,7 @@ test('auth journey: register, verify, profile, password change, deletion request
   // Change the password; the old one must stop working.
   await page.getByRole('link', { name: 'Change password' }).click();
   await page.getByLabel('Current password').fill(PASSWORD);
-  await page.getByLabel('New password (at least 12 characters)').fill(NEW_PASSWORD);
+  await page.getByLabel('New password (at least 8 characters)').fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('Your password has been changed.')).toBeVisible();
   await page.getByRole('button', { name: 'Log out' }).click();

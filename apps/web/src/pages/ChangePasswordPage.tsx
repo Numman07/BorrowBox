@@ -70,7 +70,7 @@ export default function ChangePasswordPage(): React.ReactElement {
               disabled={busy}
             />
           </Field>
-          <Field label="New password (at least 12 characters)" error={errors.newPassword}>
+          <Field label="New password (at least 8 characters)" error={errors.newPassword}>
             <PasswordInput
               autoComplete="new-password"
               value={newPassword}
