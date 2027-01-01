@@ -105,7 +105,7 @@ export default function RegisterPage(): React.ReactElement {
 
   if (registeredEmail !== null) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <AuthCard
           title="Check your email"
           description="We have emailed you a verification link. Please open it to verify your email — that is the last step before you can borrow and lend."
@@ -167,7 +167,7 @@ export default function RegisterPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard
         title="Create your account"
         description="Borrow and lend with your neighbours. Your email is never shown publicly."
