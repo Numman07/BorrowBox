@@ -11,6 +11,7 @@ import { PasswordService } from './password.service';
 import { RateLimitGuard } from './rate-limit.guard';
 import { RateLimitStore } from './rate-limit.store';
 import { RolesGuard } from './roles.guard';
+import { SecurityAlertsService } from './security-alerts.service';
 import { SessionAuthGuard } from './session-auth.guard';
 import { SessionService } from './session.service';
 import { TokenService } from './tokens.service';
@@ -29,6 +30,7 @@ import { TokenService } from './tokens.service';
   controllers: [AuthController],
   providers: [
     AuthService,
+    SecurityAlertsService,
     PasswordService,
     TokenService,
     SessionService,
@@ -41,6 +43,7 @@ import { TokenService } from './tokens.service';
   ],
   exports: [
     AuthService,
+    SecurityAlertsService,
     PasswordService,
     TokenService,
     SessionService,

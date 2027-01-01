@@ -271,6 +271,7 @@ model User {
   notificationPreference   NotificationPreference?
   identityVerification     IdentityVerification?
   identityReviews          IdentityVerification[]   @relation("IdentityVerificationReviewer")
+  knownDevices             KnownDevice[]
 
   @@map("users")
 }
@@ -329,6 +330,25 @@ model Session {
 
   @@index([userId, createdAt])
   @@map("sessions")
+}
+
+/// A device/network a user has logged in from before, for
+/// new-device security alerts. Only a hash of the fingerprint
+/// (browser/system + IP prefix) is stored.
+model KnownDevice {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  fingerprintHash String   @map("fingerprint_hash") @db.VarChar(64)
+  deviceSummary   String   @map("device_summary") @db.VarChar(100)
+  ipPrefix        String   @map("ip_prefix") @db.VarChar(64)
+  firstSeenAt     DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt      DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fingerprintHash])
+  @@index([userId])
+  @@map("known_devices")
 }
 
 /// A single-use email-verification token. Only the SHA-256 hash is

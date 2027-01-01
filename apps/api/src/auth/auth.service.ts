@@ -4,6 +4,7 @@ import { PrismaService } from '../database/prisma.service';
 import type { Env } from '../config/env.validation';
 import { MailService } from '../mail/mail.service';
 import { PasswordService } from './password.service';
+import { SecurityAlertsService } from './security-alerts.service';
 import {
   SessionService,
   type CreatedSession,
@@ -52,6 +53,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly sessions: SessionService,
     private readonly mail: MailService,
+    private readonly securityAlerts: SecurityAlertsService,
   ) {}
 
   private frontendUrl(path: string, token: string): string {
@@ -142,6 +144,7 @@ export class AuthService {
         throw error;
       });
     const session = await this.sessions.create(user.id, meta);
+    await this.securityAlerts.recordRegistration(user, meta);
     await this.sendVerificationEmail(user);
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
     return { user: toPrivateUser(user, profile), session };
@@ -162,13 +165,17 @@ export class AuthService {
       return null;
     }
     const matches = await this.passwords.verify(dto.password, user.passwordHash);
-    if (!matches) return null;
+    if (!matches) {
+      await this.securityAlerts.recordFailedLogin(user, meta);
+      return null;
+    }
     // Phase 8 (blueprint §6): LIMITED users can log in and
     // browse/read, but cannot write (every write path checks
     // ACTIVE separately). Only SUSPENDED and DELETION_PENDING
     // accounts cannot log in at all.
     if (user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') return null;
     const session = await this.sessions.create(user.id, meta);
+    await this.securityAlerts.recordSuccessfulLogin(user, meta);
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
     return { user: toPrivateUser(user, profile), session };
   }

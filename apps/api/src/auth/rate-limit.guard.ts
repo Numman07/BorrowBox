@@ -27,11 +27,16 @@ export class RateLimitGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const options = this.reflector.getAllAndOverride<RateLimitOptions | undefined>(RATE_LIMIT_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (options === undefined) return true;
+    // Routes without @RateLimit still get a generous global
+    // per-IP ceiling, so scanning/flooding the API is blocked
+    // without affecting normal browsing (3000 requests/minute).
+    const options: RateLimitOptions = this.reflector.getAllAndOverride<
+      RateLimitOptions | undefined
+    >(RATE_LIMIT_KEY, [context.getHandler(), context.getClass()]) ?? {
+      prefix: 'global',
+      max: 3000,
+      windowMs: 60 * 1000,
+    };
 
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
