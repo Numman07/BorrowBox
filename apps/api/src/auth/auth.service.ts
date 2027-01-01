@@ -56,6 +56,14 @@ export class AuthService {
     private readonly securityAlerts: SecurityAlertsService,
   ) {}
 
+  private async idVerified(userId: string): Promise<boolean> {
+    const identity = await this.prisma.identityVerification.findUnique({
+      where: { userId },
+      select: { status: true },
+    });
+    return identity?.status === 'APPROVED';
+  }
+
   private frontendUrl(path: string, token: string): string {
     const origin = this.config.get('WEB_ORIGIN', { infer: true });
     return `${origin}${path}?token=${encodeURIComponent(token)}`;
@@ -147,7 +155,7 @@ export class AuthService {
     await this.securityAlerts.recordRegistration(user, meta);
     await this.sendVerificationEmail(user);
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
-    return { user: toPrivateUser(user, profile), session };
+    return { user: toPrivateUser(user, profile, await this.idVerified(user.id)), session };
   }
 
   /**
@@ -177,7 +185,7 @@ export class AuthService {
     const session = await this.sessions.create(user.id, meta);
     await this.securityAlerts.recordSuccessfulLogin(user, meta);
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
-    return { user: toPrivateUser(user, profile), session };
+    return { user: toPrivateUser(user, profile, await this.idVerified(user.id)), session };
   }
 
   async logout(sessionId: string): Promise<void> {
@@ -200,7 +208,7 @@ export class AuthService {
       return null;
     }
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
-    return { user: toPrivateUser(user, profile), session: rotated };
+    return { user: toPrivateUser(user, profile, await this.idVerified(user.id)), session: rotated };
   }
 
   /** Always succeeds silently: the caller answers with the same
