@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { settingsApi } from '../lib/api';
+import { usePageMeta } from '../lib/usePageMeta';
 
 /**
  * Help & safety (blueprint §7.2).
@@ -11,6 +12,10 @@ import { settingsApi } from '../lib/api';
  * that links here.
  */
 export default function SafetyPage(): React.ReactElement {
+  usePageMeta(
+    'Help and Safety — BorrowBox',
+    'How to borrow and lend safely on BorrowBox: handover checks, prohibited items and reporting problems.',
+  );
   const [policy, setPolicy] = useState('');
   const [supportInfo, setSupportInfo] = useState('');
   const [supportEmail, setSupportEmail] = useState('');
