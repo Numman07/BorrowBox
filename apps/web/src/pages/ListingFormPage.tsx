@@ -186,7 +186,7 @@ export default function ListingFormPage(): React.ReactElement {
 
   if (authLoading) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600">Loading…</p>
       </div>
     );
@@ -194,14 +194,14 @@ export default function ListingFormPage(): React.ReactElement {
   if (user === null) return <Navigate to="/login" replace />;
   if (loadState === 'loading') {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600">Loading listing…</p>
       </div>
     );
   }
   if (loadState === 'not-found' || (isEdit && listing === null)) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <h1 className="text-2xl font-bold">Listing not found</h1>
         <p className="mt-2 text-sm text-slate-600">
           It may have been removed, or you do not own it.
@@ -217,7 +217,7 @@ export default function ListingFormPage(): React.ReactElement {
   }
   if (loadState === 'error') {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <Alert kind="error">Could not load this listing. Please try again.</Alert>
       </div>
     );
@@ -444,7 +444,7 @@ export default function ListingFormPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-bold">{isEdit ? 'Edit listing' : 'Create a listing'}</h1>
       <p className="mt-1 text-sm text-slate-600">
         {isEdit
