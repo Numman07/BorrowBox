@@ -10,6 +10,7 @@ import {
   type Listing,
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { usePageMeta } from '../lib/usePageMeta';
 import { Alert, Skeleton } from '../components/ui';
 import BookingRequestForm from '../components/BookingRequestForm';
 import SaveButton from '../components/SaveButton';
@@ -47,6 +48,10 @@ export default function ListingDetailPage(): React.ReactElement {
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
   const [saved, setSaved] = useState(false);
+  usePageMeta(
+    listing ? `${listing.title} to Borrow — BorrowBox` : undefined,
+    listing ? listing.description.slice(0, 155) : undefined,
+  );
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
 
   useEffect(() => {
