@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { listingsApi, savedApi, type Category, type Listing } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import ListingCard from '../components/ListingCard';
+import { usePageMeta } from '../lib/usePageMeta';
 
 const HOW_IT_WORKS = [
   {
@@ -24,6 +25,10 @@ const HOW_IT_WORKS = [
 
 /** The public landing page (kept from Phase 1, updated for Phase 3 accounts and Phase 4 listings). */
 export default function Landing(): React.ReactElement {
+  usePageMeta(
+    'BorrowBox — Borrow Items From Your Community',
+    'Borrow tools, books, electronics and household items from neighbours for free on BorrowBox, and lend what you own.',
+  );
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchText, setSearchText] = useState('');
