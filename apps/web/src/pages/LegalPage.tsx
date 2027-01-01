@@ -157,7 +157,7 @@ export default function LegalPage(): React.ReactElement {
 
   if (document === null) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <h1 className="text-2xl font-bold">Page not found</h1>
         <p className="mt-2 text-sm text-slate-600">
           That legal page does not exist. Try the Terms of Service, Privacy Policy, Community
@@ -168,7 +168,7 @@ export default function LegalPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div
         className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
         role="note"
