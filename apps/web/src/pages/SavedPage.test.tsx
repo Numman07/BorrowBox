@@ -48,7 +48,13 @@ function makeListing(overrides: Partial<Listing> = {}): Listing {
     createdAt: '2026-12-13T02:00:00.000Z',
     updatedAt: '2026-12-13T02:00:00.000Z',
     category: { id: 'cat-1', name: 'Tools', slug: 'tools', parentId: null },
-    owner: { id: 'user-2', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null, idVerified: true },
+    owner: {
+      id: 'user-2',
+      displayName: 'Ayesha',
+      approximateArea: 'Dhanmondi',
+      avatarUrl: null,
+      idVerified: true,
+    },
     images: [],
     ...overrides,
   };

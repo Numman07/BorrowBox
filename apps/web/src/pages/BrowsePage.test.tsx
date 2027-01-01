@@ -44,7 +44,13 @@ const LISTING: Listing = {
   createdAt: '2026-12-13T00:00:00.000Z',
   updatedAt: '2026-12-13T00:00:00.000Z',
   category: { id: 'cat-1', name: 'Photography', slug: 'photography', parentId: null },
-  owner: { id: 'user-1', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null, idVerified: true },
+  owner: {
+    id: 'user-1',
+    displayName: 'Ayesha',
+    approximateArea: 'Dhanmondi',
+    avatarUrl: null,
+    idVerified: true,
+  },
   images: [],
 };
 

@@ -75,15 +75,6 @@ function Header(): React.ReactElement {
           <Link className="hover:text-cyan-800" to="/browse">
             Browse
           </Link>
-          <a className="hover:text-cyan-800" href="/#categories">
-            Categories
-          </a>
-          <a className="hover:text-cyan-800" href="/#how-it-works">
-            How it works
-          </a>
-          <Link className="hover:text-cyan-800" to="/safety">
-            Safety
-          </Link>
           {user !== null ? (
             <>
               <Link
@@ -92,25 +83,66 @@ function Header(): React.ReactElement {
               >
                 + Add item
               </Link>
-              <Link className="hover:text-cyan-800" to="/my-listings">
-                My listings
-              </Link>
               <Link className="hover:text-cyan-800" to="/bookings">
                 My bookings
               </Link>
-              <Link className="hover:text-cyan-800" to="/calendar">
-                Calendar
-              </Link>
-              <Link className="hover:text-cyan-800" to="/saved">
-                Saved items
-              </Link>
-              {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
-                <Link className="hover:text-cyan-800" to="/admin">
-                  Admin
-                </Link>
-              ) : null}
             </>
           ) : null}
+          <details className="group relative">
+            <summary className="cursor-pointer list-none rounded-lg px-2 py-2 hover:text-cyan-800 [&::-webkit-details-marker]:hidden">
+              Menu <span aria-hidden="true">▾</span>
+            </summary>
+            <div className="absolute right-0 z-50 mt-1 flex w-48 flex-col rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+              <a
+                className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                href="/#categories"
+              >
+                Categories
+              </a>
+              <a
+                className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                href="/#how-it-works"
+              >
+                How it works
+              </a>
+              <Link
+                className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                to="/safety"
+              >
+                Safety
+              </Link>
+              {user !== null ? (
+                <>
+                  <Link
+                    className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                    to="/my-listings"
+                  >
+                    My listings
+                  </Link>
+                  <Link
+                    className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                    to="/calendar"
+                  >
+                    Calendar
+                  </Link>
+                  <Link
+                    className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                    to="/saved"
+                  >
+                    Saved items
+                  </Link>
+                  {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
+                    <Link
+                      className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
+                      to="/admin"
+                    >
+                      Admin
+                    </Link>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          </details>
         </nav>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-3">
           <NotificationsBell />
