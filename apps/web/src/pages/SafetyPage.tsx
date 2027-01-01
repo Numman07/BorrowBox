@@ -30,7 +30,7 @@ export default function SafetyPage(): React.ReactElement {
       .catch(() => undefined);
   }, []);
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-bold">Help &amp; safety</h1>
       <p className="mt-2 text-sm text-slate-600">
         BorrowBox is a community: you are borrowing from a real neighbour, not a shop. These rules
