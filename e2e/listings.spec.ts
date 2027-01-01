@@ -46,7 +46,7 @@ test('guest can browse, search and open a listing', async ({ page }) => {
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
   await page.getByRole('link', { name: 'Canon EOS 2000D DSLR Camera' }).first().click();
   await expect(page.getByRole('heading', { name: 'Canon EOS 2000D DSLR Camera' })).toBeVisible();
-  await expect(page.getByText('300 BDT (optional fee)')).toBeVisible();
+  await expect(page.getByText('300 BDT per day')).toBeVisible();
   await expect(page.getByText('Ayesha Rahman')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Availability' })).toBeVisible();
   // Booking is Phase 5: guests are sent to log in, not to a fake form.

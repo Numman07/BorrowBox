@@ -327,7 +327,7 @@ test('mobile header: every navigation item is visible and reachable at the mobil
   const wraps = await logout.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
   expect(wraps).toBe(false);
 
-  // The account row (logo, bell, Profile, Log out, API dot) must
+  // The account row (logo, bell, Profile, Log out) must
   // not overlap either. The 390px corrections screenshot caught
   // the "Notifications" word overlapping the logo — the nav
   // checks above cannot see that, because the overlap stays
@@ -337,10 +337,9 @@ test('mobile header: every navigation item is visible and reachable at the mobil
     const banner = target.getByRole('banner');
     const items = [
       banner.locator('a[href="/"]'),
-      target.getByRole('link', { name: 'Notifications' }),
-      target.getByRole('link', { name: 'Profile' }),
-      target.getByRole('button', { name: 'Log out' }),
-      banner.getByRole('status'),
+      banner.getByRole('link', { name: /Notifications/ }),
+      banner.getByRole('link', { name: 'Profile' }),
+      banner.getByRole('button', { name: 'Log out' }),
     ];
     let previousRight = 0;
     for (const item of items) {
@@ -442,9 +441,17 @@ test('keyboard-only: browse, open a listing, save it, and reach Saved items', as
   expect(outline).not.toBe('0px none');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '✓ Saved' })).toBeVisible();
-  // Reach Saved items from the navigation with the keyboard
-  // (desktop header link or mobile bottom-nav link).
+  // Reach Saved items from the navigation with the keyboard:
+  // on desktop it lives inside the header Menu, on mobile in
+  // the bottom nav.
+  const menuSummary = page.locator('summary', { hasText: 'Menu' });
+  if (await menuSummary.isVisible()) {
+    await menuSummary.focus();
+    await expect(menuSummary).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
   const savedLink = page.getByRole('link', { name: /Saved/ }).filter({ visible: true }).first();
+  await expect(savedLink).toBeVisible();
   await savedLink.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Saved items' })).toBeVisible();
