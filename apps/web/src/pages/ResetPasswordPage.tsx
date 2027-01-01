@@ -41,7 +41,7 @@ export default function ResetPasswordPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard
         title="Choose a new password"
         description="Your new password must be at least 8 characters."
