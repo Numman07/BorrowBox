@@ -18,6 +18,7 @@ import { UsersModule } from './users/users.module';
 import { AuditModule } from './common/audit.module';
 import { AccountModule } from './account/account.module';
 import { SupportModule } from './support/support.module';
+import { SeoModule } from './seo/seo.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { SupportModule } from './support/support.module';
     SavedModule,
     AccountModule,
     SupportModule,
+    SeoModule,
   ],
 })
 export class AppModule {}
