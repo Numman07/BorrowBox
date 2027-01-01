@@ -68,18 +68,16 @@ test('auth journey: register, verify, profile, password change, deletion request
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  // Registration auto-logs in and lands on the profile page.
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  // Registration lands on the clear "Check your email" step.
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
-  await expect(page.getByText('Email: not verified')).toBeVisible();
 
   // Verify via the link the local mail provider wrote to the outbox.
   const verifyUrl = await outboxLink(email, 'verify-email');
   await page.goto(verifyUrl);
-  await expect(page.getByText('Your email has been verified.')).toBeVisible();
-  // The verify page links to log in; the session is still live, so
-  // that lands back on the profile page.
-  await page.locator('#main').getByRole('link', { name: 'Log in' }).click();
+  await expect(page.getByText(/Your email has been verified/)).toBeVisible();
+  await page.getByRole('link', { name: 'Start browsing' }).click();
+  await page.goto('/profile');
   await expect(page.getByText('Email: verified')).toBeVisible();
 
   // Edit the profile and see the change persist after a reload.
@@ -102,7 +100,9 @@ test('auth journey: register, verify, profile, password change, deletion request
   // Log in with the right password.
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  // Login lands on Browse, not Profile.
+  await expect(page.getByRole('heading', { name: 'Browse listings' })).toBeVisible();
+  await page.goto('/profile');
 
   // Change the password; the old one must stop working.
   await page.getByRole('link', { name: 'Change password' }).click();
@@ -118,7 +118,8 @@ test('auth journey: register, verify, profile, password change, deletion request
   await expect(page.getByText('Invalid email or password.')).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Browse listings' })).toBeVisible();
+  await page.goto('/profile');
 
   // Request account deletion; the account logs out and can no longer log in.
   await page.getByRole('link', { name: 'Request account deletion' }).click();

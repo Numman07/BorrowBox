@@ -31,7 +31,7 @@ test('mobile: register and create a listing without horizontal overflow', async 
   await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   // Lending requires a verified email; mark this test account
   // verified directly (the emailed-link flow is covered by the
   // auth journey).

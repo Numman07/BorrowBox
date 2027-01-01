@@ -63,14 +63,14 @@ test('mobile journey: register, verify, edit profile, log out', async ({ page })
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
-  await expect(page.getByText('Email: not verified')).toBeVisible();
 
   const verifyUrl = await outboxLink(email);
   await page.goto(verifyUrl);
-  await expect(page.getByText('Your email has been verified.')).toBeVisible();
-  await page.getByRole('link', { name: 'Log in' }).click();
+  await expect(page.getByText(/Your email has been verified/)).toBeVisible();
+  await page.getByRole('link', { name: 'Start browsing' }).click();
+  await page.goto('/profile');
   await expect(page.getByText('Email: verified')).toBeVisible();
 
   await page.getByLabel('Display name').fill('Mobile Renamed');

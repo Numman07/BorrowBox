@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../lib/auth';
 import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
 import SafeImage from '../components/SafeImage';
+import PhotoPicker from '../components/PhotoPicker';
 
 const CONDITIONS = [
   { value: 'NEW', label: 'New' },
@@ -668,24 +669,16 @@ export default function ListingFormPage(): React.ReactElement {
         </Field>
         {!isEdit ? (
           <div>
-            <label
-              htmlFor="new-listing-photos"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Photos (optional, up to 8)
-            </label>
-            <input
+            <PhotoPicker
               id="new-listing-photos"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              className="mt-1 block w-full text-sm text-slate-600"
-              onChange={(event) => setSelectedFiles([...(event.target.files ?? [])].slice(0, 8))}
+              label="Add photos of your item"
+              files={selectedFiles}
+              onChange={setSelectedFiles}
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-2 text-sm text-slate-600">
               {selectedFiles.length > 0
-                ? `${selectedFiles.length} photo${selectedFiles.length === 1 ? '' : 's'} selected. They upload when you publish.`
-                : 'Items with photos get borrowed faster. JPEG, PNG or WebP, up to 5 MB each.'}
+                ? 'The first photo is the main photo people see first. Photos upload when you publish.'
+                : 'Items with photos get borrowed faster. The first photo becomes the main photo.'}
             </p>
           </div>
         ) : null}
@@ -707,12 +700,12 @@ export default function ListingFormPage(): React.ReactElement {
               Photos
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              JPEG, PNG or WebP, up to 5 MB each, {images.length} of 8 used. Photos are resized and
-              stripped of location data before they are stored.
+              The first photo is the main photo people see first. Photos are resized and location
+              data is removed before they are stored.
             </p>
             {images.length > 0 ? (
               <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4">
-                {images.map((image) => (
+                {images.map((image, imageIndex) => (
                   <li key={image.id} className="relative">
                     <SafeImage
                       src={listingImageSrc(image.url)}
@@ -720,53 +713,42 @@ export default function ListingFormPage(): React.ReactElement {
                       alt={image.altText ?? listing.title}
                       className="aspect-square w-full rounded-lg object-cover"
                     />
+                    {imageIndex === 0 ? (
+                      <span className="absolute bottom-1 left-1 rounded bg-cyan-700 px-2 py-0.5 text-xs font-semibold text-white">
+                        Main photo
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => void onDeleteImage(image.id)}
                       aria-label={`Remove photo ${image.altText ?? ''}`}
-                      className="absolute right-1 top-1 rounded bg-white/90 px-2 py-1 text-xs font-medium text-red-700 shadow hover:bg-white"
+                      className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-base font-bold text-red-700 shadow hover:bg-white"
                     >
-                      Remove
+                      ×
                     </button>
                   </li>
                 ))}
               </ul>
             ) : null}
             <div className="mt-4 space-y-3">
-              <label htmlFor="listing-photos" className="block text-sm font-medium text-slate-700">
-                Add photos
-              </label>
-              <input
+              <PhotoPicker
                 id="listing-photos"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                className="block w-full text-sm text-slate-600"
-                onChange={(event) => setSelectedFiles([...(event.target.files ?? [])])}
+                label="Add more photos"
+                files={selectedFiles}
+                onChange={setSelectedFiles}
+                existingCount={images.length}
               />
               {selectedFiles.length > 0 ? (
-                <div>
-                  <ul className="flex flex-wrap gap-2">
-                    {selectedFiles.map((file, index) => (
-                      <li
-                        key={`${file.name}-${index}`}
-                        className="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700"
-                      >
-                        {file.name}
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => void onUpload()}
-                    className="mt-3 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
-                  >
-                    {uploading
-                      ? 'Uploading…'
-                      : `Upload ${selectedFiles.length} photo${selectedFiles.length === 1 ? '' : 's'}`}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => void onUpload()}
+                  className="rounded-lg bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+                >
+                  {uploading
+                    ? 'Uploading your photos…'
+                    : `Upload ${selectedFiles.length} photo${selectedFiles.length === 1 ? '' : 's'} now`}
+                </button>
               ) : null}
               {uploadError !== null ? (
                 <div className="mt-2">

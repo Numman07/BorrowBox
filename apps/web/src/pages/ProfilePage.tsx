@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { ApiError, authApi, usersApi, API_BASE_URL } from '../lib/api';
+import { ApiError, usersApi, API_BASE_URL } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Alert, Field, SubmitButton, inputClassName } from '../components/ui';
 import AccountSecurity from '../components/AccountSecurity';
 import SafeImage from '../components/SafeImage';
+import PhotoPicker from '../components/PhotoPicker';
+import ResendVerification from '../components/ResendVerification';
 
 /** The account owner's profile (blueprint §5.1, §11.2): private
  * details, email verification state, profile editing and avatar. */
@@ -24,7 +26,6 @@ export default function ProfilePage(): React.ReactElement {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
-  const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [blocks, setBlocks] = useState<{ id: string; displayName: string }[] | null>(null);
   const initialized = useRef(false);
 
@@ -126,15 +127,6 @@ export default function ProfilePage(): React.ReactElement {
     }
   }
 
-  async function onResend(): Promise<void> {
-    try {
-      const res = await authApi.resendVerification();
-      setResendMessage(res.message);
-    } catch (error) {
-      setResendMessage(error instanceof ApiError ? error.message : 'Could not send the email.');
-    }
-  }
-
   const avatarSrc =
     avatarPreview ??
     (user.profile.avatarUrl !== null ? `${API_BASE_URL}${user.profile.avatarUrl}` : null);
@@ -160,17 +152,22 @@ export default function ProfilePage(): React.ReactElement {
             </span>
           </div>
           {!user.emailVerified ? (
-            <Alert kind="info">
-              Your email is not verified yet. Check your inbox for the verification link, or{' '}
-              <button
-                type="button"
-                onClick={() => void onResend()}
-                className="font-medium text-cyan-800 underline"
-              >
-                send a new verification email
-              </button>
-              .{resendMessage ? <span className="block mt-1">{resendMessage}</span> : null}
-            </Alert>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-900">
+              <p className="text-base font-semibold">One step left: confirm your email</p>
+              <p className="mt-1">
+                We sent a link to <strong>{user.email}</strong>. Open that email and tap the link —
+                then you can add items and borrow from neighbours.
+              </p>
+              <p className="mt-1">Cannot find it? Check the spam folder.</p>
+              <ResendVerification className="mt-3 block" />
+              <p className="mt-3">
+                Wrong email address?{' '}
+                <a href="#email-change-heading" className="font-medium underline">
+                  Change it below
+                </a>
+                .
+              </p>
+            </div>
           ) : null}
         </div>
 
@@ -184,7 +181,7 @@ export default function ProfilePage(): React.ReactElement {
           <p className="mt-1 text-sm text-slate-600">
             Optional. JPEG, PNG or WebP, up to 5 MB. Shown on your public profile.
           </p>
-          <div className="mt-4 flex items-center gap-4">
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
             {avatarSrc !== null ? (
               <SafeImage
                 src={avatarSrc}
@@ -200,24 +197,23 @@ export default function ProfilePage(): React.ReactElement {
                 {user.displayName.charAt(0).toUpperCase()}
               </span>
             )}
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Choose a photo
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="mt-1 block text-sm"
-                  onChange={(e) => onAvatarSelect(e.target.files?.[0] ?? null)}
-                />
-              </label>
+            <div className="min-w-0 flex-1">
+              <PhotoPicker
+                id="avatar-photo"
+                label="Choose a profile photo"
+                multiple={false}
+                maxPhotos={1}
+                files={avatarFile !== null ? [avatarFile] : []}
+                onChange={(files) => onAvatarSelect(files[0] ?? null)}
+              />
               {avatarFile !== null ? (
                 <button
                   type="button"
                   onClick={() => void onAvatarUpload()}
                   disabled={avatarBusy}
-                  className="mt-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+                  className="mt-3 rounded-lg bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
                 >
-                  {avatarBusy ? 'Uploading…' : 'Upload photo'}
+                  {avatarBusy ? 'Uploading…' : 'Save this photo'}
                 </button>
               ) : null}
             </div>

@@ -65,7 +65,7 @@ test('owner creates, photographs, publishes, then pauses a listing', async ({ pa
   await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   // Lending requires a verified email; mark this test account
   // verified directly (the emailed-link flow is covered by the
   // auth journey).
@@ -79,7 +79,7 @@ test('owner creates, photographs, publishes, then pauses a listing', async ({ pa
   await page.getByLabel('Category').selectOption({ label: 'Tools' });
   await page.getByLabel(/Pickup area/).fill('Dhanmondi, Dhaka');
   await page
-    .getByLabel(/Photos/)
+    .getByLabel(/Add photos/)
     .setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: PNG_1X1 });
   await page.getByRole('button', { name: 'Publish item' }).click();
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();

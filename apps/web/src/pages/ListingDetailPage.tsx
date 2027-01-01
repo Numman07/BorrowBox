@@ -16,6 +16,7 @@ import BookingRequestForm from '../components/BookingRequestForm';
 import SaveButton from '../components/SaveButton';
 import ReportForm from '../components/ReportForm';
 import SafeImage from '../components/SafeImage';
+import ResendVerification from '../components/ResendVerification';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -249,14 +250,12 @@ export default function ListingDetailPage(): React.ReactElement {
               </div>
             ) : !user.emailVerified ? (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                <p className="font-medium">Verify your email first</p>
+                <p className="font-medium">One step left: confirm your email</p>
                 <p className="mt-1">
-                  We sent a verification link to your inbox. After verifying, you can request this
-                  item.
+                  Open the email we sent to <strong>{user.email}</strong> and tap the link inside.
+                  Then you can request this item. Check the spam folder if you cannot find it.
                 </p>
-                <Link to="/profile" className="mt-2 inline-block font-medium underline">
-                  Resend the verification email
-                </Link>
+                <ResendVerification className="mt-3 block" />
               </div>
             ) : (
               <div className="mt-4 space-y-3">

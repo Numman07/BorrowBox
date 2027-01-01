@@ -23,7 +23,7 @@ export default function LoginPage(): React.ReactElement {
   const [busy, setBusy] = useState(false);
 
   if (user !== null) {
-    const from = (location.state as { from?: string } | null)?.from ?? '/profile';
+    const from = (location.state as { from?: string } | null)?.from ?? '/browse';
     return <Navigate to={from} replace />;
   }
 
