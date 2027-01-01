@@ -41,6 +41,15 @@ export default function ProfilePage(): React.ReactElement {
     }
   }, [user]);
 
+  // Admin may approve ID while this session is open: refetch on
+  // load and when the tab regains focus so badges stay accurate.
+  useEffect(() => {
+    void refreshUser();
+    const onFocus = (): void => void refreshUser();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshUser]);
+
   useEffect(() => {
     if (user === null) return;
     let cancelled = false;
@@ -59,7 +68,7 @@ export default function ProfilePage(): React.ReactElement {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600" role="status">
           Loading your profile…
         </p>
@@ -133,8 +142,8 @@ export default function ProfilePage(): React.ReactElement {
     (user.profile.avatarUrl !== null ? `${API_BASE_URL}${user.profile.avatarUrl}` : null);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="w-full">
         <h1 className="text-2xl font-bold">Your profile</h1>
         <p className="mt-2 text-sm text-slate-600">
           Signed in as <span className="font-medium text-slate-900">{user.email}</span>
