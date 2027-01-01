@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -37,11 +37,19 @@ import SupportPage from './pages/SupportPage';
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
 import LegalPage from './pages/LegalPage';
 import { ToastHost } from './components/Toast';
+import HashScroll from './components/HashScroll';
 import { IdentityReminder } from './components/IdentityVerification';
 
 function Header(): React.ReactElement {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const menuRef = useRef<HTMLDetailsElement>(null);
+
+  // The native <details> menu stays open across route changes
+  // unless closed explicitly, covering the page just opened.
+  function closeMenu(): void {
+    menuRef.current?.removeAttribute('open');
+  }
 
   async function onLogout(): Promise<void> {
     await logout();
@@ -88,26 +96,29 @@ function Header(): React.ReactElement {
               </Link>
             </>
           ) : null}
-          <details className="group relative">
+          <details ref={menuRef} className="group relative">
             <summary className="cursor-pointer list-none rounded-lg px-2 py-2 hover:text-cyan-800 [&::-webkit-details-marker]:hidden">
               Menu <span aria-hidden="true">▾</span>
             </summary>
             <div className="absolute right-0 z-50 mt-1 flex w-48 flex-col rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-              <a
+              <Link
                 className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
-                href="/#categories"
+                to="/#categories"
+                onClick={closeMenu}
               >
                 Categories
-              </a>
-              <a
+              </Link>
+              <Link
                 className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
-                href="/#how-it-works"
+                to="/#how-it-works"
+                onClick={closeMenu}
               >
                 How it works
-              </a>
+              </Link>
               <Link
                 className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
                 to="/safety"
+                onClick={closeMenu}
               >
                 Safety
               </Link>
@@ -116,18 +127,21 @@ function Header(): React.ReactElement {
                   <Link
                     className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
                     to="/my-listings"
+                    onClick={closeMenu}
                   >
                     My listings
                   </Link>
                   <Link
                     className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
                     to="/calendar"
+                    onClick={closeMenu}
                   >
                     Calendar
                   </Link>
                   <Link
                     className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
                     to="/saved"
+                    onClick={closeMenu}
                   >
                     Saved items
                   </Link>
@@ -135,6 +149,7 @@ function Header(): React.ReactElement {
                     <Link
                       className="rounded-lg px-3 py-2 hover:bg-slate-100 hover:text-cyan-800"
                       to="/admin"
+                      onClick={closeMenu}
                     >
                       Admin
                     </Link>
@@ -299,6 +314,7 @@ function AnnouncementBanner(): React.ReactElement | null {
 export default function App(): React.ReactElement {
   return (
     <BrowserRouter>
+      <HashScroll />
       <AuthProvider>
         <div className="flex min-h-screen flex-col bg-slate-50 pb-16 text-slate-900 antialiased md:pb-0">
           <a

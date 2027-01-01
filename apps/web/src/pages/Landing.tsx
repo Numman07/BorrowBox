@@ -232,7 +232,7 @@ export default function Landing(): React.ReactElement {
           </div>
 
           {categories.length > 0 ? (
-            <nav aria-label="Categories">
+            <nav id="categories" aria-label="Categories" className="scroll-mt-24">
               <p className="text-sm font-semibold text-white">What do you need today?</p>
               <div className="mt-3 grid grid-cols-2 gap-2.5">
                 {categories.map((category) => {
@@ -315,7 +315,7 @@ export default function Landing(): React.ReactElement {
       <section
         id="how-it-works"
         aria-labelledby="how-heading"
-        className="border-t border-slate-200 bg-white"
+        className="scroll-mt-20 border-t border-slate-200 bg-white"
       >
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
           <h2 id="how-heading" className="text-xl font-bold text-slate-900">

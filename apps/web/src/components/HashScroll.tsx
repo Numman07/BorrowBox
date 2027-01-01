@@ -1,0 +1,51 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+
+/**
+ * Scrolls to the element named by the URL hash after navigation.
+ *
+ * Menu links such as "How it works" point at homepage sections
+ * (/#how-it-works). React Router changes the route without a page
+ * load, so the browser never performs its native anchor jump; and
+ * on a fresh load the section is not in the DOM yet when the
+ * browser looks for it, so the page stayed at the top. This
+ * component performs the jump once the target exists, retrying
+ * briefly because homepage sections move as listings and
+ * categories load. Any manual scroll cancels the retries.
+ */
+export default function HashScroll(): null {
+  const { pathname, hash, key } = useLocation();
+
+  useEffect(() => {
+    if (hash === '') return;
+    let id: string;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch {
+      return;
+    }
+    if (id === '') return;
+
+    let userMoved = false;
+    const stop = (): void => {
+      userMoved = true;
+    };
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchmove', stop, { passive: true });
+
+    const timers = [0, 100, 300, 700, 1200].map((delay) =>
+      window.setTimeout(() => {
+        if (userMoved) return;
+        document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }, delay),
+    );
+
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchmove', stop);
+    };
+  }, [pathname, hash, key]);
+
+  return null;
+}
