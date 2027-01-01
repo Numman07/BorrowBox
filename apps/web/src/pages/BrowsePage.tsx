@@ -18,7 +18,7 @@ const CONDITIONS = [
 const LENDING_MODES = [
   { value: '', label: 'Free or paid' },
   { value: 'FREE', label: 'Free to borrow' },
-  { value: 'FEE', label: 'Optional fee' },
+  { value: 'FEE', label: 'Fee per day' },
 ] as const;
 
 const SORTS = [

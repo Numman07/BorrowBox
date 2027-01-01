@@ -369,7 +369,7 @@ export default function BookingDetailPage(): React.ReactElement {
                     <dd>
                       {booking.agreement.lendingMode === 'FREE'
                         ? 'Free'
-                        : `${booking.agreement.optionalFee ?? '0'} ${booking.agreement.feeCurrency}`}
+                        : `${booking.agreement.optionalFee ?? '0'} ${booking.agreement.feeCurrency} per day`}
                       {booking.agreement.depositAmount !== null
                         ? ` · deposit ${booking.agreement.depositAmount} ${booking.agreement.feeCurrency} (informational)`
                         : ''}

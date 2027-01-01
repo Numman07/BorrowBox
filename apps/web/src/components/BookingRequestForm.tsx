@@ -10,10 +10,15 @@ import { showToast } from '../lib/toast';
 export default function BookingRequestForm({
   listingId,
   rules,
+  feePerDay = null,
+  feeCurrency = 'BDT',
   onRequested,
 }: {
   listingId: string;
   rules: string | null;
+  /** Fee charged for each day, as a decimal string; null = free. */
+  feePerDay?: string | null;
+  feeCurrency?: string | null;
   onRequested: (booking: Booking) => void;
 }): React.ReactElement {
   const [startDate, setStartDate] = useState('');
@@ -69,6 +74,20 @@ export default function BookingRequestForm({
     }
   }
 
+  const days =
+    startDate !== '' && endDate !== '' && endDate > startDate
+      ? Math.max(
+          1,
+          Math.round(
+            (new Date(`${endDate}T12:00:00Z`).getTime() -
+              new Date(`${startDate}T12:00:00Z`).getTime()) /
+              (24 * 60 * 60 * 1000),
+          ),
+        )
+      : null;
+  const feeNumber = feePerDay !== null ? Number(feePerDay) : null;
+  const currency = feeCurrency ?? 'BDT';
+
   return (
     <form onSubmit={(event) => void onSubmit(event)} className="mt-4 space-y-4" noValidate>
       <p className="text-sm text-slate-600">
@@ -102,6 +121,17 @@ export default function BookingRequestForm({
           className={inputClassName}
         />
       </Field>
+      {feeNumber !== null && !Number.isNaN(feeNumber) ? (
+        <p className="rounded-lg bg-cyan-50 px-3 py-2 text-sm font-medium text-cyan-900">
+          {days !== null
+            ? `${days} ${days === 1 ? 'day' : 'days'} × ${feePerDay} ${currency} = ${days * feeNumber} ${currency} total fee (pay the owner directly; BorrowBox does not take payment)`
+            : `Fee: ${feePerDay} ${currency} per day. Pick your dates to see the total.`}
+        </p>
+      ) : (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+          Free to borrow
+        </p>
+      )}
       <Field label="Message to the owner (optional)" error={fieldErrors['requestMessage']}>
         <textarea
           value={message}

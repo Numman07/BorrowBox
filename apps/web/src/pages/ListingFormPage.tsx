@@ -545,7 +545,7 @@ export default function ListingFormPage(): React.ReactElement {
                 disabled={locked}
                 onChange={() => setLendingMode('FREE')}
               />
-              Free to borrow
+              Free — lend it for no charge
             </label>
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -556,12 +556,12 @@ export default function ListingFormPage(): React.ReactElement {
                 disabled={locked}
                 onChange={() => setLendingMode('FEE')}
               />
-              Optional fee
+              Charge a fee per day
             </label>
           </div>
           {lendingMode === 'FEE' ? (
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <Field label="Fee (BDT)" error={fieldError('optionalFee')}>
+              <Field label="Fee per day (BDT)" error={fieldError('optionalFee')}>
                 <input
                   type="number"
                   min="0"
@@ -570,9 +570,12 @@ export default function ListingFormPage(): React.ReactElement {
                   value={optionalFee}
                   disabled={locked}
                   onChange={(event) => setOptionalFee(event.target.value)}
-                  placeholder="e.g. 150"
+                  placeholder="e.g. 200"
                 />
               </Field>
+              <p className="text-sm text-slate-600 sm:self-end">
+                e.g. 200 means 200 BDT for each day the borrower keeps it.
+              </p>
             </div>
           ) : null}
           <div className="mt-4">

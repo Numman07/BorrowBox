@@ -37,6 +37,7 @@ import SupportPage from './pages/SupportPage';
 import ConfirmEmailChangePage from './pages/ConfirmEmailChangePage';
 import LegalPage from './pages/LegalPage';
 import { ToastHost } from './components/Toast';
+import { IdentityReminder } from './components/IdentityVerification';
 
 function Header(): React.ReactElement {
   const { user, logout } = useAuth();
@@ -276,6 +277,7 @@ export default function App(): React.ReactElement {
           </a>
           <Header />
           <AnnouncementBanner />
+          <IdentityReminder />
           <main id="main">
             <Routes>
               <Route path="/" element={<Landing />} />

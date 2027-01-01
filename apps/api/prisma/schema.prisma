@@ -145,6 +145,7 @@ enum NotificationType {
   ACCOUNT_WARNING
   REPORT_UPDATED
   MESSAGE_RECEIVED
+  IDENTITY_VERIFICATION_UPDATED
 }
 
 /// Blueprint §5.8 report categories.
@@ -183,6 +184,15 @@ enum DisputeResolution {
 
 /// Review moderation status. REJECTED means hidden by moderation; the
 /// row and its audit history are retained.
+/// Manual identity (NID) verification. Borrowing requires
+/// APPROVED; listing does not. Reviewed by an admin, never
+/// instant, and the photos are never public.
+enum IdentityVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ReviewStatus {
   PENDING
   APPROVED
@@ -245,20 +255,22 @@ model User {
   blocksReceived     UserBlock[]         @relation("BlockBlocked")
 
   // Phase 3 — authentication (blueprint §12.1).
-  sessions               Session[]
-  emailVerificationTokens EmailVerificationToken[]
-  passwordResetTokens     PasswordResetToken[]
-  deletionRequests        AccountDeletionRequest[] @relation("DeletionRequestUser")
+  sessions                 Session[]
+  emailVerificationTokens  EmailVerificationToken[]
+  passwordResetTokens      PasswordResetToken[]
+  deletionRequests         AccountDeletionRequest[] @relation("DeletionRequestUser")
   deletionRequestsResolved AccountDeletionRequest[] @relation("DeletionRequestResolver")
-  emailChangeRequests     EmailChangeRequest[]
-  mfaCredential           MfaCredential?
-  platformSettingsUpdated PlatformSetting[]        @relation("PlatformSettingUpdater")
-  supportTickets          SupportTicket[]          @relation("SupportTicketMember")
-  supportTicketsAssigned  SupportTicket[]          @relation("SupportTicketAssignee")
-  supportMessages         SupportMessage[]
-  idempotencyRecords      IdempotencyRecord[]
-  analyticsEvents         AnalyticsEvent[]
-  notificationPreference  NotificationPreference?
+  emailChangeRequests      EmailChangeRequest[]
+  mfaCredential            MfaCredential?
+  platformSettingsUpdated  PlatformSetting[]        @relation("PlatformSettingUpdater")
+  supportTickets           SupportTicket[]          @relation("SupportTicketMember")
+  supportTicketsAssigned   SupportTicket[]          @relation("SupportTicketAssignee")
+  supportMessages          SupportMessage[]
+  idempotencyRecords       IdempotencyRecord[]
+  analyticsEvents          AnalyticsEvent[]
+  notificationPreference   NotificationPreference?
+  identityVerification     IdentityVerification?
+  identityReviews          IdentityVerification[]   @relation("IdentityVerificationReviewer")
 
   @@map("users")
 }
@@ -289,18 +301,18 @@ model UserProfile {
 /// A session also carries its own CSRF token hash (double-submit
 /// cookie pattern), so a stolen CSRF cookie alone is not enough.
 model Session {
-  id            String    @id @default(uuid()) @db.Uuid
-  userId        String    @map("user_id") @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
   /// SHA-256 hex of the session token (64 chars). Never the raw token.
-  tokenHash     String    @unique @map("token_hash") @db.VarChar(64)
+  tokenHash       String    @unique @map("token_hash") @db.VarChar(64)
   /// SHA-256 hex of the CSRF token bound to this session (64 chars).
-  csrfTokenHash String    @map("csrf_token_hash") @db.VarChar(64)
-  userAgent     String?   @map("user_agent") @db.VarChar(512)
-  ipAddress     String?   @map("ip_address") @db.VarChar(45)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
-  lastUsedAt    DateTime? @map("last_used_at") @db.Timestamptz(3)
-  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  csrfTokenHash   String    @map("csrf_token_hash") @db.VarChar(64)
+  userAgent       String?   @map("user_agent") @db.VarChar(512)
+  ipAddress       String?   @map("ip_address") @db.VarChar(45)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt      DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
   /// When the user last proved their password in this session
   /// chain (correction C). Set at login/register, copied on
   /// rotation (rotation is not a fresh login). NULL means the
@@ -358,16 +370,16 @@ model PasswordResetToken {
 /// anonymisation, retention rules) is an admin process in a later
 /// phase; it resolves this row to COMPLETED.
 model AccountDeletionRequest {
-  id          String                @id @default(uuid()) @db.Uuid
-  userId      String                @map("user_id") @db.Uuid
-  reason      String?               @db.VarChar(500)
-  status      DeletionRequestStatus @default(PENDING)
-  requestedAt DateTime              @default(now()) @map("requested_at") @db.Timestamptz(3)
-  resolvedAt  DateTime?             @map("resolved_at") @db.Timestamptz(3)
-  resolvedById String?              @map("resolved_by_id") @db.Uuid
-  holdReason  String?               @map("hold_reason") @db.VarChar(500)
-  reviewedAt  DateTime?             @map("reviewed_at") @db.Timestamptz(3)
-  completionNote String?            @map("completion_note") @db.VarChar(500)
+  id             String                @id @default(uuid()) @db.Uuid
+  userId         String                @map("user_id") @db.Uuid
+  reason         String?               @db.VarChar(500)
+  status         DeletionRequestStatus @default(PENDING)
+  requestedAt    DateTime              @default(now()) @map("requested_at") @db.Timestamptz(3)
+  resolvedAt     DateTime?             @map("resolved_at") @db.Timestamptz(3)
+  resolvedById   String?               @map("resolved_by_id") @db.Uuid
+  holdReason     String?               @map("hold_reason") @db.VarChar(500)
+  reviewedAt     DateTime?             @map("reviewed_at") @db.Timestamptz(3)
+  completionNote String?               @map("completion_note") @db.VarChar(500)
 
   user       User  @relation("DeletionRequestUser", fields: [userId], references: [id], onDelete: Cascade)
   resolvedBy User? @relation("DeletionRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
@@ -495,18 +507,18 @@ model AvailabilityBlock {
 // ---------------------------------------------------------------------------
 
 model Booking {
-  id             String        @id @default(uuid()) @db.Uuid
-  listingId      String        @map("listing_id") @db.Uuid
-  ownerId        String        @map("owner_id") @db.Uuid
-  borrowerId     String        @map("borrower_id") @db.Uuid
-  startAt        DateTime      @map("start_at") @db.Timestamptz(3)
-  endAt          DateTime      @map("end_at") @db.Timestamptz(3)
-  status         BookingStatus @default(PENDING)
-  version        Int           @default(1)
-  requestMessage String?       @map("request_message") @db.VarChar(1000)
-  approvedAt     DateTime?     @map("approved_at") @db.Timestamptz(3)
-  cancelledAt    DateTime?     @map("cancelled_at") @db.Timestamptz(3)
-  completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
+  id                  String        @id @default(uuid()) @db.Uuid
+  listingId           String        @map("listing_id") @db.Uuid
+  ownerId             String        @map("owner_id") @db.Uuid
+  borrowerId          String        @map("borrower_id") @db.Uuid
+  startAt             DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt               DateTime      @map("end_at") @db.Timestamptz(3)
+  status              BookingStatus @default(PENDING)
+  version             Int           @default(1)
+  requestMessage      String?       @map("request_message") @db.VarChar(1000)
+  approvedAt          DateTime?     @map("approved_at") @db.Timestamptz(3)
+  cancelledAt         DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  completedAt         DateTime?     @map("completed_at") @db.Timestamptz(3)
   /// Durable physical-return marker, set once when the owner
   /// confirms the return (or backfilled from the return record /
   /// original completion). A DISPUTED booking with returnedAt set
@@ -514,14 +526,14 @@ model Booking {
   /// the listing's dates, and the 7-day dispute window is measured
   /// from this immutable time. Live disputes have returnedAt null
   /// and still block dates.
-  returnedAt     DateTime?     @map("returned_at") @db.Timestamptz(3)
+  returnedAt          DateTime?     @map("returned_at") @db.Timestamptz(3)
   /// Durable agreement snapshot captured at approval (Phase
   /// 11-14 security pass): the listing terms the parties agreed
   /// to. Later listing edits never rewrite this record.
-  agreementSnapshot   Json?     @map("agreement_snapshot")
-  agreementCapturedAt DateTime? @map("agreement_captured_at") @db.Timestamptz(3)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  agreementSnapshot   Json?         @map("agreement_snapshot")
+  agreementCapturedAt DateTime?     @map("agreement_captured_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   /// Half-open interval [startAt, endAt) as a tstzrange, generated by
   /// the database. Used by the overlap exclusion constraint; Prisma
@@ -624,18 +636,18 @@ model Message {
 }
 
 model Notification {
-  emailSentAt DateTime? @map("email_sent_at") @db.Timestamptz(3)
-  emailAttempts Int     @default(0) @map("email_attempts")
-  emailClaimedAt DateTime? @map("email_claimed_at") @db.Timestamptz(3)
-  id         String           @id @default(uuid()) @db.Uuid
-  userId     String           @map("user_id") @db.Uuid
-  type       NotificationType
-  title      String           @db.VarChar(200)
-  body       String           @db.VarChar(1000)
-  targetType TargetType       @map("target_type")
-  targetId   String           @map("target_id") @db.Uuid
-  readAt     DateTime?        @map("read_at") @db.Timestamptz(3)
-  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  emailSentAt    DateTime?        @map("email_sent_at") @db.Timestamptz(3)
+  emailAttempts  Int              @default(0) @map("email_attempts")
+  emailClaimedAt DateTime?        @map("email_claimed_at") @db.Timestamptz(3)
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  type           NotificationType
+  title          String           @db.VarChar(200)
+  body           String           @db.VarChar(1000)
+  targetType     TargetType       @map("target_type")
+  targetId       String           @map("target_id") @db.Uuid
+  readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -698,20 +710,20 @@ model Report {
 }
 
 model Dispute {
-  id           String             @id @default(uuid()) @db.Uuid
-  bookingId    String             @map("booking_id") @db.Uuid
-  openedById   String             @map("opened_by_id") @db.Uuid
-  reason       String             @db.VarChar(500)
-  description  String?            @db.Text
-  status       DisputeStatus      @default(OPEN)
-  resolution   DisputeResolution?
+  id             String             @id @default(uuid()) @db.Uuid
+  bookingId      String             @map("booking_id") @db.Uuid
+  openedById     String             @map("opened_by_id") @db.Uuid
+  reason         String             @db.VarChar(500)
+  description    String?            @db.Text
+  status         DisputeStatus      @default(OPEN)
+  resolution     DisputeResolution?
   /// Staff-only resolution note (correction A3). Participants see
   /// only the generic summary in the DISPUTE_RESOLVED event.
-  resolutionNote String?         @map("resolution_note") @db.Text
-  resolvedById String?            @map("resolved_by_id") @db.Uuid
-  resolvedAt   DateTime?          @map("resolved_at") @db.Timestamptz(3)
-  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  resolutionNote String?            @map("resolution_note") @db.Text
+  resolvedById   String?            @map("resolved_by_id") @db.Uuid
+  resolvedAt     DateTime?          @map("resolved_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   openedBy   User    @relation("DisputeOpener", fields: [openedById], references: [id], onDelete: Restrict)
@@ -724,17 +736,17 @@ model Dispute {
 }
 
 model Attachment {
-  removedAt   DateTime? @map("removed_at") @db.Timestamptz(3)
-  removedById String?   @map("removed_by_id") @db.Uuid
-  removalReason String? @map("removal_reason") @db.VarChar(500)
-  id         String     @id @default(uuid()) @db.Uuid
-  uploaderId String     @map("uploader_id") @db.Uuid
-  targetType TargetType @map("target_type")
-  targetId   String     @map("target_id") @db.Uuid
-  storageKey String     @map("storage_key")
-  mimeType   String     @map("mime_type") @db.VarChar(127)
-  sizeBytes  Int        @map("size_bytes")
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  removedAt     DateTime?  @map("removed_at") @db.Timestamptz(3)
+  removedById   String?    @map("removed_by_id") @db.Uuid
+  removalReason String?    @map("removal_reason") @db.VarChar(500)
+  id            String     @id @default(uuid()) @db.Uuid
+  uploaderId    String     @map("uploader_id") @db.Uuid
+  targetType    TargetType @map("target_type")
+  targetId      String     @map("target_id") @db.Uuid
+  storageKey    String     @map("storage_key")
+  mimeType      String     @map("mime_type") @db.VarChar(127)
+  sizeBytes     Int        @map("size_bytes")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   uploader User @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
 
@@ -810,15 +822,15 @@ model AuditLog {
 /// the sign-in address until the token sent to the new mailbox
 /// is confirmed. Only the token hash is stored.
 model EmailChangeRequest {
-  id         String            @id @default(uuid()) @db.Uuid
-  userId     String            @map("user_id") @db.Uuid
-  newEmail   String            @map("new_email") @db.Citext
-  tokenHash  String            @unique @map("token_hash") @db.VarChar(64)
-  status     EmailChangeStatus @default(PENDING)
-  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
-  usedAt     DateTime?         @map("used_at") @db.Timestamptz(3)
-  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  newEmail  String            @map("new_email") @db.Citext
+  tokenHash String            @unique @map("token_hash") @db.VarChar(64)
+  status    EmailChangeStatus @default(PENDING)
+  expiresAt DateTime          @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?         @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -999,4 +1011,32 @@ model FileCleanupTask {
 
   @@index([completedAt, createdAt])
   @@map("file_cleanup_tasks")
+}
+
+/// One identity-verification record per member. The NID photos
+/// live in private storage under `identity/<uuid>.<ext>` keys —
+/// never public, never in a URL anyone can guess, and served
+/// only to an MFA-verified admin through an audited route.
+/// Images are kept while the account exists so a dispute can
+/// identify the borrower; they are deleted on account deletion
+/// and replaced (old files deleted) on resubmission. No NID
+/// number is stored or shown anywhere.
+model IdentityVerification {
+  id              String                     @id @default(uuid()) @db.Uuid
+  userId          String                     @unique @map("user_id") @db.Uuid
+  status          IdentityVerificationStatus @default(PENDING)
+  frontImageKey   String                     @map("front_image_key") @db.VarChar(512)
+  backImageKey    String?                    @map("back_image_key") @db.VarChar(512)
+  submittedAt     DateTime                   @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedAt      DateTime?                  @map("reviewed_at") @db.Timestamptz(3)
+  reviewedById    String?                    @map("reviewed_by_id") @db.Uuid
+  rejectionReason String?                    @map("rejection_reason") @db.VarChar(500)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("IdentityVerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, submittedAt])
+  @@map("identity_verifications")
 }

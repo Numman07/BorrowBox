@@ -47,7 +47,9 @@ import type { ReplaceAvailabilityBlocksDto } from './dto/availability-blocks.dto
 
 const LISTING_INCLUDE = {
   category: true,
-  owner: { include: { profile: true } },
+  owner: {
+    include: { profile: true, identityVerification: { select: { status: true } } },
+  },
   images: true,
 } as const;
 

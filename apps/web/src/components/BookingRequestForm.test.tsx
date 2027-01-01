@@ -26,8 +26,8 @@ const BOOKING = {
     includedAccessories: null,
     images: [],
   },
-  owner: { id: 'owner-1', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null },
-  borrower: { id: 'user-2', displayName: 'Tanvir', approximateArea: null, avatarUrl: null },
+  owner: { id: 'owner-1', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null, idVerified: true },
+  borrower: { id: 'user-2', displayName: 'Tanvir', approximateArea: null, avatarUrl: null, idVerified: false },
   startAt: '2026-12-20T12:00:00.000Z',
   endAt: '2026-12-23T12:00:00.000Z',
   status: 'PENDING',
@@ -110,6 +110,26 @@ describe('BookingRequestForm', () => {
     expect((payload['startAt'] as string).endsWith('T12:00:00.000Z')).toBe(true);
     expect((payload['endAt'] as string).endsWith('T12:00:00.000Z')).toBe(true);
     expect(onRequested).toHaveBeenCalledWith(BOOKING);
+  });
+
+  it('shows the per-day fee calculation for the chosen dates', () => {
+    render(
+      <BookingRequestForm
+        listingId="listing-1"
+        rules={null}
+        feePerDay="200"
+        feeCurrency="BDT"
+        onRequested={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: dateInput(3) } });
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: dateInput(6) } });
+    expect(screen.getByText(/3 days × 200 BDT = 600 BDT total fee/)).toBeInTheDocument();
+  });
+
+  it('shows free for a free listing', () => {
+    renderForm();
+    expect(screen.getByText('Free to borrow')).toBeInTheDocument();
   });
 
   it('shows the server error when the request is rejected', async () => {

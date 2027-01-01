@@ -104,8 +104,8 @@ export default function SafetyPage(): React.ReactElement {
             goes wrong.
           </li>
           <li>
-            Never pay outside BorrowBox. Lending here is free or carries only the optional fee shown
-            on the listing — there is no payment, deposit or escrow in the app.
+            Never pay more than the fee per day shown on the listing. BorrowBox does not take
+            payment — any fee is paid directly to the owner, and there is no escrow in the app.
           </li>
           <li>
             Check the owner&rsquo;s profile and reviews before you request. A new account with no
@@ -145,8 +145,9 @@ export default function SafetyPage(): React.ReactElement {
           <div>
             <dt className="font-semibold text-slate-900">Can I lend something for a fee?</dt>
             <dd className="mt-1">
-              Yes, a listing may carry an optional fee, shown clearly before anyone requests. The
-              fee is agreed between owner and borrower; BorrowBox does not collect it.
+              Yes, you can charge a fee per day, shown clearly before anyone requests. For example,
+              200 BDT per day for 3 days is 600 BDT total, paid directly to you; BorrowBox does not
+              collect it.
             </dd>
           </div>
           <div>

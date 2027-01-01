@@ -91,7 +91,7 @@ describe('ListingFormPage (create)', () => {
     await user.type(screen.getByLabelText('Description'), 'A camera for testing.');
     await user.selectOptions(screen.getByLabelText('Category'), 'cat-books');
     await user.type(screen.getByLabelText(/Pickup area/), 'Dhanmondi, Dhaka');
-    await user.click(screen.getByLabelText('Optional fee'));
+    await user.click(screen.getByLabelText('Charge a fee per day'));
     await user.click(screen.getByRole('button', { name: 'Publish item' }));
     await waitFor(() => {
       expect(screen.getByText('A paid listing needs a fee greater than 0.')).toBeInTheDocument();

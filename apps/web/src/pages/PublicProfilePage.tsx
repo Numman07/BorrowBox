@@ -13,6 +13,7 @@ import ListingCard from '../components/ListingCard';
 import { useAuth } from '../lib/auth';
 import ReportForm from '../components/ReportForm';
 import SafeImage from '../components/SafeImage';
+import { IdVerifiedBadge } from '../components/IdentityVerification';
 
 /** A user's public profile (blueprint §12.6): only public fields.
  * Suspended and deletion-pending accounts are hidden (404). */
@@ -117,7 +118,10 @@ export default function PublicProfilePage(): React.ReactElement {
                 </span>
               )}
               <div>
-                <h1 className="text-2xl font-bold">{profile.displayName}</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-bold">{profile.displayName}</h1>
+                  {profile.idVerified ? <IdVerifiedBadge /> : null}
+                </div>
                 <p className="mt-1 text-sm text-slate-600">
                   Member since {new Date(profile.memberSince).toLocaleDateString()}
                 </p>

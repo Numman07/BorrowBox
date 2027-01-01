@@ -21,6 +21,9 @@ export interface ListingOwnerSummary {
   displayName: string;
   approximateArea: string | null;
   avatarUrl: string | null;
+  /** True when an admin approved the owner's ID. The only
+   * identity fact that is ever public. */
+  idVerified: boolean;
 }
 
 export interface ListingCategorySummary {
@@ -65,7 +68,9 @@ export interface ListingDetailResponse extends ListingSummaryResponse {
 export type ListingWithRelations = Prisma.ListingGetPayload<{
   include: {
     category: true;
-    owner: { include: { profile: true } };
+    owner: {
+      include: { profile: true; identityVerification: { select: { status: true } } };
+    };
     images: true;
   };
 }>;
@@ -95,6 +100,7 @@ function toOwnerSummary(listing: ListingWithRelations): ListingOwnerSummary {
       listing.owner.profile?.avatarKey === null || listing.owner.profile?.avatarKey === undefined
         ? null
         : `/api/v1/users/${listing.owner.id}/avatar`,
+    idVerified: listing.owner.identityVerification?.status === 'APPROVED',
   };
 }
 

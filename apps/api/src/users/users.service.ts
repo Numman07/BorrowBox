@@ -69,7 +69,11 @@ export class UsersService {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
     }
     const profile = await this.prisma.userProfile.findUnique({ where: { userId } });
-    return toPrivateUser(user, profile);
+    const identity = await this.prisma.identityVerification.findUnique({
+      where: { userId },
+      select: { status: true },
+    });
+    return toPrivateUser(user, profile, identity?.status === 'APPROVED');
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto): Promise<PrivateUserResponse> {
@@ -212,7 +216,13 @@ export class UsersService {
     const [rows, total] = await Promise.all([
       this.prisma.listing.findMany({
         where,
-        include: { category: true, owner: { include: { profile: true } }, images: true },
+        include: {
+          category: true,
+          owner: {
+            include: { profile: true, identityVerification: { select: { status: true } } },
+          },
+          images: true,
+        },
         orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
@@ -306,7 +316,11 @@ export class UsersService {
     // Suspended and deletion-pending accounts are not public.
     if (user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') return null;
     const profile = await this.prisma.userProfile.findUnique({ where: { userId } });
-    return toPublicUser(user, profile);
+    const identity = await this.prisma.identityVerification.findUnique({
+      where: { userId },
+      select: { status: true },
+    });
+    return toPublicUser(user, profile, identity?.status === 'APPROVED');
   }
 
   /** Validate an uploaded avatar and store it under a random

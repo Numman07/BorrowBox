@@ -7,6 +7,7 @@ import type { Env } from '../config/env.validation';
 import {
   isSafeAvatarStorageKey,
   isSafeEvidenceKey,
+  isSafeIdentityKey,
   isSafeListingImageKey,
   isSafeSeedImageKey,
   mimeForExtension,
@@ -61,6 +62,12 @@ export class StorageService {
    * evidence route (never the public image route). */
   private evidenceDir(): string {
     return join(this.config.get('UPLOAD_DIR', { infer: true }), 'evidence');
+  }
+
+  /** Identity (NID) photos: private directory, admin-only
+   * audited serving route, never public. */
+  private identityDir(): string {
+    return join(this.config.get('UPLOAD_DIR', { infer: true }), 'identity');
   }
 
   private avatarsDir(): string {
@@ -139,6 +146,29 @@ export class StorageService {
     await this.remove(key, this.evidenceDir());
   }
 
+  /** Store a processed identity (NID) photo. Returns its
+   * storage key (`identity/<uuid>.<ext>`). */
+  async saveIdentityImage(image: ProcessedImage): Promise<string> {
+    return this.save(`identity/${randomUUID()}.${image.ext}`, this.identityDir(), image);
+  }
+
+  /** Remove a stored identity photo (strict, see above). */
+  async deleteIdentityImage(key: string): Promise<void> {
+    if (!isSafeIdentityKey(key)) throw new Error(`Unsafe identity key: ${key}`);
+    await this.remove(key, this.identityDir());
+  }
+
+  /** Resolve an identity storage key for the admin-only
+   * serving route. Returns null outside the identity shape. */
+  resolveIdentity(key: string): { path: string; mime: string } | null {
+    if (!isSafeIdentityKey(key)) return null;
+    const ext = key.slice(key.lastIndexOf('.') + 1);
+    const mime = mimeForExtension(ext);
+    if (mime === null) return null;
+    if (this.supabaseDriver) return { path: key, mime };
+    return { path: join(this.identityDir(), key.slice('identity/'.length)), mime };
+  }
+
   /** Store a processed avatar image. Returns the bare filename
    * (`<uuid>.<ext>`) kept on the profile row. */
   async saveAvatarImage(image: ProcessedImage): Promise<string> {
@@ -211,7 +241,12 @@ export class StorageService {
    * supabase driver was enabled on an ephemeral disk).
    */
   async readImageFile(path: string): Promise<Buffer> {
-    if (isSafeListingImageKey(path) || isSafeEvidenceKey(path) || isSafeAvatarStorageKey(path)) {
+    if (
+      isSafeListingImageKey(path) ||
+      isSafeEvidenceKey(path) ||
+      isSafeAvatarStorageKey(path) ||
+      isSafeIdentityKey(path)
+    ) {
       const response = await fetch(this.supabaseObjectUrl(path), {
         headers: this.supabaseHeaders(),
         signal: AbortSignal.timeout(30_000),

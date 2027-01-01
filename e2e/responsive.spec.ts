@@ -66,6 +66,14 @@ test.beforeAll(async () => {
       status: 'ACTIVE',
       emailVerifiedAt: new Date(),
       profile: { create: { approximateArea: 'Dhanmondi, Dhaka' } },
+      // Borrowing requires approved ID verification.
+      identityVerification: {
+        create: {
+          status: 'APPROVED',
+          frontImageKey: 'identity/00000000-0000-4000-8000-000000000001.jpg',
+          reviewedAt: new Date(),
+        },
+      },
     },
   });
   sessionToken = randomBytes(32).toString('hex');

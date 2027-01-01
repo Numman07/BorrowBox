@@ -7,6 +7,7 @@ export interface PrivateUserResponse {
   displayName: string;
   email: string;
   emailVerified: boolean;
+  idVerified: boolean;
   role: string;
   status: string;
   createdAt: string;
@@ -29,6 +30,8 @@ export interface PublicUserResponse {
   approximateArea: string | null;
   avatarUrl: string | null;
   memberSince: string;
+  /** Admin-approved identity. Only this fact is public. */
+  idVerified: boolean;
 }
 
 export function avatarUrlFor(userId: string, avatarKey: string | null): string | null {
@@ -44,12 +47,14 @@ export function toPrivateUser(
     UserProfile,
     'bio' | 'approximateArea' | 'preferredContact' | 'timezone' | 'avatarKey'
   > | null,
+  idVerified = false,
 ): PrivateUserResponse {
   return {
     id: user.id,
     displayName: user.displayName,
     email: user.email,
     emailVerified: user.emailVerifiedAt !== null,
+    idVerified,
     role: user.role,
     status: user.status,
     createdAt: user.createdAt.toISOString(),
@@ -66,6 +71,7 @@ export function toPrivateUser(
 export function toPublicUser(
   user: Pick<User, 'id' | 'displayName' | 'createdAt'>,
   profile: Pick<UserProfile, 'bio' | 'approximateArea' | 'avatarKey'> | null,
+  idVerified = false,
 ): PublicUserResponse {
   return {
     id: user.id,
@@ -74,5 +80,6 @@ export function toPublicUser(
     approximateArea: profile?.approximateArea ?? null,
     avatarUrl: avatarUrlFor(user.id, profile?.avatarKey ?? null),
     memberSince: user.createdAt.toISOString(),
+    idVerified,
   };
 }

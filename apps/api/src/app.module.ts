@@ -19,6 +19,7 @@ import { AuditModule } from './common/audit.module';
 import { AccountModule } from './account/account.module';
 import { SupportModule } from './support/support.module';
 import { SeoModule } from './seo/seo.module';
+import { IdentityModule } from './identity/identity.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { SeoModule } from './seo/seo.module';
     AccountModule,
     SupportModule,
     SeoModule,
+    IdentityModule,
   ],
 })
 export class AppModule {}

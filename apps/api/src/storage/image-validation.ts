@@ -128,3 +128,14 @@ export function isSafeAvatarStorageKey(key: string): boolean {
     key,
   );
 }
+
+/** Private identity (NID) photo keys are always
+ * `identity/<uuid>.<ext>`. Only this shape is ever accepted.
+ * Identity photos are the most sensitive files in the system:
+ * they are never served by any public route, only to an
+ * MFA-verified admin through the audited review route. */
+export function isSafeIdentityKey(key: string): boolean {
+  return /^identity\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/.test(
+    key,
+  );
+}

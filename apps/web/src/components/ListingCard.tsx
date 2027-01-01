@@ -60,7 +60,7 @@ export default function ListingCard({
         <p className="mt-1 text-sm text-slate-600">
           {CONDITION_LABELS[listing.condition] ?? listing.condition} ·{' '}
           {listing.lendingMode === 'FEE' && listing.optionalFee !== null
-            ? `${listing.optionalFee} ${listing.feeCurrency}`
+            ? `${listing.optionalFee} ${listing.feeCurrency}/day`
             : 'Free to borrow'}
         </p>
         <p className="mt-1 text-sm text-slate-600">{listing.pickupArea}</p>

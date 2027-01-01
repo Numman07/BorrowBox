@@ -5,7 +5,9 @@ import { toListingSummary, type ListingSummaryResponse } from '../listings/listi
 /** The listing shape a saved item carries (same as a search result). */
 const SAVED_LISTING_INCLUDE = {
   category: true,
-  owner: { include: { profile: true } },
+  owner: {
+    include: { profile: true, identityVerification: { select: { status: true } } },
+  },
   images: true,
 } as const;
 

@@ -153,8 +153,12 @@ export class BookingsService {
         take: limit,
         include: {
           listing: { include: { images: true } },
-          owner: { include: { profile: true } },
-          borrower: { include: { profile: true } },
+          owner: {
+            include: { profile: true, identityVerification: { select: { status: true } } },
+          },
+          borrower: {
+            include: { profile: true, identityVerification: { select: { status: true } } },
+          },
         },
       }),
     ]);
@@ -246,6 +250,18 @@ export class BookingsService {
       throw new ConflictException({
         code: 'ACCOUNT_NOT_ACTIVE',
         message: 'Your account is not active, so you cannot request a booking.',
+      });
+    }
+    // Borrowing requires an admin-approved identity (NID)
+    // verification; listing items does not.
+    const identity = await this.prisma.identityVerification.findUnique({
+      where: { userId },
+      select: { status: true },
+    });
+    if (identity?.status !== 'APPROVED') {
+      throw new ForbiddenException({
+        code: 'ID_NOT_VERIFIED',
+        message: 'Verify your ID before borrowing. You can do it from your profile.',
       });
     }
     if (listing.owner.status !== 'ACTIVE') {

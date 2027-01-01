@@ -3,8 +3,8 @@ import type { AgreementSnapshot } from './agreement';
 
 export const BOOKING_INCLUDE = {
   listing: { include: { images: true } },
-  owner: { include: { profile: true } },
-  borrower: { include: { profile: true } },
+  owner: { include: { profile: true, identityVerification: { select: { status: true } } } },
+  borrower: { include: { profile: true, identityVerification: { select: { status: true } } } },
   events: { include: { actor: true }, orderBy: { createdAt: 'asc' } },
   handover: true,
   returnRecord: true,
@@ -21,8 +21,10 @@ export type BookingWithRelations = Prisma.BookingGetPayload<{
 export type BookingListItem = Prisma.BookingGetPayload<{
   include: {
     listing: { include: { images: true } };
-    owner: { include: { profile: true } };
-    borrower: { include: { profile: true } };
+    owner: { include: { profile: true; identityVerification: { select: { status: true } } } };
+    borrower: {
+      include: { profile: true; identityVerification: { select: { status: true } } };
+    };
   };
 }>;
 
@@ -31,6 +33,7 @@ export interface ParticipantSummary {
   displayName: string;
   approximateArea: string | null;
   avatarUrl: string | null;
+  idVerified: boolean;
 }
 
 export interface BookingImageSummary {
@@ -129,6 +132,7 @@ function toParticipant(user: {
   id: string;
   displayName: string;
   profile: { approximateArea: string | null; avatarKey: string | null } | null;
+  identityVerification?: { status: string } | null;
 }): ParticipantSummary {
   return {
     id: user.id,
@@ -138,6 +142,7 @@ function toParticipant(user: {
       user.profile?.avatarKey !== null && user.profile?.avatarKey !== undefined
         ? `/api/v1/users/${user.id}/avatar`
         : null,
+    idVerified: user.identityVerification?.status === 'APPROVED',
   };
 }
 

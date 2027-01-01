@@ -35,6 +35,7 @@ function makeProfile(overrides: Partial<PublicUser> = {}): PublicUser {
     approximateArea: 'Dhanmondi, Dhaka',
     avatarUrl: null,
     memberSince: '2026-12-01T00:00:00.000Z',
+    idVerified: true,
     ...overrides,
   };
 }
@@ -98,7 +99,7 @@ describe('PublicProfilePage reviews', () => {
           createdAt: '2026-12-10T02:00:00.000Z',
           updatedAt: '2026-12-10T02:00:00.000Z',
           category: { id: 'cat-1', name: 'Tools', slug: 'tools' },
-          owner: { id: 'user-2', displayName: 'Ayesha', approximateArea: null, avatarUrl: null },
+          owner: { id: 'user-2', displayName: 'Ayesha', approximateArea: null, avatarUrl: null, idVerified: false },
           images: [],
         },
       ],

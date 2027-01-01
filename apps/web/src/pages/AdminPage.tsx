@@ -20,6 +20,7 @@ import {
   AdminSettingsSection,
   AdminSupportSection,
 } from '../components/AdminExtras';
+import AdminIdentitySection from '../components/AdminIdentity';
 
 type Section =
   | 'dashboard'
@@ -32,7 +33,8 @@ type Section =
   | 'audit'
   | 'settings'
   | 'support'
-  | 'deletion';
+  | 'deletion'
+  | 'identity';
 
 const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', adminOnly: false },
@@ -46,6 +48,7 @@ const SECTION_LABELS: { id: Section; label: string; adminOnly: boolean }[] = [
   { id: 'settings', label: 'Settings', adminOnly: true },
   { id: 'support', label: 'Support', adminOnly: false },
   { id: 'deletion', label: 'Deletion requests', adminOnly: true },
+  { id: 'identity', label: 'ID verifications', adminOnly: true },
 ];
 
 const PAGE_LIMIT = 20;
@@ -1242,6 +1245,8 @@ export default function AdminPage(): React.ReactElement {
           <SectionCard title="Deletion requests">
             <AdminDeletionSection />
           </SectionCard>
+        ) : section === 'identity' && isAdmin ? (
+          <AdminIdentitySection />
         ) : null}
       </div>
     </div>

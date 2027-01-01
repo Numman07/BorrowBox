@@ -39,7 +39,7 @@ const LISTING: Listing = {
   createdAt: '2026-12-13T00:00:00.000Z',
   updatedAt: '2026-12-13T00:00:00.000Z',
   category: { id: 'cat-1', name: 'Tools', slug: 'tools', parentId: null },
-  owner: { id: 'owner-1', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null },
+  owner: { id: 'owner-1', displayName: 'Ayesha', approximateArea: 'Dhanmondi', avatarUrl: null, idVerified: true },
   images: [],
 };
 

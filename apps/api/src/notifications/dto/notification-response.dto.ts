@@ -16,6 +16,8 @@ export class NotificationResponseDto {
       'DISPUTE_UPDATED',
       'ACCOUNT_WARNING',
       'REPORT_UPDATED',
+      'MESSAGE_RECEIVED',
+      'IDENTITY_VERIFICATION_UPDATED',
     ],
   })
   type!: string;

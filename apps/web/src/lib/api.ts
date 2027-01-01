@@ -41,6 +41,7 @@ export interface PrivateUser {
   displayName: string;
   email: string;
   emailVerified: boolean;
+  idVerified: boolean;
   role: string;
   status: string;
   createdAt: string;
@@ -60,6 +61,7 @@ export interface PublicUser {
   approximateArea: string | null;
   avatarUrl: string | null;
   memberSince: string;
+  idVerified: boolean;
 }
 
 function readCookie(name: string): string | undefined {
@@ -245,6 +247,82 @@ export const usersApi = {
   },
 };
 
+export type IdentityStatus = 'NOT_SUBMITTED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface MyIdentityStatus {
+  status: IdentityStatus;
+  submittedAt: string | null;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+}
+
+export interface AdminIdentityItem {
+  id: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  status: string;
+  hasBackPhoto: boolean;
+  submittedAt: string;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+}
+
+export const identityApi = {
+  getMine(): Promise<MyIdentityStatus> {
+    return apiFetch<MyIdentityStatus>('/api/v1/users/me/identity').then((r) => r.body);
+  },
+  async submit(front: File, back: File | null): Promise<MyIdentityStatus> {
+    await ensureCsrfCookie();
+    const token = readCookie('borrowbox_csrf');
+    const form = new FormData();
+    form.append('front', front);
+    if (back !== null) form.append('back', back);
+    const res = await fetch(`${API_BASE_URL}/api/v1/users/me/identity`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { 'X-CSRF-Token': token } : {},
+      body: form,
+    });
+    const text = await res.text();
+    const body: unknown = text === '' ? null : (JSON.parse(text) as unknown);
+    if (!res.ok) {
+      const errorBody = (body ?? {}) as Record<string, unknown>;
+      throw new ApiError(
+        res.status,
+        typeof errorBody.code === 'string' ? errorBody.code : 'ERROR',
+        typeof errorBody.message === 'string' ? errorBody.message : 'Upload failed.',
+        Array.isArray(errorBody.details) ? (errorBody.details as FieldError[]) : [],
+      );
+    }
+    return body as MyIdentityStatus;
+  },
+  listForAdmin(params: {
+    status?: string;
+    search?: string;
+    page?: number;
+  }): Promise<{ items: AdminIdentityItem[]; page: number; limit: number; total: number }> {
+    return apiFetch<{ items: AdminIdentityItem[]; page: number; limit: number; total: number }>(
+      `/api/v1/admin/identity-verifications${buildQuery(params)}`,
+    ).then((r) => r.body);
+  },
+  approve(id: string): Promise<{ id: string; status: string }> {
+    return json(
+      `/api/v1/admin/identity-verifications/${encodeURIComponent(id)}/approve`,
+      'PATCH',
+      {},
+    );
+  },
+  reject(id: string, reason: string): Promise<{ id: string; status: string }> {
+    return json(`/api/v1/admin/identity-verifications/${encodeURIComponent(id)}/reject`, 'PATCH', {
+      reason,
+    });
+  },
+  imageUrl(id: string, side: 'front' | 'back'): string {
+    return `${API_BASE_URL}/api/v1/admin/identity-verifications/${encodeURIComponent(id)}/image/${side}`;
+  },
+};
+
 export interface Category {
   id: string;
   name: string;
@@ -264,6 +342,7 @@ export interface ListingOwner {
   displayName: string;
   approximateArea: string | null;
   avatarUrl: string | null;
+  idVerified: boolean;
 }
 
 export interface Listing {
@@ -431,6 +510,7 @@ export interface BookingParticipant {
   displayName: string;
   approximateArea: string | null;
   avatarUrl: string | null;
+  idVerified: boolean;
 }
 
 export interface BookingEvent {

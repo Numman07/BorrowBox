@@ -17,6 +17,8 @@ import SaveButton from '../components/SaveButton';
 import ReportForm from '../components/ReportForm';
 import SafeImage from '../components/SafeImage';
 import ResendVerification from '../components/ResendVerification';
+import { IdVerifiedBadge } from '../components/IdentityVerification';
+import { identityApi, type MyIdentityStatus } from '../lib/api';
 
 const CONDITION_LABELS: Record<string, string> = {
   NEW: 'New',
@@ -50,6 +52,7 @@ export default function ListingDetailPage(): React.ReactElement {
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [selectedImage, setSelectedImage] = useState(0);
   const [saved, setSaved] = useState(false);
+  const [identity, setIdentity] = useState<MyIdentityStatus | null>(null);
   usePageMeta(
     listing ? `${listing.title} to Borrow — BorrowBox` : undefined,
     listing ? listing.description.slice(0, 155) : undefined,
@@ -68,6 +71,12 @@ export default function ListingDetailPage(): React.ReactElement {
         // Saved state is best-effort: a failure here must not
         // block the listing itself.
         if (user !== null && user.id !== found.owner.id) {
+          identityApi
+            .getMine()
+            .then((result) => {
+              if (!cancelled) setIdentity(result);
+            })
+            .catch(() => undefined);
           savedApi
             .isSaved(found.id)
             .then((flag) => {
@@ -211,7 +220,7 @@ export default function ListingDetailPage(): React.ReactElement {
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-lg font-bold">
               {listing.lendingMode === 'FEE' && listing.optionalFee !== null
-                ? `${listing.optionalFee} ${listing.feeCurrency} (optional fee)`
+                ? `${listing.optionalFee} ${listing.feeCurrency} per day`
                 : 'Free to borrow'}
             </p>
             {listing.depositAmount !== null ? (
@@ -257,6 +266,23 @@ export default function ListingDetailPage(): React.ReactElement {
                 </p>
                 <ResendVerification className="mt-3 block" />
               </div>
+            ) : identity !== null && identity.status !== 'APPROVED' ? (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <p className="font-medium">Verify your ID to borrow</p>
+                <p className="mt-1">
+                  {identity.status === 'PENDING'
+                    ? 'Your ID photo is waiting for review. We will notify you when it is approved — then you can request this item.'
+                    : 'Borrowing needs a one-time ID check so owners know who has their item. It takes a minute.'}
+                </p>
+                {identity.status !== 'PENDING' ? (
+                  <Link
+                    to="/profile#identity-verification"
+                    className="mt-3 block rounded-lg bg-cyan-700 px-4 py-2 text-center font-semibold text-white hover:bg-cyan-800"
+                  >
+                    Verify my ID
+                  </Link>
+                ) : null}
+              </div>
             ) : (
               <div className="mt-4 space-y-3">
                 <SaveButton
@@ -268,6 +294,8 @@ export default function ListingDetailPage(): React.ReactElement {
                   <BookingRequestForm
                     listingId={listing.id}
                     rules={listing.rules}
+                    feePerDay={listing.lendingMode === 'FEE' ? listing.optionalFee : null}
+                    feeCurrency={listing.feeCurrency}
                     onRequested={(booking) => void navigate(`/bookings/${booking.id}`)}
                   />
                 ) : (
@@ -304,6 +332,11 @@ export default function ListingDetailPage(): React.ReactElement {
                 >
                   {listing.owner.displayName}
                 </Link>
+                {listing.owner.idVerified ? (
+                  <p className="mt-1">
+                    <IdVerifiedBadge />
+                  </p>
+                ) : null}
                 {listing.owner.approximateArea !== null ? (
                   <p className="text-sm text-slate-600">{listing.owner.approximateArea}</p>
                 ) : null}

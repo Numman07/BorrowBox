@@ -491,9 +491,22 @@ export async function registerClient(
   // the verification flow itself is covered by the auth specs.
   const prisma = createPrismaClient(resolveTestDatabaseUrl());
   try {
-    await prisma.user.update({
+    const verified = await prisma.user.update({
       where: { email },
       data: { emailVerifiedAt: new Date() },
+    });
+    // Borrowing also requires approved ID verification; test
+    // accounts get the same end state as an admin approval.
+    // The submit/review flow itself is covered by unit tests.
+    await prisma.identityVerification.upsert({
+      where: { userId: verified.id },
+      update: { status: 'APPROVED', reviewedAt: new Date() },
+      create: {
+        userId: verified.id,
+        status: 'APPROVED',
+        frontImageKey: 'identity/00000000-0000-4000-8000-000000000001.jpg',
+        reviewedAt: new Date(),
+      },
     });
   } finally {
     await prisma.$disconnect();

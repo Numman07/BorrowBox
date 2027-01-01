@@ -300,6 +300,7 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
       where: { uploaderId: userId, removedAt: null },
       select: { id: true, storageKey: true },
     });
+    const identity = await this.prisma.identityVerification.findUnique({ where: { userId } });
     const listingImages = await this.prisma.listingImage.findMany({
       where: { listing: { ownerId: userId } },
       select: { storageKey: true },
@@ -343,6 +344,7 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
       await tx.emailChangeRequest.deleteMany({ where: { userId } });
       await tx.mfaCredential.deleteMany({ where: { userId } });
       await tx.notificationPreference.deleteMany({ where: { userId } });
+      await tx.identityVerification.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
       await tx.savedItem.deleteMany({ where: { userId } });
       await tx.idempotencyRecord.deleteMany({ where: { actorId: userId } });
@@ -378,6 +380,20 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
           reason: 'Account deletion',
         })),
       ];
+      if (identity !== null) {
+        cleanup.push({
+          storageKey: identity.frontImageKey,
+          kind: 'identity',
+          reason: 'Account deletion',
+        });
+        if (identity.backImageKey !== null) {
+          cleanup.push({
+            storageKey: identity.backImageKey,
+            kind: 'identity',
+            reason: 'Account deletion',
+          });
+        }
+      }
       if (profile?.avatarKey != null) {
         cleanup.push({ storageKey: profile.avatarKey, kind: 'avatar', reason: 'Account deletion' });
       }
@@ -412,6 +428,7 @@ export class DeletionService implements OnModuleInit, OnModuleDestroy {
         else if (task.kind === 'listing-image')
           await this.storage.deleteListingImage(task.storageKey);
         else if (task.kind === 'avatar') await this.storage.deleteAvatarImage(task.storageKey);
+        else if (task.kind === 'identity') await this.storage.deleteIdentityImage(task.storageKey);
         else {
           await rm(join(uploadDir, task.storageKey), { force: true });
         }

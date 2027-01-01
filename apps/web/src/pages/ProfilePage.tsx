@@ -8,6 +8,7 @@ import AccountSecurity from '../components/AccountSecurity';
 import SafeImage from '../components/SafeImage';
 import PhotoPicker from '../components/PhotoPicker';
 import ResendVerification from '../components/ResendVerification';
+import IdentityVerificationSection, { IdVerifiedBadge } from '../components/IdentityVerification';
 
 /** The account owner's profile (blueprint §5.1, §11.2): private
  * details, email verification state, profile editing and avatar. */
@@ -159,6 +160,13 @@ export default function ProfilePage(): React.ReactElement {
             >
               Email: {user.emailVerified ? 'verified' : 'not verified'}
             </span>
+            {user.idVerified ? (
+              <IdVerifiedBadge />
+            ) : (
+              <span className="rounded-full border border-red-300 bg-red-50 px-3 py-1 font-semibold text-red-700">
+                ID: not verified
+              </span>
+            )}
             <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
               Member since {new Date(user.createdAt).toLocaleDateString()}
             </span>
@@ -332,6 +340,8 @@ export default function ProfilePage(): React.ReactElement {
             </ul>
           </section>
         ) : null}
+
+        <IdentityVerificationSection />
 
         <AccountSecurity role={user.role} />
 
