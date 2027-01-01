@@ -141,10 +141,22 @@ export default function ProfilePage(): React.ReactElement {
 
         <div className="mt-6 space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
+            <span
+              className={
+                user.status === 'ACTIVE'
+                  ? 'rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 font-semibold text-emerald-700'
+                  : 'rounded-full border border-red-300 bg-red-50 px-3 py-1 font-semibold text-red-700'
+              }
+            >
               Account: {user.status}
             </span>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
+            <span
+              className={
+                user.emailVerified
+                  ? 'rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 font-semibold text-emerald-700'
+                  : 'rounded-full border border-red-300 bg-red-50 px-3 py-1 font-semibold text-red-700'
+              }
+            >
               Email: {user.emailVerified ? 'verified' : 'not verified'}
             </span>
             <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
