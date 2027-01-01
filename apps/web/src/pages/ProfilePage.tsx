@@ -218,14 +218,30 @@ export default function ProfilePage(): React.ReactElement {
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <PhotoPicker
-                id="avatar-photo"
-                label="Choose a profile photo"
-                multiple={false}
-                maxPhotos={1}
-                files={avatarFile !== null ? [avatarFile] : []}
-                onChange={(files) => onAvatarSelect(files[0] ?? null)}
-              />
+              {avatarSrc !== null && avatarFile === null ? (
+                <label
+                  htmlFor="avatar-photo-input"
+                  className="inline-block cursor-pointer rounded-lg border border-cyan-700 px-4 py-2 text-sm font-semibold text-cyan-800 hover:bg-cyan-50"
+                >
+                  Change profile picture
+                  <input
+                    id="avatar-photo-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={(event) => onAvatarSelect(event.target.files?.[0] ?? null)}
+                  />
+                </label>
+              ) : (
+                <PhotoPicker
+                  id="avatar-photo"
+                  label="Choose a profile photo"
+                  multiple={false}
+                  maxPhotos={1}
+                  files={avatarFile !== null ? [avatarFile] : []}
+                  onChange={(files) => onAvatarSelect(files[0] ?? null)}
+                />
+              )}
               {avatarFile !== null ? (
                 <button
                   type="button"
