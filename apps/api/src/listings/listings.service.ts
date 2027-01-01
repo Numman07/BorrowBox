@@ -21,7 +21,7 @@ import {
   processListingImage,
   type ProcessedImage,
 } from '../storage/image-processing';
-import { buildTsQuery } from './search-query';
+import { buildSearchTerms, buildTsQuery, escapeLikeTerm } from './search-query';
 import { generateUniqueSlug, slugifyTitle } from './slug';
 import {
   ACTIVE_BOOKING_STATUSES,
@@ -140,12 +140,31 @@ export class ListingsService {
     // then loaded through Prisma with the usual include, so the
     // serializer is unchanged.
     const fts = Prisma.sql`to_tsvector('english', l."title" || ' ' || l."description")`;
+    // Live partial search: prefix full-text terms match word
+    // beginnings ("key" -> keyboard) and a substring check per
+    // term matches inside words ("board" -> keyboard). Every
+    // term must match somewhere; all values stay parameters.
+    const searchTerms = dto.q !== undefined ? buildSearchTerms(dto.q) : [];
+    const substringMatch =
+      searchTerms.length === 0
+        ? Prisma.sql`FALSE`
+        : Prisma.join(
+            searchTerms.map((term) => {
+              const pattern = `%${escapeLikeTerm(term)}%`;
+              return Prisma.sql`(l."title" ILIKE ${pattern} ESCAPE '\\' OR l."description" ILIKE ${pattern} ESCAPE '\\')`;
+            }),
+            ' AND ',
+          );
+    const searchPredicate =
+      tsQuery === undefined
+        ? Prisma.sql`TRUE`
+        : Prisma.sql`(${fts} @@ to_tsquery('english', ${tsQuery}) OR (${substringMatch}))`;
     const where = Prisma.sql`
       l."status" = 'PUBLISHED'
       AND l."deleted_at" IS NULL
       AND EXISTS (SELECT 1 FROM "users" ou WHERE ou."id" = l."owner_id"
         AND ou."deleted_at" IS NULL AND ou."status" NOT IN ('SUSPENDED', 'DELETION_PENDING'))
-      AND (${tsQuery === undefined ? Prisma.sql`TRUE` : Prisma.sql`${fts} @@ to_tsquery('english', ${tsQuery})`})
+      AND (${searchPredicate})
       AND (${dto.category === undefined ? Prisma.sql`TRUE` : Prisma.sql`c."slug" = ${dto.category}`})
       AND (${dto.condition === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."condition"::text = ${dto.condition}`})
       AND (${dto.lendingMode === undefined ? Prisma.sql`TRUE` : Prisma.sql`l."lending_mode"::text = ${dto.lendingMode}`})
@@ -163,7 +182,7 @@ export class ListingsService {
     `;
     const orderBy =
       sort === 'relevance' && tsQuery !== undefined
-        ? Prisma.sql`ORDER BY ts_rank(${fts}, to_tsquery('english', ${tsQuery})) DESC, l."created_at" DESC`
+        ? Prisma.sql`ORDER BY (CASE WHEN l."title" ILIKE ${`%${escapeLikeTerm(searchTerms[0] ?? '')}%`} ESCAPE '\\' THEN 1 ELSE 0 END) DESC, ts_rank(${fts}, to_tsquery('english', ${tsQuery})) DESC, l."created_at" DESC`
         : sort === 'updated'
           ? Prisma.sql`ORDER BY l."updated_at" DESC`
           : Prisma.sql`ORDER BY l."created_at" DESC`;

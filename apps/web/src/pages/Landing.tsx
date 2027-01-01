@@ -36,6 +36,10 @@ export default function Landing(): React.ReactElement {
   const [recent, setRecent] = useState<Listing[]>([]);
   const [recentLoaded, setRecentLoaded] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [suggestionState, setSuggestionState] = useState<{ q: string; items: Listing[] }>({
+    q: '',
+    items: [],
+  });
 
   useEffect(() => {
     if (user === null) return;
@@ -73,6 +77,33 @@ export default function Landing(): React.ReactElement {
     };
   }, []);
 
+  // Live suggestions while typing: "k", "key" or "board" already
+  // surface the keyboard; no need to finish the word or submit.
+  useEffect(() => {
+    const text = searchText.trim();
+    if (text === '') return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void listingsApi
+        .search({ q: text, limit: 6, sort: 'relevance' })
+        .then((res) => {
+          if (!cancelled) setSuggestionState({ q: text, items: res.items });
+        })
+        .catch(() => {
+          if (!cancelled) setSuggestionState({ q: text, items: [] });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchText]);
+
+  const suggestions =
+    suggestionState.q === searchText.trim() && searchText.trim() !== ''
+      ? suggestionState.items
+      : [];
+
   function onSearch(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const query = searchText.trim() === '' ? '' : `?q=${encodeURIComponent(searchText.trim())}`;
@@ -94,25 +125,48 @@ export default function Landing(): React.ReactElement {
             get used instead of gathering dust. Clear dates, clear rules, and a record of every
             borrowing.
           </p>
-          <form onSubmit={onSearch} className="mt-8 flex max-w-xl gap-2" role="search">
-            <label htmlFor="home-search" className="sr-only">
-              Search listings
-            </label>
-            <input
-              id="home-search"
-              type="search"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              placeholder="Try “camera” or “drill”"
-              className="w-full rounded-lg border border-slate-400 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-300 focus:border-cyan-300 focus:outline-2 focus:outline-cyan-300"
-            />
-            <button
-              type="submit"
-              className="shrink-0 rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
-            >
-              Search
-            </button>
-          </form>
+          <div className="relative mt-8 max-w-xl">
+            <form onSubmit={onSearch} className="flex gap-2" role="search">
+              <label htmlFor="home-search" className="sr-only">
+                Search listings
+              </label>
+              <input
+                id="home-search"
+                type="search"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Start typing — “k”, “key”, “board”…"
+                className="w-full rounded-lg border border-slate-400 bg-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-300 focus:border-cyan-300 focus:outline-2 focus:outline-cyan-300"
+              />
+              <button
+                type="submit"
+                className="shrink-0 rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-500 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+              >
+                Search
+              </button>
+            </form>
+            {suggestions.length > 0 ? (
+              <ul
+                aria-label="Matching items"
+                className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-lg"
+              >
+                {suggestions.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      to={`/listings/${item.slug}`}
+                      className="block px-4 py-3 text-sm text-slate-800 hover:bg-cyan-50"
+                    >
+                      <span className="font-semibold">{item.title}</span>
+                      <span className="text-slate-500">
+                        {' '}
+                        · {item.category.name} · {item.pickupArea}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               to="/browse"

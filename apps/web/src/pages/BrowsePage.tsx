@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, listingsApi, savedApi, type Category, type Listing } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -50,8 +50,34 @@ export default function BrowsePage(): React.ReactElement {
   const area = searchParams.get('area') ?? '';
   const availableFrom = searchParams.get('availableFrom') ?? '';
   const availableTo = searchParams.get('availableTo') ?? '';
-  const sort = searchParams.get('sort') ?? 'newest';
+  const sortParam = searchParams.get('sort');
+  // While searching, best matches first unless the user picked a sort.
+  const sort = sortParam ?? (q !== '' ? 'relevance' : 'newest');
   const page = Number(searchParams.get('page') ?? '1') || 1;
+
+  // Live search: typing updates results after a short pause, so
+  // "k", "key" and "board" all find the keyboard without pressing
+  // anything. The input keeps its own state so typing never waits
+  // on the network or the URL.
+  const [qInput, setQInput] = useState(q);
+  const lastPushedQ = useRef(q);
+  useEffect(() => {
+    if (q !== lastPushedQ.current) {
+      // Changed from outside (clear filters, back button, link).
+      lastPushedQ.current = q;
+      setQInput(q);
+    }
+  }, [q]);
+  useEffect(() => {
+    if (qInput === q) return;
+    const timer = setTimeout(() => {
+      lastPushedQ.current = qInput;
+      updateParams({ q: qInput }, true);
+    }, 300);
+    return () => clearTimeout(timer);
+    // updateParams reads current searchParams; qInput is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qInput]);
 
   const hasFilters =
     q !== '' ||
@@ -61,7 +87,7 @@ export default function BrowsePage(): React.ReactElement {
     area !== '' ||
     availableFrom !== '' ||
     availableTo !== '' ||
-    sort !== 'newest' ||
+    sortParam !== null ||
     page !== 1;
 
   useEffect(() => {
@@ -125,14 +151,14 @@ export default function BrowsePage(): React.ReactElement {
     };
   }, [q, category, condition, lendingMode, area, availableFrom, availableTo, sort, page]);
 
-  function updateParams(next: Record<string, string>): void {
+  function updateParams(next: Record<string, string>, replace = false): void {
     const params = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(next)) {
       if (value === '') params.delete(key);
       else params.set(key, value);
     }
     params.delete('page');
-    setSearchParams(params);
+    setSearchParams(params, { replace });
   }
 
   function goToPage(nextPage: number): void {
@@ -159,9 +185,9 @@ export default function BrowsePage(): React.ReactElement {
             <input
               type="search"
               className={inputClassName}
-              placeholder="Try “camera” or “drill”"
-              value={q}
-              onChange={(event) => updateParams({ q: event.target.value })}
+              placeholder="Start typing — “k”, “key”, “board”…"
+              value={qInput}
+              onChange={(event) => setQInput(event.target.value)}
             />
           </Field>
           <Field label="Category">
