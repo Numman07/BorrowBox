@@ -42,7 +42,6 @@ function Header(): React.ReactElement {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-
   async function onLogout(): Promise<void> {
     await logout();
     // React Router 7's navigate() returns void | Promise<void>.
