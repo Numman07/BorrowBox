@@ -3,21 +3,84 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BorrowBox — Borrow Items From Your Community | Community Borrowing Platform</title>
     <meta
       name="description"
-      content="BorrowBox — borrow useful items from people in your community instead of buying them."
+      content="BorrowBox is a free community borrowing platform. Borrow tools, books, electronics and household items from neighbours instead of buying, and lend what you own."
     />
+    <meta
+      name="keywords"
+      content="borrow, borrowing platform, community lending, lend items, borrow tools, item sharing, BorrowBox"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0f766e" />
+    <!-- Replace href with the production domain URL when deploying. -->
+    <link rel="canonical" href="https://borrowbox.example.com/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="BorrowBox — Community Borrowing Platform" />
+    <meta property="og:site_name" content="BorrowBox" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="BorrowBox — Borrow Items From Your Community" />
     <meta
       property="og:description"
-      content="Borrow useful items from people in your community instead of buying them."
+      content="Borrow what you need. Lend what you own. A free community borrowing platform for tools, books, electronics and more."
     />
-    <meta name="twitter:card" content="summary" />
-    <title>BorrowBox — Community Borrowing Platform</title>
+    <meta property="og:image" content="/og-image.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BorrowBox — Borrow Items From Your Community" />
+    <meta
+      name="twitter:description"
+      content="Borrow what you need. Lend what you own. A free community borrowing platform."
+    />
+    <meta name="twitter:image" content="/og-image.svg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "BorrowBox",
+            "description": "Free community borrowing platform: borrow items from neighbours instead of buying, and lend what you own.",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "Organization",
+            "name": "BorrowBox",
+            "description": "Community item-lending platform."
+          },
+          {
+            "@type": "WebApplication",
+            "name": "BorrowBox",
+            "applicationCategory": "LifestyleApplication",
+            "operatingSystem": "Web",
+            "description": "Borrow tools, books, electronics and household items from people in your community, and lend your own items safely with bookings, messaging and reviews.",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BDT" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>BorrowBox — Borrow Items From Your Community</h1>
+        <p>
+          BorrowBox is a free community borrowing platform. Borrow tools, books, electronics, sports
+          gear and household items from neighbours instead of buying them, and lend what you own to
+          people nearby.
+        </p>
+        <p>
+          How it works: find an item, request your dates, the owner approves, meet for handover,
+          return it, and leave a review.
+        </p>
+        <nav>
+          <a href="/browse">Browse items to borrow</a> | <a href="/safety">Help and safety</a> |
+          <a href="/terms">Terms of service</a> |
+          <a href="/privacy">Privacy policy</a>
+        </nav>
+        <p>Please enable JavaScript to use BorrowBox.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
