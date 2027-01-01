@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 /**
  * An image that never shows the browser's broken-image icon.
@@ -24,12 +24,10 @@ export default function SafeImage({
   fallbackLabel?: string;
   loading?: 'lazy' | 'eager';
 }): React.ReactElement {
-  const [failed, setFailed] = useState(false);
-
-  // A new src (for example switching gallery photos) gets a fresh try.
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
+  // Remember which src failed, so a new src (for example switching
+  // gallery photos) automatically gets a fresh try.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
 
   if (failed || src === '') {
     const letter = (fallbackLabel ?? alt).trim().charAt(0).toUpperCase() || '?';
@@ -52,7 +50,7 @@ export default function SafeImage({
       alt={alt}
       className={className}
       loading={loading}
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
