@@ -4,6 +4,7 @@ import { ApiError, listingsApi, savedApi, type Category, type Listing } from '..
 import { useAuth } from '../lib/auth';
 import { Alert, Field, ListingCardSkeleton, inputClassName } from '../components/ui';
 import ListingCard from '../components/ListingCard';
+import { usePageMeta } from '../lib/usePageMeta';
 
 const CONDITIONS = [
   { value: '', label: 'Any condition' },
@@ -28,6 +29,10 @@ const SORTS = [
 
 /** Browse and search public listings (blueprint §5.3, §7). */
 export default function BrowsePage(): React.ReactElement {
+  usePageMeta(
+    'Browse Items to Borrow — BorrowBox',
+    'Browse tools, books, electronics, sports gear and household items your neighbours are lending on BorrowBox.',
+  );
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [categories, setCategories] = useState<Category[]>([]);
