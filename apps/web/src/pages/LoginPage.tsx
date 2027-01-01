@@ -49,7 +49,7 @@ export default function LoginPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard title="Log in" description="Welcome back to BorrowBox.">
         <form onSubmit={(event) => void onSubmit(event)} className="space-y-4" noValidate>
           {generalError ? <Alert kind="error">{generalError}</Alert> : null}
