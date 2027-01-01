@@ -64,8 +64,11 @@ export default function AdminIdentitySection(): React.ReactElement {
   const pages = Math.max(1, Math.ceil(total / 20));
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-semibold">ID verifications</h2>
+    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+        <span aria-hidden="true" className="h-5 w-1 rounded-full bg-cyan-700" />
+        🪪 ID verifications
+      </h2>
       <p className="mt-1 text-sm text-slate-600">
         Every NID submission is kept here for records. Photos are private — only you can see them,
         and each view is logged. Approving lets the member borrow items.
@@ -114,7 +117,7 @@ export default function AdminIdentitySection(): React.ReactElement {
       ) : (
         <ul className="mt-4 space-y-4">
           {items.map((item) => (
-            <li key={item.id} className="rounded-lg border border-slate-200 p-4">
+            <li key={item.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-semibold">{item.displayName}</span>
                 <span className="text-slate-600">{item.email}</span>
@@ -152,13 +155,13 @@ export default function AdminIdentitySection(): React.ReactElement {
                   <img
                     src={identityApi.imageUrl(item.id, 'front')}
                     alt={`NID front of ${item.displayName}`}
-                    className="max-h-80 w-full rounded-lg border border-slate-200 object-contain sm:w-1/2"
+                    className="max-h-80 w-full rounded-xl border border-slate-200 bg-white object-contain shadow-sm sm:w-1/2"
                   />
                   {item.hasBackPhoto ? (
                     <img
                       src={identityApi.imageUrl(item.id, 'back')}
                       alt={`NID back of ${item.displayName}`}
-                      className="max-h-80 w-full rounded-lg border border-slate-200 object-contain sm:w-1/2"
+                      className="max-h-80 w-full rounded-xl border border-slate-200 bg-white object-contain shadow-sm sm:w-1/2"
                     />
                   ) : null}
                 </div>

@@ -119,8 +119,11 @@ function SectionCard({
   children: React.ReactNode;
 }): React.ReactElement {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-semibold">{title}</h2>
+    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+        <span aria-hidden="true" className="h-5 w-1 rounded-full bg-cyan-700" />
+        {title}
+      </h2>
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -559,21 +562,26 @@ export default function AdminPage(): React.ReactElement {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-bold">Admin</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        {isAdmin ? 'Admin' : 'Moderator'} tools: reports, disputes, reviews and platform data.
-      </p>
-      <nav aria-label="Admin sections" className="mt-6 flex flex-wrap gap-2">
+      <div>
+        <h1 className="text-2xl font-bold">Admin</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {isAdmin ? 'Admin' : 'Moderator'} tools: reports, disputes, reviews and platform data.
+        </p>
+      </div>
+      <nav
+        aria-label="Admin sections"
+        className="mt-5 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm"
+      >
         {visibleSections.map((entry) => (
           <button
             key={entry.id}
             type="button"
             onClick={() => setSection(entry.id)}
             aria-pressed={section === entry.id}
-            className={`rounded-full px-4 py-2 text-sm font-medium ${
+            className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
               section === entry.id
-                ? 'bg-cyan-700 text-white'
-                : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                ? 'bg-cyan-700 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             {entry.label}
@@ -603,39 +611,63 @@ export default function AdminPage(): React.ReactElement {
           <Alert kind="error">You do not have access to this area.</Alert>
         ) : section === 'dashboard' && dashboard !== null ? (
           <SectionCard title="Dashboard">
-            <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
-              <div>
-                <dt className="font-medium text-slate-600">Users</dt>
-                <dd className="mt-1 text-lg font-bold">{dashboard.users.total}</dd>
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 sm:gap-4">
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Users
+                </dt>
+                <dd className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {dashboard.users.total}
+                </dd>
                 <dd className="text-slate-600">
                   {dashboard.users.moderators} moderators · {dashboard.users.admins} admins
                 </dd>
               </div>
-              <div>
-                <dt className="font-medium text-slate-600">Listings</dt>
-                <dd className="mt-1 text-lg font-bold">{dashboard.listings.total}</dd>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Listings
+                </dt>
+                <dd className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {dashboard.listings.total}
+                </dd>
               </div>
-              <div>
-                <dt className="font-medium text-slate-600">Bookings</dt>
-                <dd className="mt-1 text-lg font-bold">{dashboard.bookings.total}</dd>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Bookings
+                </dt>
+                <dd className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {dashboard.bookings.total}
+                </dd>
               </div>
-              <div>
-                <dt className="font-medium text-slate-600">Open reports</dt>
-                <dd className="mt-1 text-lg font-bold">{dashboard.reports.open}</dd>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Open reports
+                </dt>
+                <dd className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {dashboard.reports.open}
+                </dd>
                 <dd className="text-slate-600">{dashboard.reports.total} total</dd>
               </div>
-              <div>
-                <dt className="font-medium text-slate-600">Open disputes</dt>
-                <dd className="mt-1 text-lg font-bold">{dashboard.disputes.open}</dd>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Open disputes
+                </dt>
+                <dd className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {dashboard.disputes.open}
+                </dd>
                 <dd className="text-slate-600">{dashboard.disputes.total} total</dd>
               </div>
-              <div>
-                <dt className="font-medium text-slate-600">Pending reviews</dt>
-                <dd className="mt-1 text-lg font-bold">{dashboard.reviews.pending}</dd>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Pending reviews
+                </dt>
+                <dd className="mt-1 text-2xl font-extrabold text-slate-900">
+                  {dashboard.reviews.pending}
+                </dd>
                 <dd className="text-slate-600">{dashboard.reviews.total} total</dd>
               </div>
             </dl>
-            <h3 className="mt-6 font-semibold">Platform health</h3>
+            <h3 className="mt-8 text-base font-bold text-slate-900">Platform health</h3>
             <dl className="mt-2 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
               {(
                 [
@@ -659,9 +691,11 @@ export default function AdminPage(): React.ReactElement {
                   ],
                 ] as [string, number | null, 'rate' | 'hours'][]
               ).map(([label, value, kind]) => (
-                <div key={label}>
-                  <dt className="font-medium text-slate-600">{label}</dt>
-                  <dd className="mt-1 text-lg font-bold">
+                <div key={label} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {label}
+                  </dt>
+                  <dd className="mt-1 text-2xl font-extrabold text-slate-900">
                     {value === null
                       ? 'No data yet'
                       : kind === 'rate'
@@ -671,7 +705,7 @@ export default function AdminPage(): React.ReactElement {
                 </div>
               ))}
             </dl>
-            <h3 className="mt-6 font-semibold">Recent reports</h3>
+            <h3 className="mt-8 text-base font-bold text-slate-900">Recent reports</h3>
             {dashboard.recentReports.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">No reports yet.</p>
             ) : (
@@ -684,7 +718,7 @@ export default function AdminPage(): React.ReactElement {
                 ))}
               </ul>
             )}
-            <h3 className="mt-6 font-semibold">Recent disputes</h3>
+            <h3 className="mt-8 text-base font-bold text-slate-900">Recent disputes</h3>
             {dashboard.recentDisputes.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">No disputes yet.</p>
             ) : (
@@ -705,7 +739,10 @@ export default function AdminPage(): React.ReactElement {
             ) : (
               <ul className="space-y-4">
                 {reports.map((report) => (
-                  <li key={report.id} className="border-b border-slate-100 pb-4 last:border-b-0">
+                  <li
+                    key={report.id}
+                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                  >
                     <p className="text-sm">
                       <span className="font-semibold">{report.reason}</span> · {report.targetType} ·{' '}
                       {report.status} · reported by {report.reporterDisplayName} ·{' '}
