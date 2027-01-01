@@ -171,7 +171,7 @@ export default function MessagesPage(): React.ReactElement {
 
   if (user === null) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <Alert kind="info">
           Please{' '}
           <Link className="font-medium underline" to="/login">
@@ -184,14 +184,14 @@ export default function MessagesPage(): React.ReactElement {
   }
   if (status === 'loading') {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-slate-600">Loading messages…</p>
       </div>
     );
   }
   if (status === 'not-found' || booking === null) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <Alert kind="error">This booking was not found.</Alert>
         <p className="mt-4">
           <Link className="font-medium text-cyan-700 hover:underline" to="/bookings">
@@ -203,7 +203,7 @@ export default function MessagesPage(): React.ReactElement {
   }
   if (status === 'error') {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <Alert kind="error">Messages could not be loaded. Please try again.</Alert>
       </div>
     );
@@ -213,7 +213,7 @@ export default function MessagesPage(): React.ReactElement {
     booking.owner.id === user.id ? booking.borrower.displayName : booking.owner.displayName;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <p>
         <Link className="font-medium text-cyan-700 hover:underline" to={`/bookings/${booking.id}`}>
           ← {booking.listing.title}
