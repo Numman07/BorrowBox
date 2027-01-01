@@ -34,7 +34,7 @@ export default function ConfirmEmailChangePage(): React.ReactElement {
   }, [token]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard title="Confirm your new email">
         {token === '' ? (
           <Alert kind="error">This confirmation link is missing its token.</Alert>
