@@ -3,6 +3,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://borrowbox-api-vu7g.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
