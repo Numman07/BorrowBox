@@ -43,7 +43,7 @@ describe('validateEnv — Phase 3 email and session rules', () => {
 
   it('rejects an unknown EMAIL_PROVIDER', () => {
     expect(() => validateEnv({ ...validBase, EMAIL_PROVIDER: 'sendgrid' })).toThrow(
-      /EMAIL_PROVIDER must be one of: disabled, local, smtp, brevo/,
+      /EMAIL_PROVIDER must be one of: disabled, local, smtp, brevo, mailjet/,
     );
   });
 

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.validation';
 import { BrevoMailProvider } from './brevo-mail.provider';
+import { MailjetMailProvider } from './mailjet-mail.provider';
 import { DisabledMailProvider } from './disabled-mail.provider';
 import { LocalMailProvider } from './local-mail.provider';
 import { MailService } from './mail.service';
@@ -21,6 +22,7 @@ import { SmtpMailProvider } from './smtp-mail.provider';
         const provider = config.get('EMAIL_PROVIDER', { infer: true });
         if (provider === 'smtp') return new SmtpMailProvider(config);
         if (provider === 'brevo') return new BrevoMailProvider(config);
+        if (provider === 'mailjet') return new MailjetMailProvider(config);
         if (provider === 'local') return new LocalMailProvider(config);
         return new DisabledMailProvider();
       },

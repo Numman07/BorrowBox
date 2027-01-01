@@ -68,6 +68,8 @@ export interface Env {
   SMTP_USER: string;
   SMTP_PASS: string;
   BREVO_API_KEY: string;
+  MAILJET_API_KEY: string;
+  MAILJET_SECRET_KEY: string;
   MAIL_OUTBOX_DIR: string;
   SESSION_TTL_DAYS: number;
   /** Base64 32-byte key encrypting MFA TOTP secrets at rest.
@@ -79,7 +81,7 @@ export interface Env {
 /** Email providers (blueprint §5.1). `local` writes verification and
  * reset emails to a local outbox directory — a safe development-only
  * method that is never enabled in production. */
-const VALID_EMAIL_PROVIDERS = ['disabled', 'local', 'smtp', 'brevo'] as const;
+const VALID_EMAIL_PROVIDERS = ['disabled', 'local', 'smtp', 'brevo', 'mailjet'] as const;
 
 const VALID_NODE_ENVS = ['development', 'test', 'production'] as const;
 
@@ -261,6 +263,11 @@ export function validateEnv(config: Record<string, unknown>): Env {
   if (emailProvider === 'brevo' && brevoApiKey === '') {
     errors.push('BREVO_API_KEY is required when EMAIL_PROVIDER=brevo');
   }
+  const mailjetApiKey = get('MAILJET_API_KEY') ?? '';
+  const mailjetSecretKey = get('MAILJET_SECRET_KEY') ?? '';
+  if (emailProvider === 'mailjet' && (mailjetApiKey === '' || mailjetSecretKey === '')) {
+    errors.push('MAILJET_API_KEY and MAILJET_SECRET_KEY are required when EMAIL_PROVIDER=mailjet');
+  }
   if ((smtpUser === '') !== (smtpPass === '')) {
     errors.push('SMTP_USER and SMTP_PASS must be set together');
   }
@@ -306,6 +313,8 @@ export function validateEnv(config: Record<string, unknown>): Env {
     SMTP_USER: smtpUser,
     SMTP_PASS: smtpPass,
     BREVO_API_KEY: brevoApiKey,
+    MAILJET_API_KEY: mailjetApiKey,
+    MAILJET_SECRET_KEY: mailjetSecretKey,
     MAIL_OUTBOX_DIR: mailOutboxDir,
     SESSION_TTL_DAYS: sessionTtlDays as number,
     MFA_ENCRYPTION_KEY: mfaEncryptionKey,
