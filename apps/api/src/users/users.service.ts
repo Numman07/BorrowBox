@@ -63,17 +63,21 @@ export class UsersService {
     private readonly storage: StorageService,
   ) {}
 
+  private async idVerified(userId: string): Promise<boolean> {
+    const identity = await this.prisma.identityVerification.findUnique({
+      where: { userId },
+      select: { status: true },
+    });
+    return identity?.status === 'APPROVED';
+  }
+
   async getPrivateProfile(userId: string): Promise<PrivateUserResponse> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (user === null) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
     }
     const profile = await this.prisma.userProfile.findUnique({ where: { userId } });
-    const identity = await this.prisma.identityVerification.findUnique({
-      where: { userId },
-      select: { status: true },
-    });
-    return toPrivateUser(user, profile, identity?.status === 'APPROVED');
+    return toPrivateUser(user, profile, await this.idVerified(userId));
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto): Promise<PrivateUserResponse> {
@@ -94,7 +98,7 @@ export class UsersService {
       return updated;
     });
     const profile = await this.prisma.userProfile.findUnique({ where: { userId } });
-    return toPrivateUser(user, profile);
+    return toPrivateUser(user, profile, await this.idVerified(userId));
   }
 
   /**
@@ -143,7 +147,10 @@ export class UsersService {
       });
     }
     const profile = await this.prisma.userProfile.findUnique({ where: { userId: user.id } });
-    return { user: toPrivateUser(updated, profile), session: rotated };
+    return {
+      user: toPrivateUser(updated, profile, await this.idVerified(user.id)),
+      session: rotated,
+    };
   }
 
   /**
@@ -316,11 +323,7 @@ export class UsersService {
     // Suspended and deletion-pending accounts are not public.
     if (user.status === 'SUSPENDED' || user.status === 'DELETION_PENDING') return null;
     const profile = await this.prisma.userProfile.findUnique({ where: { userId } });
-    const identity = await this.prisma.identityVerification.findUnique({
-      where: { userId },
-      select: { status: true },
-    });
-    return toPublicUser(user, profile, identity?.status === 'APPROVED');
+    return toPublicUser(user, profile, await this.idVerified(userId));
   }
 
   /** Validate an uploaded avatar and store it under a random
