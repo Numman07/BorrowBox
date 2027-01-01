@@ -69,7 +69,7 @@ export default function PhotoPicker({
           setDragging(false);
           addFiles([...event.dataTransfer.files]);
         }}
-        className={`mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors ${
+        className={`mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 text-center transition-colors ${multiple ? 'py-8' : 'py-3'} ${
           dragging
             ? 'border-cyan-600 bg-cyan-50'
             : 'border-slate-300 bg-slate-50 hover:border-cyan-600 hover:bg-cyan-50'
@@ -81,7 +81,7 @@ export default function PhotoPicker({
           fill="none"
           stroke="currentColor"
           strokeWidth="1.5"
-          className="h-10 w-10 text-cyan-700"
+          className={multiple ? 'h-10 w-10 text-cyan-700' : 'h-6 w-6 text-cyan-700'}
         >
           <path
             strokeLinecap="round"
