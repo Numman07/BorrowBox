@@ -25,7 +25,7 @@ export default function DeleteAccountPage(): React.ReactElement {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600" role="status">
           Loading…
         </p>
@@ -56,7 +56,7 @@ export default function DeleteAccountPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard
         title="Request account deletion"
         description="This marks your account as pending deletion and logs you out everywhere. Your listings and booking history are kept for the community record until an admin completes the deletion. This cannot be undone from this page."
