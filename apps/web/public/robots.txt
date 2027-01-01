@@ -1,3 +1,18 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /admin
+Disallow: /bookings
+Disallow: /my-listings
+Disallow: /notifications
+Disallow: /saved
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /confirm-email-change
+Disallow: /support
+
+Sitemap: /sitemap.xml
