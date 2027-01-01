@@ -114,7 +114,7 @@ describe('Authentication', () => {
       const res = await client.post('/api/v1/auth/register', {
         displayName: 'Short Pass',
         email: testEmail(),
-        password: 'too-short',
+        password: 'short7!',
         acceptTerms: true,
       });
       expect(res.status).toBe(400);
