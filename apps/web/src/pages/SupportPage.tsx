@@ -34,7 +34,7 @@ export default function SupportPage(): React.ReactElement {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600" role="status">
           Loading support…
         </p>
@@ -76,7 +76,7 @@ export default function SupportPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-bold">Support</h1>
       <p className="mt-2 text-sm text-slate-600">
         Ask us anything about your account or a booking. For misconduct, use the report option
