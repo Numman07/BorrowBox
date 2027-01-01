@@ -18,7 +18,7 @@ export default function ChangePasswordPage(): React.ReactElement {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <p className="text-sm text-slate-600" role="status">
           Loading…
         </p>
@@ -54,7 +54,7 @@ export default function ChangePasswordPage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <AuthCard
         title="Change password"
         description="Your other sessions will be logged out. Your current session stays signed in."
