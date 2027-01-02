@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
   NavLink,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
 } from 'react-router-dom';
@@ -40,16 +41,155 @@ import { ToastHost } from './components/Toast';
 import HashScroll from './components/HashScroll';
 import { IdentityReminder } from './components/IdentityVerification';
 
+/**
+ * iPhone-style liquid active indicator (sir, 2027-01-03): one
+ * glossy pill slides and stretches watery from the old tab to
+ * the new one instead of the mark jumping instantly. The pill
+ * is measured against the active link; transform/width animate
+ * with a spring overshoot in CSS (.bb-liquid-pill) plus a small
+ * squash-and-stretch. First placement and reduced-motion users
+ * get no animation.
+ */
+function useLiquidIndicator(
+  activeKey: string | null,
+): [
+  (element: HTMLElement | null) => void,
+  (element: HTMLSpanElement | null) => void,
+  (key: string) => (element: HTMLAnchorElement | null) => void,
+  boolean,
+] {
+  const navRef = useRef<HTMLElement | null>(null);
+  const pillRef = useRef<HTMLSpanElement | null>(null);
+  const itemsRef = useRef(new Map<string, HTMLAnchorElement>());
+  const placedRef = useRef(false);
+  const [pillVisible, setPillVisible] = useState(false);
+
+  const itemRef = useCallback(
+    (key: string) =>
+      (element: HTMLAnchorElement | null): void => {
+        if (element === null) itemsRef.current.delete(key);
+        else itemsRef.current.set(key, element);
+      },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const pill = pillRef.current;
+    if (nav === null || pill === null) return undefined;
+
+    const place = (animate: boolean): void => {
+      const target = activeKey === null ? undefined : itemsRef.current.get(activeKey);
+      if (target === undefined || target.offsetWidth === 0) {
+        setPillVisible(false);
+        return;
+      }
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // Resize re-placement must keep the transition: killing it
+      // here cancelled the slide whenever the page height (and
+      // scrollbar) changed on navigation.
+      if (reduced || !placedRef.current) {
+        pill.style.transition = 'none';
+      } else if (animate) {
+        pill.style.transition = '';
+        pill.animate(
+          [
+            { scale: '1 1' },
+            { scale: '1.07 0.9', offset: 0.35 },
+            { scale: '0.98 1.04', offset: 0.72 },
+            { scale: '1 1' },
+          ],
+          { duration: 560, easing: 'ease-out' },
+        );
+      }
+      pill.style.width = `${target.offsetWidth}px`;
+      pill.style.height = `${target.offsetHeight}px`;
+      pill.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`;
+      if (reduced || !placedRef.current) {
+        // Flush the un-animated placement, then restore transitions.
+        void pill.offsetWidth;
+        pill.style.transition = '';
+      }
+      placedRef.current = true;
+      setPillVisible(true);
+    };
+
+    place(true);
+    const observer = new ResizeObserver(() => place(false));
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [activeKey]);
+
+  const setNav = useCallback((element: HTMLElement | null) => {
+    navRef.current = element;
+  }, []);
+  const setPill = useCallback((element: HTMLSpanElement | null) => {
+    pillRef.current = element;
+  }, []);
+  return [setNav, setPill, itemRef, pillVisible];
+}
+
 function Header(): React.ReactElement {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const menuRef = useRef<HTMLDetailsElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  const headerActive = pathname.startsWith('/browse')
+    ? 'browse'
+    : pathname.startsWith('/bookings')
+      ? 'bookings'
+      : null;
+  const [setHeaderNav, setHeaderPill, headerItemRef, headerPillVisible] =
+    useLiquidIndicator(headerActive);
 
   // The native <details> menu stays open across route changes
   // unless closed explicitly, covering the page just opened.
   function closeMenu(): void {
     menuRef.current?.removeAttribute('open');
   }
+
+  // Same Menu contents on laptop and phone (sir, 2027-01-03):
+  // the desktop nav is hidden on mobile, so Calendar and the
+  // other Menu options were unreachable there.
+  const menuLinks = [
+    { to: '/#categories', label: 'Categories' },
+    { to: '/#how-it-works', label: 'How it works' },
+    { to: '/safety', label: 'Safety' },
+    ...(user !== null
+      ? [
+          { to: '/my-listings', label: 'My listings' },
+          { to: '/calendar', label: 'Calendar' },
+          { to: '/saved', label: 'Saved items' },
+          ...(user.role === 'MODERATOR' || user.role === 'ADMIN'
+            ? [{ to: '/admin', label: 'Admin' }]
+            : []),
+        ]
+      : []),
+  ];
+
+  // Mobile menu closes on route change, outside tap and Escape.
+  const [menuPathname, setMenuPathname] = useState(pathname);
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname);
+    setMobileMenuOpen(false);
+  }
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    function onPointerDown(event: PointerEvent): void {
+      if (!mobileMenuRef.current?.contains(event.target as Node)) setMobileMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   async function onLogout(): Promise<void> {
     await logout();
@@ -77,15 +217,22 @@ function Header(): React.ReactElement {
           <span className="hidden sm:inline">BorrowBox</span>
         </Link>
         <nav
+          ref={setHeaderNav}
           aria-label="Main navigation"
-          className="hidden items-center gap-1.5 text-sm font-medium text-slate-600 md:flex"
+          className="relative hidden items-center gap-1.5 text-sm font-medium text-slate-600 md:flex"
         >
+          <span
+            ref={setHeaderPill}
+            aria-hidden="true"
+            className={`bb-liquid-pill bb-btn-gloss pointer-events-none absolute left-0 top-0 rounded-full bg-cyan-700 shadow-card ring-1 ring-orange-300/60 ${
+              headerPillVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
           <NavLink
+            ref={headerItemRef('browse')}
             className={({ isActive }) =>
-              `rounded-full px-3.5 py-2 transition duration-200 hover:bg-cyan-50 hover:text-cyan-800 ${
-                isActive
-                  ? 'bb-btn-gloss bg-cyan-700 font-semibold text-white shadow-card ring-1 ring-orange-300/60'
-                  : ''
+              `relative z-10 rounded-full px-3.5 py-2 transition-colors duration-300 hover:text-cyan-800 ${
+                isActive ? 'font-semibold text-white hover:text-white' : ''
               }`
             }
             to="/browse"
@@ -101,11 +248,10 @@ function Header(): React.ReactElement {
                 + Add item
               </Link>
               <NavLink
+                ref={headerItemRef('bookings')}
                 className={({ isActive }) =>
-                  `rounded-full px-3.5 py-2 transition duration-200 hover:bg-cyan-50 hover:text-cyan-800 ${
-                    isActive
-                      ? 'bb-btn-gloss bg-cyan-700 font-semibold text-white shadow-card ring-1 ring-orange-300/60'
-                      : ''
+                  `relative z-10 rounded-full px-3.5 py-2 transition-colors duration-300 hover:text-cyan-800 ${
+                    isActive ? 'font-semibold text-white hover:text-white' : ''
                   }`
                 }
                 to="/bookings"
@@ -119,65 +265,53 @@ function Header(): React.ReactElement {
               Menu <span aria-hidden="true">▾</span>
             </summary>
             <div className="bb-surface absolute right-0 z-50 mt-2 flex w-56 flex-col rounded-[1.35rem] border border-slate-200/80 p-2 shadow-lift">
-              <Link
-                className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                to="/#categories"
-                onClick={closeMenu}
-              >
-                Categories
-              </Link>
-              <Link
-                className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                to="/#how-it-works"
-                onClick={closeMenu}
-              >
-                How it works
-              </Link>
-              <Link
-                className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                to="/safety"
-                onClick={closeMenu}
-              >
-                Safety
-              </Link>
-              {user !== null ? (
-                <>
-                  <Link
-                    className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                    to="/my-listings"
-                    onClick={closeMenu}
-                  >
-                    My listings
-                  </Link>
-                  <Link
-                    className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                    to="/calendar"
-                    onClick={closeMenu}
-                  >
-                    Calendar
-                  </Link>
-                  <Link
-                    className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                    to="/saved"
-                    onClick={closeMenu}
-                  >
-                    Saved items
-                  </Link>
-                  {user.role === 'MODERATOR' || user.role === 'ADMIN' ? (
-                    <Link
-                      className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
-                      to="/admin"
-                      onClick={closeMenu}
-                    >
-                      Admin
-                    </Link>
-                  ) : null}
-                </>
-              ) : null}
+              {menuLinks.map((link) => (
+                <Link
+                  key={link.to}
+                  className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
+                  to={link.to}
+                  onClick={closeMenu}
+                >
+                  {link.label}
+                </Link>
+              ))}
             </div>
           </details>
         </nav>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:gap-3">
+          <div ref={mobileMenuRef} className="md:hidden">
+            <button
+              type="button"
+              aria-label="Menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-menu"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              className="bb-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-300 text-lg leading-none text-slate-700 transition duration-200 hover:border-cyan-700/40 hover:text-cyan-800"
+            >
+              <span aria-hidden="true">{mobileMenuOpen ? '✕' : '☰'}</span>
+            </button>
+            {mobileMenuOpen ? (
+              <nav
+                id="mobile-menu"
+                aria-label="Menu"
+                className="bb-surface absolute inset-x-4 top-full z-50 mt-2 flex flex-col rounded-[1.35rem] border border-slate-200/80 p-2 shadow-lift"
+              >
+                {menuLinks.map((link) => (
+                  <Link
+                    key={link.to}
+                    className="flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium text-slate-700 transition hover:bg-cyan-50 hover:text-cyan-800"
+                    to={link.to}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    {link.label}
+                    <span aria-hidden="true" className="text-cyan-700">
+                      ›
+                    </span>
+                  </Link>
+                ))}
+              </nav>
+            ) : null}
+          </div>
           <NotificationsBell />
           {user !== null ? (
             <>
@@ -223,78 +357,64 @@ function Header(): React.ReactElement {
 
 function MobileBottomNav(): React.ReactElement {
   const { user } = useAuth();
-  const itemClass = ({ isActive }: { isActive: boolean }): string =>
-    `mx-1 my-1.5 flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs font-medium transition duration-200 active:scale-95 ${
-      isActive
-        ? 'bb-btn-gloss bg-cyan-700 font-semibold text-white shadow-card ring-1 ring-orange-300/60'
-        : 'text-slate-500'
-    }`;
+  const { pathname } = useLocation();
+  const items =
+    user !== null
+      ? [
+          { key: 'browse', to: '/browse', icon: '⌕', label: 'Browse', plus: false },
+          { key: 'my-listings', to: '/my-listings', icon: '▦', label: 'My items', plus: false },
+          { key: 'new', to: '/listings/new', icon: '+', label: 'Add item', plus: true },
+          { key: 'bookings', to: '/bookings', icon: '▤', label: 'Bookings', plus: false },
+          { key: 'saved', to: '/saved', icon: '♥', label: 'Saved', plus: false },
+          { key: 'profile', to: '/profile', icon: '●', label: 'Profile', plus: false },
+        ]
+      : [
+          { key: 'browse', to: '/browse', icon: '⌕', label: 'Browse', plus: false },
+          { key: 'login', to: '/login', icon: '→', label: 'Log in', plus: false },
+          { key: 'register', to: '/register', icon: '+', label: 'Join free', plus: true },
+        ];
+  const activeKey =
+    items.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))?.key ?? null;
+  const [setNav, setPill, itemRef, pillVisible] = useLiquidIndicator(activeKey);
   return (
     <nav
+      ref={setNav}
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex border-t border-white/80 bg-white/75 px-1 shadow-[inset_0_1px_0_#fff,0_-18px_44px_-24px_rgb(124_45_18/0.65)] backdrop-blur-2xl backdrop-saturate-[2.2] pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <NavLink to="/browse" className={itemClass}>
-        <span aria-hidden="true" className="text-base leading-none">
-          ⌕
-        </span>
-        Browse
-      </NavLink>
-      {user !== null ? (
-        <>
-          <NavLink to="/my-listings" className={itemClass}>
-            <span aria-hidden="true" className="text-base leading-none">
-              ▦
-            </span>
-            My items
-          </NavLink>
-          <NavLink to="/listings/new" className={itemClass}>
+      <span
+        ref={setPill}
+        aria-hidden="true"
+        className={`bb-liquid-pill bb-btn-gloss pointer-events-none absolute left-0 top-0 rounded-2xl bg-cyan-700 shadow-card ring-1 ring-orange-300/60 ${
+          pillVisible ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+      {items.map((item) => (
+        <NavLink
+          key={item.key}
+          ref={itemRef(item.key)}
+          to={item.to}
+          className={({ isActive }) =>
+            `relative z-10 mx-1 my-1.5 flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs transition-colors duration-300 active:scale-95 ${
+              isActive ? 'font-semibold text-white' : 'font-medium text-slate-500'
+            }`
+          }
+        >
+          {item.plus ? (
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center bb-btn-gloss rounded-full bg-cyan-700 text-base leading-none text-white shadow-card ring-1 ring-orange-300/70"
+              className="bb-btn-gloss flex h-6 w-6 items-center justify-center rounded-full bg-cyan-700 text-base leading-none text-white shadow-card ring-1 ring-orange-300/70"
             >
               +
             </span>
-            Add item
-          </NavLink>
-          <NavLink to="/bookings" className={itemClass}>
+          ) : (
             <span aria-hidden="true" className="text-base leading-none">
-              ▤
+              {item.icon}
             </span>
-            Bookings
-          </NavLink>
-          <NavLink to="/saved" className={itemClass}>
-            <span aria-hidden="true" className="text-base leading-none">
-              ♥
-            </span>
-            Saved
-          </NavLink>
-          <NavLink to="/profile" className={itemClass}>
-            <span aria-hidden="true" className="text-base leading-none">
-              ●
-            </span>
-            Profile
-          </NavLink>
-        </>
-      ) : (
-        <>
-          <NavLink to="/login" className={itemClass}>
-            <span aria-hidden="true" className="text-base leading-none">
-              →
-            </span>
-            Log in
-          </NavLink>
-          <NavLink to="/register" className={itemClass}>
-            <span
-              aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center bb-btn-gloss rounded-full bg-cyan-700 text-base leading-none text-white shadow-card ring-1 ring-orange-300/70"
-            >
-              +
-            </span>
-            Join free
-          </NavLink>
-        </>
-      )}
+          )}
+          {item.label}
+        </NavLink>
+      ))}
     </nav>
   );
 }
@@ -398,7 +518,7 @@ export default function App(): React.ReactElement {
                 <p className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-white">
                   <span
                     aria-hidden="true"
-                    className="bb-tile-gloss flex h-8 w-8 items-center justify-center rounded-[0.7rem] bg-orange-600 text-sm font-extrabold text-white ring-1 ring-orange-400/50"
+                    className="bb-card-media bb-tile-gloss flex h-9 w-9 items-center justify-center rounded-[0.8rem] text-sm font-extrabold text-white ring-1 ring-cyan-700/40"
                   >
                     B
                   </span>

@@ -370,16 +370,112 @@ export default function ProfilePage(): React.ReactElement {
 
         <AccountSecurity role={user.role} />
 
-        <nav aria-label="Account settings" className="mt-6 flex flex-wrap gap-4 text-sm">
-          <Link to="/profile/password" className="font-medium text-cyan-700 hover:underline">
-            Change password
-          </Link>
-          <Link to="/profile/delete" className="font-medium text-red-700 hover:underline">
-            Request account deletion
-          </Link>
-          <Link to={`/users/${user.id}`} className="font-medium text-cyan-700 hover:underline">
-            View your public profile
-          </Link>
+        <nav
+          aria-label="Account settings"
+          className="bb-surface mt-6 rounded-2xl border border-orange-200/70 p-2"
+        >
+          <ul className="grid gap-2 sm:grid-cols-3">
+            <li>
+              <Link
+                to="/profile/password"
+                className="group flex min-h-12 items-center gap-2.5 rounded-xl border border-orange-200 bg-white/80 px-3 py-2 shadow-[inset_0_1px_0_#ffffff,0_10px_22px_-18px_rgb(124_45_18/0.55)] transition hover:-translate-y-0.5 hover:border-orange-300 focus-visible:outline-3 focus-visible:outline-orange-500/50"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-700 text-white"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                  >
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
+                  Change password
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-base font-semibold text-orange-600 transition group-hover:translate-x-0.5"
+                >
+                  ›
+                </span>
+              </Link>
+            </li>
+            <li>
+              <Link
+                to={`/users/${user.id}`}
+                className="group flex min-h-12 items-center gap-2.5 rounded-xl border border-orange-200 bg-white/80 px-3 py-2 shadow-[inset_0_1px_0_#ffffff,0_10px_22px_-18px_rgb(124_45_18/0.55)] transition hover:-translate-y-0.5 hover:border-orange-300 focus-visible:outline-3 focus-visible:outline-orange-500/50"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-700 text-white"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                  >
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />
+                  </svg>
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">
+                  View your public profile
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-base font-semibold text-orange-600 transition group-hover:translate-x-0.5"
+                >
+                  ›
+                </span>
+              </Link>
+            </li>
+            <li>
+              <Link
+                to="/profile/delete"
+                className="group flex min-h-12 items-center gap-2.5 rounded-xl border border-red-200 bg-red-50/80 px-3 py-2 shadow-[inset_0_1px_0_#ffffff,0_10px_22px_-18px_rgb(127_29_29/0.5)] transition hover:-translate-y-0.5 hover:border-red-300 focus-visible:outline-3 focus-visible:outline-red-500/50"
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-700 text-white shadow-[inset_0_1.5px_0_rgb(255_255_255/0.7),inset_0_-1.5px_0_rgb(69_10_10/0.6),0_12px_24px_-10px_rgb(185_28_28/0.9)]"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                  >
+                    <path d="M4 7h16" />
+                    <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                    <path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
+                  </svg>
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-semibold text-red-800">
+                  Request account deletion
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-base font-semibold text-red-600 transition group-hover:translate-x-0.5"
+                >
+                  ›
+                </span>
+              </Link>
+            </li>
+          </ul>
         </nav>
       </div>
     </div>

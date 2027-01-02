@@ -426,3 +426,22 @@ img {
   color: transparent;
   filter: drop-shadow(0 12px 26px rgb(249 115 22 / 0.42));
 }
+
+/* Liquid active indicator (sir, 2027-01-03): the orange mark
+   slides watery from tab to tab like iPhone instead of jumping.
+   Spring overshoot on transform/width; squash-and-stretch is
+   added from App.tsx. Reduced-motion users get no slide. */
+span.bb-liquid-pill[class~='bg-cyan-700'] {
+  transition:
+    transform 0.56s cubic-bezier(0.22, 1.38, 0.36, 1),
+    width 0.56s cubic-bezier(0.22, 1.38, 0.36, 1),
+    height 0.56s cubic-bezier(0.22, 1.38, 0.36, 1),
+    opacity 0.25s ease;
+  will-change: transform, width;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  span.bb-liquid-pill[class~='bg-cyan-700'] {
+    transition: none;
+  }
+}
