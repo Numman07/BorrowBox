@@ -47,7 +47,7 @@ export default function SaveButton({
       <button
         type="button"
         onClick={() => void navigate('/login')}
-        className="rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700"
+        className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-cyan-700 hover:text-cyan-800 focus:outline-none focus:ring-4 focus:ring-cyan-700/20"
       >
         Log in to save
       </button>
@@ -83,8 +83,8 @@ export default function SaveButton({
         onClick={() => void toggle()}
         className={
           saved
-            ? 'rounded-lg bg-cyan-700 px-4 py-3 text-sm font-semibold text-white hover:bg-cyan-800 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60'
-            : 'rounded-lg border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60'
+            ? 'rounded-xl bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800 focus:outline-none focus:ring-4 focus:ring-cyan-700/25 disabled:cursor-not-allowed disabled:opacity-60'
+            : 'rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-cyan-700 hover:text-cyan-800 focus:outline-none focus:ring-4 focus:ring-cyan-700/20 disabled:cursor-not-allowed disabled:opacity-60'
         }
       >
         {busy ? 'Please wait…' : saved ? '✓ Saved' : 'Save'}

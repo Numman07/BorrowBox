@@ -147,20 +147,23 @@ export default function ListingDetailPage(): React.ReactElement {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <Link to="/browse" className="text-sm font-medium text-cyan-700 hover:underline">
+      <Link
+        to="/browse"
+        className="inline-flex items-center gap-1 text-sm font-semibold text-cyan-800 hover:underline"
+      >
         ← Back to browse
       </Link>
-      <div className="mt-4 grid gap-8 lg:grid-cols-3">
+      <div className="mt-5 grid gap-10 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {mainImage ? (
             <SafeImage
               src={listingImageSrc(mainImage.url)}
               fallbackLabel={listing.title}
               alt={mainImage.altText ?? listing.title}
-              className="aspect-[4/3] w-full rounded-xl border border-slate-200 object-cover"
+              className="aspect-[4/3] w-full rounded-2xl border border-slate-200/90 object-cover shadow-card"
             />
           ) : (
-            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-100 text-6xl font-bold text-slate-300">
+            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl border border-slate-200/90 bg-slate-100 text-7xl font-bold text-slate-300 shadow-card">
               {listing.title.charAt(0)}
             </div>
           )}
@@ -173,7 +176,7 @@ export default function ListingDetailPage(): React.ReactElement {
                   onClick={() => setSelectedImage(index)}
                   aria-label={`Show photo ${index + 1}`}
                   aria-pressed={index === selectedImage}
-                  className={`shrink-0 overflow-hidden rounded-lg border-2 ${index === selectedImage ? 'border-cyan-700' : 'border-transparent'}`}
+                  className={`shrink-0 overflow-hidden rounded-xl border-2 transition ${index === selectedImage ? 'border-cyan-700' : 'border-transparent'}`}
                 >
                   <SafeImage
                     src={listingImageSrc(image.url)}
@@ -186,15 +189,17 @@ export default function ListingDetailPage(): React.ReactElement {
             </div>
           ) : null}
 
-          <h1 className="mt-6 text-3xl font-bold">{listing.title}</h1>
+          <h1 className="mt-7 text-[2rem] font-bold leading-tight text-slate-900">
+            {listing.title}
+          </h1>
           <p className="mt-2 text-sm text-slate-600">
             {CONDITION_LABELS[listing.condition] ?? listing.condition} · {listing.category.name} ·{' '}
             {listing.pickupArea}
           </p>
-          <p className="mt-4 whitespace-pre-line leading-relaxed text-slate-800">
+          <p className="mt-4 max-w-prose whitespace-pre-line text-[1.02rem] leading-relaxed text-slate-700">
             {listing.description}
           </p>
-          <dl className="mt-6 space-y-2 text-sm">
+          <dl className="mt-7 space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 text-sm shadow-card">
             {listing.brand !== null || listing.model !== null ? (
               <div className="flex gap-2">
                 <dt className="font-medium text-slate-700">Brand / model</dt>
@@ -217,8 +222,8 @@ export default function ListingDetailPage(): React.ReactElement {
         </div>
 
         <aside className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-lg font-bold">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
+            <p className="text-2xl font-bold tracking-tight text-slate-900">
               {listing.lendingMode === 'FEE' && listing.optionalFee !== null
                 ? `${listing.optionalFee} ${listing.feeCurrency} per day`
                 : 'Free to borrow'}
@@ -237,13 +242,13 @@ export default function ListingDetailPage(): React.ReactElement {
                 <p className="text-sm text-slate-600">This is your listing.</p>
                 <Link
                   to={`/listings/${listing.slug}/edit`}
-                  className="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cyan-800"
+                  className="block rounded-xl bg-cyan-700 px-4 py-3 text-center text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800"
                 >
                   Edit listing
                 </Link>
                 <Link
                   to="/my-listings"
-                  className="block rounded-lg border border-slate-300 px-4 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  className="block rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
                 >
                   My listings
                 </Link>
@@ -252,7 +257,7 @@ export default function ListingDetailPage(): React.ReactElement {
               <div className="mt-4">
                 <Link
                   to="/login"
-                  className="block rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-cyan-800"
+                  className="block rounded-xl bg-cyan-700 px-4 py-3 text-center text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800"
                 >
                   Log in to request this item
                 </Link>
@@ -307,7 +312,7 @@ export default function ListingDetailPage(): React.ReactElement {
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
             <h2 className="text-base font-semibold">Owner</h2>
             <div className="mt-3 flex items-center gap-3">
               {listing.owner.avatarUrl !== null ? (
@@ -344,7 +349,7 @@ export default function ListingDetailPage(): React.ReactElement {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
             <h2 className="text-base font-semibold">Availability</h2>
             {availability === null ? (
               <p className="mt-2 text-sm text-slate-600">Loading…</p>
@@ -362,7 +367,7 @@ export default function ListingDetailPage(): React.ReactElement {
           </div>
 
           {!isOwner ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
               <h2 className="text-base font-semibold">Something wrong?</h2>
               <p className="mt-1 text-sm text-slate-600">
                 If this listing breaks the rules or looks unsafe, report it. A moderator reviews

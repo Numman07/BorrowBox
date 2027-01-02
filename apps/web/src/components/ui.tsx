@@ -13,8 +13,8 @@ export function AuthCard({
   children: ReactNode;
 }): React.ReactElement {
   return (
-    <div className="mx-auto w-full max-w-md rounded-xl border border-slate-200 bg-white px-6 py-8 shadow-sm sm:px-8">
-      <h1 className="text-2xl font-bold">{title}</h1>
+    <div className="mx-auto w-full max-w-md rounded-[1.4rem] border border-slate-200/90 bg-white px-6 py-8 shadow-lift ring-1 ring-slate-900/[0.03] sm:px-8">
+      <h1 className="text-[1.65rem] font-bold leading-tight text-slate-900">{title}</h1>
       {description ? <p className="mt-2 text-sm text-slate-600">{description}</p> : null}
       <div className="mt-6">{children}</div>
     </div>
@@ -36,7 +36,7 @@ export function Field({
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="block text-sm font-semibold text-slate-700">
         {label}
       </label>
       <div className="mt-1">{cloneElement(children, { id })}</div>
@@ -50,7 +50,7 @@ export function Field({
 }
 
 export const inputClassName =
-  'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base shadow-sm sm:text-sm focus:border-cyan-700 focus:outline-2 focus:outline-cyan-700 disabled:bg-slate-100';
+  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-[inset_0_1px_2px_rgb(15_36_64/0.04)] transition placeholder:text-slate-400 hover:border-slate-400 focus:border-cyan-700 focus:outline-none focus:ring-4 focus:ring-cyan-700/15 disabled:bg-slate-100 sm:text-sm';
 
 /**
  * Password input with a show/hide toggle (blueprint §7.2).
@@ -111,7 +111,7 @@ export function Alert({
         ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
         : 'border-cyan-200 bg-cyan-50 text-cyan-800';
   return (
-    <div className={`rounded-lg border px-4 py-3 text-sm ${classes}`} role="alert">
+    <div className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${classes}`} role="alert">
       {children}
     </div>
   );
@@ -136,7 +136,7 @@ export function SubmitButton({
     <button
       type="submit"
       disabled={busy || disabled === true}
-      className="w-full rounded-lg bg-cyan-700 px-5 py-3 text-sm font-semibold text-white hover:bg-cyan-800 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-700 disabled:cursor-not-allowed disabled:opacity-60"
+      className="w-full bb-btn-gloss rounded-full bg-cyan-700 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-cyan-800 active:translate-y-px focus:outline-none focus:ring-4 focus:ring-cyan-700/25 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {busy ? 'Please wait…' : children}
     </button>
@@ -155,13 +155,13 @@ export function SubmitButton({
  */
 export function Skeleton({ className }: { className: string }): React.ReactElement {
   return (
-    <div aria-hidden="true" className={`animate-pulse rounded-lg bg-slate-200 ${className}`} />
+    <div aria-hidden="true" className={`animate-pulse rounded-xl bg-slate-200/80 ${className}`} />
   );
 }
 
 export function ListingCardSkeleton(): React.ReactElement {
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-card">
       <Skeleton className="aspect-[4/3] w-full" />
       <div className="space-y-2 p-4">
         <Skeleton className="h-5 w-3/4" />

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
 /**
@@ -14,10 +14,23 @@ import { useLocation } from 'react-router-dom';
  * categories load. Any manual scroll cancels the retries.
  */
 export default function HashScroll(): null {
-  const { pathname, hash, key } = useLocation();
+  const { pathname, search, hash, key } = useLocation();
+  const previous = useRef<{ pathname: string; search: string; hash: string } | null>(null);
 
   useEffect(() => {
-    if (hash === '') return;
+    const prev = previous.current;
+    previous.current = { pathname, search, hash };
+    if (hash === '') {
+      // New page, or tapping the nav link for the page already open
+      // (Browse while scrolled down on Browse): go back to the top.
+      // A search/filter change on the same page keeps its position.
+      const samePlace =
+        prev !== null && prev.pathname === pathname && prev.search === search && prev.hash === '';
+      if (prev !== null && (prev.pathname !== pathname || samePlace)) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      }
+      return;
+    }
     let id: string;
     try {
       id = decodeURIComponent(hash.slice(1));
@@ -45,7 +58,7 @@ export default function HashScroll(): null {
       window.removeEventListener('wheel', stop);
       window.removeEventListener('touchmove', stop);
     };
-  }, [pathname, hash, key]);
+  }, [pathname, search, hash, key]);
 
   return null;
 }

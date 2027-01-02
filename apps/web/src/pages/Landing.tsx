@@ -152,25 +152,30 @@ export default function Landing(): React.ReactElement {
 
   return (
     <>
-      <section id="top" className="bg-[#0b2745]">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
+      <section id="top" className="bb-hero-gloss bg-[#0b2745]">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-300">
+            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-[0.7rem] font-bold uppercase tracking-[0.18em] text-cyan-200 ring-1 ring-white/25 bb-tile-gloss">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
               Community borrowing platform
             </p>
-            <h1 className="mt-4 max-w-2xl text-4xl font-bold leading-tight text-white sm:text-5xl">
+            <h1 className="mt-6 max-w-2xl text-[2.75rem] font-extrabold leading-[1.04] tracking-tight text-white sm:text-[4.2rem]">
               Borrow what you need.
               <br />
-              Lend what you own.
+              <span className="text-cyan-300">Lend what you own.</span>
             </h1>
-            <p className="mt-4 max-w-2xl leading-relaxed text-slate-300">
+            <p className="mt-5 max-w-xl text-[1.05rem] leading-relaxed text-slate-300">
               BorrowBox connects neighbours so useful items — tools, cameras, books, camping gear —
               get used instead of gathering dust. Clear dates, clear rules, and a record of every
               borrowing.
             </p>
 
-            <div className="relative mt-7 max-w-xl">
-              <form onSubmit={onSearch} className="flex gap-2" role="search">
+            <div className="relative mt-8 max-w-xl">
+              <form
+                onSubmit={onSearch}
+                className="bb-search-gloss flex gap-1.5 rounded-full p-2 ring-1 ring-white/70"
+                role="search"
+              >
                 <label htmlFor="home-search" className="sr-only">
                   Search listings
                 </label>
@@ -180,11 +185,11 @@ export default function Landing(): React.ReactElement {
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   placeholder='Try "camera" or "drill"'
-                  className="w-full rounded-lg border border-slate-500 bg-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-300 focus:border-cyan-300 focus:outline-2 focus:outline-cyan-300"
+                  className="w-full rounded-full bg-transparent px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-[0.95rem]"
                 />
                 <button
                   type="submit"
-                  className="shrink-0 rounded-lg bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-600 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+                  className="shrink-0 bb-btn-gloss rounded-full bg-cyan-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-cyan-800 focus:outline-none focus:ring-4 focus:ring-cyan-700/25"
                 >
                   Search
                 </button>
@@ -192,13 +197,13 @@ export default function Landing(): React.ReactElement {
               {suggestions.length > 0 ? (
                 <ul
                   aria-label="Matching items"
-                  className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg"
+                  className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-lift"
                 >
                   {suggestions.map((item) => (
                     <li key={item.id}>
                       <Link
                         to={`/listings/${item.slug}`}
-                        className="block px-4 py-3 text-sm text-slate-800 hover:bg-slate-50"
+                        className="block rounded-xl px-3.5 py-3 text-sm text-slate-800 transition hover:bg-cyan-50"
                       >
                         <span className="font-semibold">{item.title}</span>
                         <span className="text-slate-500">
@@ -212,40 +217,46 @@ export default function Landing(): React.ReactElement {
               ) : null}
             </div>
 
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 to="/browse"
-                className="rounded-lg bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-600 focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+                className="bb-search-gloss rounded-full px-6 py-3 text-sm font-semibold text-[#0b2745] transition hover:bg-cyan-50 focus:outline-none focus:ring-4 focus:ring-cyan-300/40"
               >
                 Browse listings
               </Link>
               <Link
                 to={user ? '/listings/new' : '/register'}
-                className="rounded-lg border border-slate-400 px-5 py-2.5 text-sm font-semibold text-white hover:border-white focus:outline-2 focus:outline-offset-2 focus:outline-cyan-300"
+                className="bb-tile-gloss rounded-full border border-white/40 px-6 py-3 text-sm font-semibold text-white transition hover:border-white hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-cyan-300/40"
               >
                 {user ? 'Lend an item' : 'Create an account'}
               </Link>
             </div>
-            <p className="mt-5 text-sm text-slate-300">
+            <p className="mt-5 flex items-center gap-2 text-sm text-slate-300 before:h-1.5 before:w-1.5 before:rounded-full before:bg-emerald-400 before:content-['']">
               Listings are live — browse items, or register to lend your own.
             </p>
           </div>
 
           {categories.length > 0 ? (
-            <nav id="categories" aria-label="Categories" className="scroll-mt-24">
-              <p className="text-sm font-semibold text-white">What do you need today?</p>
-              <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <nav
+              id="categories"
+              aria-label="Categories"
+              className="bb-glass-panel scroll-mt-24 rounded-[1.75rem] p-5 ring-1 ring-white/20 sm:p-6"
+            >
+              <p className="text-lg font-semibold tracking-tight text-white">
+                What do you need today?
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-3">
                 {categories.map((category) => {
                   const style = categoryStyle(category.slug);
                   return (
                     <Link
                       key={category.id}
                       to={`/browse?category=${encodeURIComponent(category.slug)}`}
-                      className="flex items-center gap-3 rounded-xl bg-white/[0.06] px-3.5 py-3 text-sm font-medium text-slate-100 ring-1 ring-white/10 transition hover:bg-white/10 focus:outline-2 focus:outline-cyan-300"
+                      className="flex items-center gap-3 rounded-2xl bg-white/[0.08] px-4 py-4 text-sm font-semibold text-white bb-tile-gloss ring-1 ring-white/20 transition duration-200 hover:-translate-y-0.5 hover:bg-white/[0.14] hover:ring-cyan-300/50 focus:outline-2 focus:outline-cyan-300"
                     >
                       <span
                         aria-hidden="true"
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${style.chip}`}
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-white/20 bb-tile-gloss ${style.chip}`}
                       >
                         <svg
                           viewBox="0 0 24 24"
@@ -260,6 +271,9 @@ export default function Landing(): React.ReactElement {
                         </svg>
                       </span>
                       <span className="leading-snug">{category.name}</span>
+                      <span aria-hidden="true" className="ml-auto text-cyan-300/80">
+                        →
+                      </span>
                     </Link>
                   );
                 })}
@@ -270,21 +284,24 @@ export default function Landing(): React.ReactElement {
       </section>
 
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <section aria-labelledby="recent-heading" className="py-10">
+        <section aria-labelledby="recent-heading" className="py-14 sm:py-16">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="recent-heading" className="text-xl font-bold text-slate-900">
+            <h2
+              id="recent-heading"
+              className="text-3xl font-extrabold tracking-tight text-slate-900"
+            >
               Recently listed
             </h2>
             <Link
               to="/browse"
-              className="shrink-0 text-sm font-medium text-cyan-700 hover:underline"
+              className="shrink-0 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-semibold text-cyan-800 shadow-card transition hover:border-cyan-700 hover:bg-cyan-50"
             >
               See all{totalListings !== null ? ` (${totalListings})` : ''} →
             </Link>
           </div>
 
           {recent.length > 0 ? (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {recent.map((listing) => (
                 <ListingCard
                   key={listing.id}
@@ -295,13 +312,13 @@ export default function Landing(): React.ReactElement {
               ))}
             </div>
           ) : recentLoaded ? (
-            <div className="mt-5 rounded-xl border border-slate-200 bg-white p-6">
+            <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-card">
               <p className="text-slate-600">
                 No items listed yet. Be the first to lend something to your neighbours.
               </p>
               <Link
                 to={user ? '/listings/new' : '/register'}
-                className="mt-4 inline-block rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800"
+                className="mt-4 inline-block rounded-full bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800"
               >
                 {user ? 'Add your first item' : 'Join free to lend'}
               </Link>
@@ -317,14 +334,17 @@ export default function Landing(): React.ReactElement {
         aria-labelledby="how-heading"
         className="scroll-mt-20 border-t border-slate-200 bg-white"
       >
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-          <h2 id="how-heading" className="text-xl font-bold text-slate-900">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-14">
+          <h2 id="how-heading" className="text-3xl font-extrabold tracking-tight text-slate-900">
             How it works
           </h2>
-          <ol className="mt-5 grid gap-6 sm:grid-cols-3">
+          <ol className="mt-6 grid gap-5 sm:grid-cols-3">
             {HOW_IT_WORKS.map((item) => (
-              <li key={item.title} className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-                <h3 className="font-semibold text-slate-900">{item.title}</h3>
+              <li
+                key={item.title}
+                className="rounded-3xl border border-slate-200/90 bg-gradient-to-b from-white to-slate-50 p-6 shadow-card"
+              >
+                <h3 className="text-base font-semibold text-slate-900">{item.title}</h3>
                 <p className="mt-1 text-sm leading-relaxed text-slate-600">{item.text}</p>
               </li>
             ))}

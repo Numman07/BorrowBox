@@ -64,7 +64,7 @@ describe('BrowsePage', () => {
     mockSearch.mockResolvedValue({
       items: [LISTING],
       page: 1,
-      limit: 20,
+      limit: 10,
       total: 1,
       totalPages: 1,
     });
@@ -84,7 +84,9 @@ describe('BrowsePage', () => {
       expect(screen.getByText('Test Camera')).toBeInTheDocument();
     });
     expect(screen.getByText('1 listing')).toBeInTheDocument();
-    expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({ sort: 'newest', page: 1 }));
+    expect(mockSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'newest', page: 1, limit: 10 }),
+    );
   });
 
   it('typing a search term re-searches with q', async () => {
@@ -100,7 +102,7 @@ describe('BrowsePage', () => {
   });
 
   it('shows the empty state and offers to clear filters', async () => {
-    mockSearch.mockResolvedValue({ items: [], page: 1, limit: 20, total: 0, totalPages: 0 });
+    mockSearch.mockResolvedValue({ items: [], page: 1, limit: 10, total: 0, totalPages: 0 });
     renderPage(['/browse?q=zzzznothing']);
     await waitFor(() => {
       expect(screen.getByText('No listings match your search')).toBeInTheDocument();

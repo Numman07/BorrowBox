@@ -133,6 +133,7 @@ export default function BrowsePage(): React.ReactElement {
           availableTo: availableTo === '' ? undefined : availableTo,
           sort,
           page,
+          limit: 10,
         });
         if (cancelled) return;
         setItems(res.items);
@@ -169,18 +170,18 @@ export default function BrowsePage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-bold">Browse listings</h1>
-      <p className="mt-1 text-sm text-slate-600">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
+      <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">Browse listings</h1>
+      <p className="mt-2 max-w-2xl text-[0.95rem] leading-relaxed text-slate-600">
         Items your neighbours are lending. Only published listings are shown here.
       </p>
 
       <form
-        className="mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="mt-7 rounded-[1.4rem] border border-slate-200/90 bg-white p-5 shadow-card ring-1 ring-slate-900/[0.03] sm:p-6"
         onSubmit={(event) => event.preventDefault()}
         aria-label="Search and filter listings"
       >
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Search">
             <input
               type="search"
@@ -206,10 +207,10 @@ export default function BrowsePage(): React.ReactElement {
           </Field>
         </div>
         <details className="mt-4">
-          <summary className="cursor-pointer text-sm font-medium text-cyan-800">
+          <summary className="cursor-pointer text-sm font-semibold text-cyan-800 hover:underline">
             More filters (condition, area, dates)
           </summary>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Condition">
               <select
                 className={inputClassName}
@@ -280,7 +281,7 @@ export default function BrowsePage(): React.ReactElement {
           <button
             type="button"
             onClick={() => setSearchParams(new URLSearchParams())}
-            className="mt-4 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="mt-4 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-card transition hover:border-slate-400 hover:bg-slate-50"
           >
             Clear filters
           </button>
@@ -289,7 +290,7 @@ export default function BrowsePage(): React.ReactElement {
 
       <div className="mt-6" aria-live="polite">
         {loading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <ListingCardSkeleton key={index} />
             ))}
@@ -297,8 +298,8 @@ export default function BrowsePage(): React.ReactElement {
         ) : error !== null ? (
           <Alert kind="error">{error}</Alert>
         ) : items.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <p className="text-lg font-semibold">No listings match your search</p>
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-card">
+            <p className="text-lg font-semibold text-slate-900">No listings match your search</p>
             <p className="mt-2 text-sm text-slate-600">
               Try a different word, a wider area, or clear the filters to see everything.
             </p>
@@ -306,7 +307,7 @@ export default function BrowsePage(): React.ReactElement {
               <button
                 type="button"
                 onClick={() => setSearchParams(new URLSearchParams())}
-                className="mt-4 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
+                className="mt-5 rounded-full bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800"
               >
                 Clear filters
               </button>
@@ -314,10 +315,10 @@ export default function BrowsePage(): React.ReactElement {
           </div>
         ) : (
           <>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm font-medium text-slate-500">
               {total} {total === 1 ? 'listing' : 'listings'}
             </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((item) => (
                 <ListingCard
                   key={item.id}
@@ -336,7 +337,7 @@ export default function BrowsePage(): React.ReactElement {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => goToPage(page - 1)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-card transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Previous
                 </button>
@@ -347,7 +348,7 @@ export default function BrowsePage(): React.ReactElement {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => goToPage(page + 1)}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-card transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Next
                 </button>
