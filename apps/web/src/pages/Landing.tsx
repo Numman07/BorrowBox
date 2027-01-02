@@ -255,7 +255,7 @@ export default function Landing(): React.ReactElement {
                     <Link
                       key={category.id}
                       to={`/browse?category=${encodeURIComponent(category.slug)}`}
-                      className="group/tile flex min-w-0 items-center gap-2 bb-tile-gloss rounded-[1.2rem] bg-white/90 px-3 py-3 backdrop-blur text-[13px] font-semibold text-stone-800 shadow-card ring-1 ring-orange-100 transition duration-200 hover:-translate-y-0.5 hover:bg-orange-50/95 hover:ring-orange-400/70 active:translate-y-0 focus:outline-2 focus:outline-orange-500 sm:gap-3 sm:px-4 sm:py-4 sm:text-sm"
+                      className="group/tile flex min-w-0 items-center gap-2 bb-tile-gloss rounded-[1.2rem] bg-white/95 px-3 py-3 text-[13px] font-semibold text-stone-800 shadow-card ring-1 ring-orange-100 transition duration-200 hover:-translate-y-0.5 hover:bg-orange-50/95 hover:ring-orange-400/70 active:translate-y-0 focus:outline-2 focus:outline-orange-500 sm:gap-3 sm:px-4 sm:py-4 sm:text-sm"
                     >
                       <span
                         aria-hidden="true"

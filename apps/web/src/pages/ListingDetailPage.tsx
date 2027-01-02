@@ -160,7 +160,7 @@ export default function ListingDetailPage(): React.ReactElement {
               src={listingImageSrc(mainImage.url)}
               fallbackLabel={listing.title}
               alt={mainImage.altText ?? listing.title}
-              className="aspect-[4/3] w-full rounded-[1.95rem] border border-orange-100 object-cover saturate-[1.18] contrast-[1.07] shadow-lift ring-1 ring-orange-900/[0.05]"
+              className="aspect-[4/3] w-full rounded-[1.95rem] border border-orange-100 object-cover shadow-lift ring-1 ring-orange-900/[0.05]"
             />
           ) : (
             <div className="bb-card-media flex aspect-[4/3] w-full items-center justify-center rounded-[1.85rem] border border-slate-200/80 text-7xl font-extrabold text-white/90 shadow-lift">

@@ -43,7 +43,7 @@ export default function ListingCard({
             src={listingImageSrc(firstImage.url)}
             fallbackLabel={listing.title}
             alt={firstImage.altText || listing.title}
-            className="aspect-[16/10] w-full object-cover saturate-[1.18] contrast-[1.07] transition duration-500 group-hover:scale-[1.055]"
+            className="aspect-[16/10] w-full object-cover transition duration-500 group-hover:scale-[1.055]"
             loading="lazy"
           />
         ) : (

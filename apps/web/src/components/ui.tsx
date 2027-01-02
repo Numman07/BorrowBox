@@ -55,7 +55,7 @@ export function Field({
 }
 
 export const inputClassName =
-  'w-full rounded-2xl border border-orange-200/90 bg-white/85 px-4 py-3 text-base text-slate-900 shadow-[inset_0_1px_0_#fff,inset_0_2px_5px_rgb(124_45_18/0.07),0_10px_24px_-18px_rgb(124_45_18/0.5)] backdrop-blur transition duration-200 placeholder:text-slate-400 hover:border-orange-300 hover:bg-white focus:border-cyan-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-orange-500/20 disabled:bg-slate-100 sm:text-sm';
+  'w-full rounded-2xl border border-orange-200/90 bg-white/85 px-4 py-3 text-base text-slate-900 shadow-[inset_0_1px_0_#fff,inset_0_2px_5px_rgb(124_45_18/0.07),0_10px_24px_-18px_rgb(124_45_18/0.5)] transition duration-200 placeholder:text-slate-400 hover:border-orange-300 hover:bg-white focus:border-cyan-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-orange-500/20 disabled:bg-slate-100 sm:text-sm';
 
 /**
  * Password input with a show/hide toggle (blueprint §7.2).

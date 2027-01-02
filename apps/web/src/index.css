@@ -20,14 +20,17 @@
   --color-navy-800: #292524;
   --color-brand-600: #ea580c;
   --color-brand-700: #c2410c;
+  /* Performance (sir, 2027-01-03: scroll smoothness dropped):
+     shadow blur radii halved and layers cut — huge soft shadows
+     repaint on every scroll frame on phones. Same warm depth,
+     far cheaper. Backdrop blur removed site-wide for the same
+     reason; glossy look now comes from gradients alone. */
   --shadow-card:
-    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgb(234 88 12 / 0.14),
-    inset 1px 0 0 rgb(255 255 255 / 0.75), 0 3px 6px rgb(67 20 7 / 0.1),
-    0 28px 56px -22px rgb(124 45 18 / 0.55), 0 12px 34px -20px rgb(249 115 22 / 0.55);
+    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgb(234 88 12 / 0.14), 0 2px 5px rgb(67 20 7 / 0.1),
+    0 14px 28px -16px rgb(124 45 18 / 0.5);
   --shadow-lift:
-    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgb(234 88 12 / 0.16),
-    inset 1px 0 0 rgb(255 255 255 / 0.8), 0 10px 22px rgb(67 20 7 / 0.12),
-    0 54px 92px -30px rgb(124 45 18 / 0.68), 0 24px 54px -22px rgb(249 115 22 / 0.62);
+    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgb(234 88 12 / 0.16), 0 6px 14px rgb(67 20 7 / 0.12),
+    0 24px 44px -22px rgb(124 45 18 / 0.6);
 }
 
 html {
@@ -62,9 +65,7 @@ h3 {
 
 body {
   background:
-    radial-gradient(ellipse 100% 620px at 50% -220px, rgb(249 115 22 / 0.34), transparent 70%),
-    radial-gradient(ellipse 66% 520px at 106% 4%, rgb(251 146 60 / 0.3), transparent 70%),
-    radial-gradient(ellipse 56% 480px at -8% 34%, rgb(253 186 116 / 0.22), transparent 70%),
+    radial-gradient(ellipse 100% 620px at 50% -220px, rgb(249 115 22 / 0.3), transparent 70%),
     linear-gradient(180deg, #fffcf7 0%, #ffffff 400px, #fff1df 100%);
   color: #1c1917;
   -webkit-font-smoothing: antialiased;
@@ -101,9 +102,7 @@ body {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1.5px 0 rgb(234 88 12 / 0.62),
-    inset 0 24px 44px -34px rgb(255 255 255 / 0.95),
-    0 44px 88px -36px rgb(124 45 18 / 0.68),
-    0 18px 48px -26px rgb(249 115 22 / 0.62);
+    0 20px 40px -24px rgb(124 45 18 / 0.55);
 }
 
 /* Deep charcoal footer with rich warm orange light and a
@@ -137,10 +136,7 @@ body {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(194 65 12 / 0.18),
-    inset 1px 0 0 rgb(255 255 255 / 0.7),
-    0 52px 96px -34px rgb(124 45 18 / 0.74),
-    0 22px 52px -22px rgb(249 115 22 / 0.68);
-  backdrop-filter: blur(22px) saturate(2.1) contrast(1.04);
+    0 20px 40px -22px rgb(124 45 18 / 0.6);
 }
 
 .bb-tile-gloss {
@@ -155,9 +151,7 @@ body {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(194 65 12 / 0.2),
-    inset 1px 0 0 rgb(255 255 255 / 0.8),
-    0 24px 42px -18px rgb(124 45 18 / 0.66),
-    0 10px 28px -16px rgb(249 115 22 / 0.58);
+    0 10px 22px -12px rgb(124 45 18 / 0.55);
 }
 
 /* Button colours, glossy and fixed (sir, 2027-01-03): the flat
@@ -188,16 +182,13 @@ body {
   box-shadow:
     inset 0 1.5px 0 rgb(255 255 255 / 0.92),
     inset 0 -1.5px 0 rgb(124 45 18 / 0.66),
-    inset 1px 0 0 rgb(255 255 255 / 0.32),
-    0 22px 42px -14px rgb(194 65 12 / 1),
-    0 8px 24px -8px rgb(249 115 22 / 0.98);
+    0 10px 20px -10px rgb(194 65 12 / 0.85);
   text-shadow: none;
   -webkit-font-smoothing: antialiased;
+  /* Transform-only transition: animating filter/box-shadow
+     repaints every frame. */
   transition:
-    filter 0.2s ease,
-    box-shadow 0.2s ease,
     transform 0.2s ease,
-    background-color 0.2s ease,
     border-color 0.2s ease,
     color 0.2s ease;
 }
@@ -209,9 +200,7 @@ button.bb-btn-gloss:hover {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.85),
     inset 0 -1px 0 rgb(124 45 18 / 0.55),
-    inset 1px 0 0 rgb(255 255 255 / 0.25),
-    0 20px 38px -14px rgb(194 65 12 / 1),
-    0 8px 22px -8px rgb(249 115 22 / 0.95);
+    0 12px 22px -10px rgb(194 65 12 / 0.9);
 }
 
 :is(button, a)[class~='bg-cyan-700']:active,
@@ -255,12 +244,11 @@ button.bb-btn-gloss:disabled {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(194 65 12 / 0.16),
-    0 12px 26px -16px rgb(124 45 18 / 0.55);
+    0 6px 14px -10px rgb(124 45 18 / 0.45);
+  /* Transform-only transition: animating filter/box-shadow
+     repaints every frame. */
   transition:
-    filter 0.2s ease,
-    box-shadow 0.2s ease,
     transform 0.2s ease,
-    background-color 0.2s ease,
     border-color 0.2s ease,
     color 0.2s ease;
 }
@@ -278,8 +266,7 @@ button.bb-btn-gloss:disabled {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(194 65 12 / 0.2),
-    0 16px 32px -16px rgb(194 65 12 / 0.65),
-    0 6px 18px -10px rgb(249 115 22 / 0.7);
+    0 8px 16px -10px rgb(194 65 12 / 0.55);
 }
 
 :is(button, a, label)[class~='border-slate-300']:active,
@@ -321,12 +308,9 @@ button[class~='border-cyan-700']:disabled {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.6),
     inset 0 -1px 0 rgb(0 0 0 / 0.28),
-    0 14px 28px -14px rgb(28 25 23 / 0.65);
+    0 7px 14px -10px rgb(28 25 23 / 0.55);
   text-shadow: none;
-  transition:
-    filter 0.2s ease,
-    box-shadow 0.2s ease,
-    transform 0.2s ease;
+  transition: transform 0.2s ease;
 }
 
 :is(button, a)[class~='bg-emerald-700']:hover,
@@ -353,9 +337,7 @@ button[class~='border-cyan-700']:disabled {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(194 65 12 / 0.16),
-    0 40px 72px -24px rgb(124 45 18 / 0.74),
-    0 16px 42px -18px rgb(249 115 22 / 0.78);
-  backdrop-filter: blur(18px) saturate(2) contrast(1.04);
+    0 16px 32px -18px rgb(124 45 18 / 0.6);
 }
 
 .bb-card-media {
@@ -393,8 +375,7 @@ img {
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(234 88 12 / 0.1),
     0 2px 4px rgb(67 20 7 / 0.07),
-    0 34px 66px -28px rgb(124 45 18 / 0.6),
-    0 14px 38px -24px rgb(249 115 22 / 0.55);
+    0 14px 30px -20px rgb(124 45 18 / 0.5);
 }
 
 .bb-price-chip {
@@ -404,8 +385,7 @@ img {
   box-shadow:
     inset 0 1px 0 #ffffff,
     inset 0 -1px 0 rgb(194 65 12 / 0.18),
-    0 16px 32px -14px rgb(67 20 7 / 0.65);
-  backdrop-filter: blur(12px) saturate(1.7);
+    0 6px 14px -8px rgb(67 20 7 / 0.5);
 }
 
 .bb-media-shade {
@@ -424,7 +404,6 @@ img {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 12px 26px rgb(249 115 22 / 0.42));
 }
 
 /* Liquid active indicator (sir, 2027-01-03): the orange mark
