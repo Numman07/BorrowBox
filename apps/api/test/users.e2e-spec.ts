@@ -23,7 +23,7 @@ import {
  */
 describe('Profiles', () => {
   let ctx: AuthTestApp;
-  const password = 'TestPassword123456';
+  const password = 'TestPassword123!';
 
   beforeAll(async () => {
     ctx = await createAuthTestApp();
@@ -339,7 +339,7 @@ describe('Profiles', () => {
       const second = await loginClient(ctx.server, email);
       const res = await first.patch('/api/v1/users/me/password', {
         currentPassword: password,
-        newPassword: 'ChangedPassword12345',
+        newPassword: 'ChangedPassword12345!',
       });
       expect(res.status).toBe(200);
       expect(res.body.user?.email).toBe(email);
@@ -348,7 +348,7 @@ describe('Profiles', () => {
       // The other session is revoked.
       expect((await second.get('/api/v1/users/me')).status).toBe(401);
       // The new password works, the old one does not.
-      await loginClient(ctx.server, email, 'ChangedPassword12345');
+      await loginClient(ctx.server, email, 'ChangedPassword12345!');
       const oldLogin = new TestClient(ctx.server);
       await oldLogin.get('/api/v1/health/live');
       expect((await oldLogin.post('/api/v1/auth/login', { email, password })).status).toBe(401);
@@ -359,7 +359,7 @@ describe('Profiles', () => {
       const client = await registerClient(ctx.server, email);
       const res = await client.patch('/api/v1/users/me/password', {
         currentPassword: 'WrongCurrent123456',
-        newPassword: 'ChangedPassword12345',
+        newPassword: 'ChangedPassword12345!',
       });
       expect(res.status).toBe(401);
       expect(res.body.code).toBe('INVALID_CURRENT_PASSWORD');
@@ -449,12 +449,12 @@ describe('Profiles', () => {
       // A changes A's own password; B can still log in with B's password.
       await clientA.patch('/api/v1/users/me/password', {
         currentPassword: password,
-        newPassword: 'APasswordChanged123',
+        newPassword: 'APasswordChanged123!',
       });
       await loginClient(ctx.server, emailB, password);
 
       // A deletes A's own account; B is unaffected.
-      await clientA.delete('/api/v1/users/me', { password: 'APasswordChanged123' });
+      await clientA.delete('/api/v1/users/me', { password: 'APasswordChanged123!' });
       const stillB = await loginClient(ctx.server, emailB, password);
       expect((await stillB.get('/api/v1/users/me')).status).toBe(200);
     });

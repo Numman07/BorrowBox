@@ -42,10 +42,7 @@ export default function ResetPasswordPage(): React.ReactElement {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <AuthCard
-        title="Choose a new password"
-        description="Your new password must be at least 8 characters."
-      >
+      <AuthCard title="Choose a new password" description="Choose a new password for your account.">
         {token === '' ? (
           <Alert kind="error">
             This reset link is missing its token. Please request a new reset link from the{' '}
@@ -65,9 +62,14 @@ export default function ResetPasswordPage(): React.ReactElement {
         ) : (
           <form onSubmit={(event) => void onSubmit(event)} className="space-y-4" noValidate>
             {generalError ? <Alert kind="error">{generalError}</Alert> : null}
-            <Field label="New password" error={errors.newPassword}>
+            <Field
+              label="New password"
+              error={errors.newPassword}
+              hint="Use upper and lower case letters, a number and a special character."
+            >
               <PasswordInput
                 autoComplete="new-password"
+                placeholder="At least 8 characters"
                 value={newPassword}
                 onChange={setNewPassword}
                 disabled={busy}

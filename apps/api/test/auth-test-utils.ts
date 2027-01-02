@@ -471,7 +471,7 @@ export class TestClient {
 export async function registerClient(
   server: Server,
   email: string,
-  password = 'TestPassword123456',
+  password = 'TestPassword123!',
   displayName = 'Test User',
 ): Promise<TestClient> {
   const client = new TestClient(server);
@@ -518,7 +518,7 @@ export async function registerClient(
 export async function loginClient(
   server: Server,
   email: string,
-  password = 'TestPassword123456',
+  password = 'TestPassword123!',
 ): Promise<TestClient> {
   const client = new TestClient(server);
   await client.get('/api/v1/health/live');

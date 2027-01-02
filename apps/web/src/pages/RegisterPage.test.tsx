@@ -84,7 +84,7 @@ describe('RegisterPage', () => {
   async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>): Promise<void> {
     await user.type(screen.getByLabelText('Display name'), 'Ayesha Test');
     await user.type(screen.getByLabelText('Email'), 'ayesha@borrowbox.local');
-    await user.type(screen.getByLabelText(/Password/), 'TestPassword123456');
+    await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Create account' }));
   }
@@ -95,7 +95,7 @@ describe('RegisterPage', () => {
     renderPage();
     await user.type(screen.getByLabelText('Display name'), 'Ayesha Test');
     await user.type(screen.getByLabelText('Email'), 'ayesha@borrowbox.local');
-    await user.type(screen.getByLabelText(/Password/), 'TestPassword123456');
+    await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => {
@@ -110,7 +110,7 @@ describe('RegisterPage', () => {
       expect(mockRegister).toHaveBeenCalledWith({
         displayName: 'Ayesha Test',
         email: 'ayesha@borrowbox.local',
-        password: 'TestPassword123456',
+        password: 'TestPassword123!',
         acceptTerms: true,
       });
     });
@@ -138,17 +138,25 @@ describe('RegisterPage', () => {
 
   it('shows a general error when the API fails without field details', async () => {
     mockRegister.mockRejectedValue(
-      new ApiError(409, 'EMAIL_TAKEN', 'An account with this email already exists.'),
+      new ApiError(
+        409,
+        'REGISTRATION_FAILED',
+        'Could not create account. If you already have an account, log in or reset your password.',
+      ),
     );
     const user = userEvent.setup();
     renderPage();
     await user.type(screen.getByLabelText('Display name'), 'Ayesha Test');
     await user.type(screen.getByLabelText('Email'), 'ayesha@borrowbox.local');
-    await user.type(screen.getByLabelText(/Password/), 'TestPassword123456');
+    await user.type(screen.getByLabelText(/Password/), 'TestPassword123!');
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => {
-      expect(screen.getByText('An account with this email already exists.')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Could not create account. If you already have an account, log in or reset your password.',
+        ),
+      ).toBeInTheDocument();
     });
   });
 

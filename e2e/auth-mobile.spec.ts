@@ -14,7 +14,7 @@ import path from 'node:path';
  */
 
 const OUTBOX_DIR = path.join(process.cwd(), 'uploads', 'outbox');
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 function testEmail(): string {
   return `playwright-mobile-${Date.now()}@borrowbox.local`;
@@ -59,7 +59,7 @@ test('mobile journey: register, verify, edit profile, log out', async ({ page })
 
   await page.getByLabel('Display name').fill('Mobile User');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
 

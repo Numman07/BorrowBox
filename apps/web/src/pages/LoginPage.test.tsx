@@ -29,10 +29,10 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderPage();
     await user.type(screen.getByLabelText('Email'), 'ayesha@borrowbox.local');
-    await user.type(screen.getByLabelText('Password'), 'TestPassword123456');
+    await user.type(screen.getByLabelText('Password'), 'TestPassword123!');
     await user.click(screen.getByRole('button', { name: 'Log in' }));
     await waitFor(() => {
-      expect(mockLogin).toHaveBeenCalledWith('ayesha@borrowbox.local', 'TestPassword123456');
+      expect(mockLogin).toHaveBeenCalledWith('ayesha@borrowbox.local', 'TestPassword123!');
     });
   });
 

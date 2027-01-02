@@ -19,7 +19,7 @@ import {
  */
 describe('Authentication', () => {
   let ctx: AuthTestApp;
-  const password = 'TestPassword123456';
+  const password = 'TestPassword123!';
 
   beforeAll(async () => {
     ctx = await createAuthTestApp();
@@ -74,7 +74,7 @@ describe('Authentication', () => {
       expect(token).toMatch(/^[0-9a-f]{64}$/);
     });
 
-    it('rejects a duplicate email with 409 EMAIL_TAKEN', async () => {
+    it('rejects a duplicate email with a generic 409 that does not reveal the account', async () => {
       const email = testEmail();
       await registerClient(ctx.server, email);
       const client = new TestClient(ctx.server);
@@ -86,7 +86,8 @@ describe('Authentication', () => {
         acceptTerms: true,
       });
       expect(res.status).toBe(409);
-      expect(res.body.code).toBe('EMAIL_TAKEN');
+      expect(res.body.code).toBe('REGISTRATION_FAILED');
+      expect(res.body.message).not.toMatch(/already exists/i);
     });
 
     it('concurrent registrations with one email: one 201, one 409, one account', async () => {
@@ -104,7 +105,7 @@ describe('Authentication', () => {
       };
       const results = await Promise.all([attempt(), attempt()]);
       expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
-      expect(results.find((r) => r.status === 409)?.code).toBe('EMAIL_TAKEN');
+      expect(results.find((r) => r.status === 409)?.code).toBe('REGISTRATION_FAILED');
       expect(await ctx.prisma.user.count({ where: { email } })).toBe(1);
     });
 
@@ -149,15 +150,17 @@ describe('Authentication', () => {
         acceptTerms: true,
       });
       expect(banglaTooLong.status).toBe(400);
-      // 24 Bangla characters are exactly 72 bytes: accepted,
-      // and the password logs in afterwards.
+      // Exactly 72 bytes and strong (21 Bangla characters are 63
+      // bytes, plus 9 ASCII characters): accepted, and the
+      // password logs in afterwards.
       const banglaEmail = testEmail();
-      const banglaClient = await registerClient(ctx.server, banglaEmail, 'অ'.repeat(24));
+      const banglaPassword = `${'অ'.repeat(21)}Aa1!xxxxx`;
+      const banglaClient = await registerClient(ctx.server, banglaEmail, banglaPassword);
       expect((await banglaClient.get('/api/v1/users/me')).status).toBe(200);
       const login = new TestClient(ctx.server);
       await login.get('/api/v1/health/live');
       expect(
-        (await login.post('/api/v1/auth/login', { email: banglaEmail, password: 'অ'.repeat(24) }))
+        (await login.post('/api/v1/auth/login', { email: banglaEmail, password: banglaPassword }))
           .status,
       ).toBe(200);
     });
@@ -396,7 +399,7 @@ describe('Authentication', () => {
 
       const res = await client.post('/api/v1/auth/reset-password', {
         token,
-        newPassword: 'BrandNewPassword123',
+        newPassword: 'BrandNewPassword123!',
       });
       expect(res.status).toBe(200);
       expect(res.body.message).toBe(
@@ -407,7 +410,7 @@ describe('Authentication', () => {
       expect((await firstClient.get('/api/v1/users/me')).status).toBe(401);
       expect((await secondClient.get('/api/v1/users/me')).status).toBe(401);
       // The new password works, the old one does not.
-      await loginClient(ctx.server, email, 'BrandNewPassword123');
+      await loginClient(ctx.server, email, 'BrandNewPassword123!');
       const oldLogin = new TestClient(ctx.server);
       await oldLogin.get('/api/v1/health/live');
       expect((await oldLogin.post('/api/v1/auth/login', { email, password })).status).toBe(401);
@@ -415,7 +418,7 @@ describe('Authentication', () => {
       // The token is single-use.
       const reuse = await client.post('/api/v1/auth/reset-password', {
         token,
-        newPassword: 'AnotherPassword1234',
+        newPassword: 'AnotherPassword1234!',
       });
       expect(reuse.status).toBe(400);
       expect(reuse.body.code).toBe('INVALID_TOKEN');
@@ -434,11 +437,11 @@ describe('Authentication', () => {
       const results = await Promise.allSettled([
         client.post('/api/v1/auth/reset-password', {
           token,
-          newPassword: 'FirstResetPass123',
+          newPassword: 'FirstResetPass123!',
         }),
         client.post('/api/v1/auth/reset-password', {
           token,
-          newPassword: 'SecondResetPass12',
+          newPassword: 'SecondResetPass12!',
         }),
       ]);
       const statuses = results.map((result) =>
@@ -452,7 +455,7 @@ describe('Authentication', () => {
         (
           await firstLogin.post('/api/v1/auth/login', {
             email,
-            password: 'FirstResetPass123',
+            password: 'FirstResetPass123!',
           })
         ).status === 200;
       const secondLogin = new TestClient(ctx.server);
@@ -461,7 +464,7 @@ describe('Authentication', () => {
         (
           await secondLogin.post('/api/v1/auth/login', {
             email,
-            password: 'SecondResetPass12',
+            password: 'SecondResetPass12!',
           })
         ).status === 200;
       expect(firstWorks !== secondWorks).toBe(true);
@@ -474,7 +477,7 @@ describe('Authentication', () => {
       await client.get('/api/v1/health/live');
       const unknown = await client.post('/api/v1/auth/reset-password', {
         token: '0'.repeat(64),
-        newPassword: 'BrandNewPassword123',
+        newPassword: 'BrandNewPassword123!',
       });
       expect(unknown.status).toBe(400);
       expect(unknown.body.code).toBe('INVALID_TOKEN');
@@ -488,7 +491,7 @@ describe('Authentication', () => {
       });
       const expired = await client.post('/api/v1/auth/reset-password', {
         token,
-        newPassword: 'BrandNewPassword123',
+        newPassword: 'BrandNewPassword123!',
       });
       expect(expired.status).toBe(400);
       expect(expired.body.code).toBe('INVALID_TOKEN');

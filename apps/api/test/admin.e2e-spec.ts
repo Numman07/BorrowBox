@@ -29,7 +29,7 @@ import { runScopedPrefix, testRunId } from './test-db-setup';
  */
 
 const RUN = randomUUID().slice(0, 8);
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 // 1x1 transparent PNG, for evidence uploads.
 const PNG_1X1 = Buffer.from(

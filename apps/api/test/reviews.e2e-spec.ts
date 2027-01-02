@@ -26,7 +26,7 @@ import { runScopedPrefix } from './test-db-setup';
  */
 
 const RUN = randomUUID().slice(0, 8);
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 interface E2EBookingBody {
   id: string;

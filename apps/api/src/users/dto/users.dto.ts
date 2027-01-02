@@ -3,6 +3,7 @@ import { IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength } from 'cla
 import { ContactMethod } from '../../generated/prisma/client';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../auth/password.service';
 import { IsPasswordByteLength } from '../../auth/password-byte-length.validator';
+import { IsStrongPassword } from '../../auth/password-strength.validator';
 import { trimString } from '../../auth/dto/auth.dto';
 
 export class UpdateProfileDto {
@@ -56,6 +57,7 @@ export class ChangePasswordDto {
     message: `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
   })
   @IsPasswordByteLength()
+  @IsStrongPassword()
   newPassword!: string;
 }
 

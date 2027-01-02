@@ -56,7 +56,7 @@ let csrfToken: string;
 test.beforeAll(async () => {
   const stamp = Date.now();
   memberEmail = `playwright-responsive-${stamp}@borrowbox.local`;
-  const passwordHash = await bcrypt.hash('TestPassword123456', 12);
+  const passwordHash = await bcrypt.hash('TestPassword123!', 12);
   const user = await prisma.user.create({
     data: {
       email: memberEmail,

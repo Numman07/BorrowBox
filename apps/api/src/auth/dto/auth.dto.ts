@@ -10,6 +10,7 @@ import {
 } from 'class-validator';
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../password.service';
 import { IsPasswordByteLength } from '../password-byte-length.validator';
+import { IsStrongPassword } from '../password-strength.validator';
 
 /** Normalize an email: trim and lowercase (blueprint §12.3, §13). */
 export const normalizeEmail = (value: unknown): unknown =>
@@ -44,6 +45,7 @@ export class RegisterDto {
     message: `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
   })
   @IsPasswordByteLength()
+  @IsStrongPassword()
   password!: string;
 
   /** Terms and Privacy Policy acceptance (blueprint §5.1). */
@@ -83,6 +85,7 @@ export class ResetPasswordDto {
     message: `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`,
   })
   @IsPasswordByteLength()
+  @IsStrongPassword()
   newPassword!: string;
 }
 

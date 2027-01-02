@@ -190,19 +190,19 @@ describe('listings e2e', () => {
     owner = await registerClient(
       ctx.server,
       testEmail(LISTINGS_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Listing Owner',
     );
     other = await registerClient(
       ctx.server,
       testEmail(LISTINGS_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Other User',
     );
     borrower = await registerClient(
       ctx.server,
       testEmail(LISTINGS_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Borrower User',
     );
     const meOwner = await owner.get('/api/v1/users/me');
@@ -1199,7 +1199,7 @@ describe('listings e2e', () => {
       const suspended = await registerClient(
         ctx.server,
         testEmail(LISTINGS_TEST_PREFIX),
-        'TestPassword123456',
+        'TestPassword123!',
         'Suspended User',
       );
       const me = await suspended.get('/api/v1/users/me');

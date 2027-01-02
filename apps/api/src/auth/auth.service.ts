@@ -111,14 +111,19 @@ export class AuthService {
     dto: RegisterDto,
     meta: SessionMeta,
   ): Promise<{ user: PrivateUserResponse; session: CreatedSession }> {
+    // Hash first so a duplicate-email rejection takes about as
+    // long as a successful registration (no timing oracle), and
+    // answer duplicates with a generic message that does not
+    // confirm whether the email is already registered.
+    const passwordHash = await this.passwords.hash(dto.password);
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (existing !== null) {
       throw new ConflictException({
-        code: 'EMAIL_TAKEN',
-        message: 'An account with this email already exists.',
+        code: 'REGISTRATION_FAILED',
+        message:
+          'Could not create account. If you already have an account, log in or reset your password.',
       });
     }
-    const passwordHash = await this.passwords.hash(dto.password);
     const user = await this.prisma
       .$transaction(async (tx) => {
         const created = await tx.user.create({
@@ -145,8 +150,9 @@ export class AuthService {
           (error as { code?: unknown }).code === 'P2002'
         ) {
           throw new ConflictException({
-            code: 'EMAIL_TAKEN',
-            message: 'An account with this email already exists.',
+            code: 'REGISTRATION_FAILED',
+            message:
+              'Could not create account. If you already have an account, log in or reset your password.',
           });
         }
         throw error;

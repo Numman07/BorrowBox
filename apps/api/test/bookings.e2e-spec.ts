@@ -108,7 +108,7 @@ describe('bookings e2e', () => {
     const created = await ctx.prisma.user.create({
       data: {
         email: testEmail(BOOKINGS_TEST_PREFIX),
-        passwordHash: await bcrypt.hash('TestPassword123456', 12),
+        passwordHash: await bcrypt.hash('TestPassword123!', 12),
         displayName: 'Bookings Moderator',
         role: 'MODERATOR',
         status: 'ACTIVE',
@@ -213,19 +213,19 @@ describe('bookings e2e', () => {
     owner = await registerClient(
       ctx.server,
       testEmail(BOOKINGS_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Booking Owner',
     );
     borrower = await registerClient(
       ctx.server,
       testEmail(BOOKINGS_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Booking Borrower',
     );
     other = await registerClient(
       ctx.server,
       testEmail(BOOKINGS_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Booking Other',
     );
     moderator = await createModerator();

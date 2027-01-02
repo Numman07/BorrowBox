@@ -28,7 +28,7 @@ import { NotificationsService } from '../src/notifications/notifications.service
  */
 
 const RUN = randomUUID().slice(0, 8);
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 interface E2ENotification {
   id: string;

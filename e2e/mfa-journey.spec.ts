@@ -7,7 +7,7 @@ import { projectContext } from './context';
 
 dotenv.config({ path: '.env' });
 const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 function totp(secretBase32: string): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

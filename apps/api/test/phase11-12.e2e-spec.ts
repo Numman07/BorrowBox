@@ -22,7 +22,7 @@ import { NotificationsService } from '../src/notifications/notifications.service
  */
 
 const PREFIX = 'phase1112-e2e-';
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 function body(res: TestResponse): Record<string, unknown> {
   return res.body;

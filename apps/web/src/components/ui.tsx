@@ -24,10 +24,12 @@ export function AuthCard({
 export function Field({
   label,
   error,
+  hint,
   children,
 }: {
   label: string;
   error?: string;
+  hint?: string;
   /** A single input, select or textarea. Field gives it a stable id
    * and wires the label to it, so screen readers (and clicking the
    * label) focus the control. */
@@ -40,6 +42,7 @@ export function Field({
         {label}
       </label>
       <div className="mt-1">{cloneElement(children, { id })}</div>
+      {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
       {error ? (
         <p className="mt-1 text-sm text-red-600" role="alert">
           {error}
@@ -63,12 +66,14 @@ export function PasswordInput({
   value,
   onChange,
   disabled,
+  placeholder,
 }: {
   id?: string;
   autoComplete: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  placeholder?: string;
 }): React.ReactElement {
   const [visible, setVisible] = useState(false);
   return (
@@ -81,6 +86,7 @@ export function PasswordInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
+        placeholder={placeholder}
         required
       />
       <button

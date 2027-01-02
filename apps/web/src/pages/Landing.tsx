@@ -252,11 +252,11 @@ export default function Landing(): React.ReactElement {
                     <Link
                       key={category.id}
                       to={`/browse?category=${encodeURIComponent(category.slug)}`}
-                      className="flex items-center gap-3 rounded-2xl bg-white/[0.08] px-4 py-4 text-sm font-semibold text-white bb-tile-gloss ring-1 ring-white/20 transition duration-200 hover:-translate-y-0.5 hover:bg-white/[0.14] hover:ring-cyan-300/50 focus:outline-2 focus:outline-cyan-300"
+                      className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/[0.08] px-3 py-3 text-[13px] font-semibold text-white bb-tile-gloss ring-1 ring-white/20 transition duration-200 hover:-translate-y-0.5 hover:bg-white/[0.14] hover:ring-cyan-300/50 focus:outline-2 focus:outline-cyan-300 sm:gap-3 sm:px-4 sm:py-4 sm:text-sm"
                     >
                       <span
                         aria-hidden="true"
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-white/20 bb-tile-gloss ${style.chip}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-white/20 bb-tile-gloss sm:h-11 sm:w-11 ${style.chip}`}
                       >
                         <svg
                           viewBox="0 0 24 24"
@@ -270,8 +270,13 @@ export default function Landing(): React.ReactElement {
                           <path d={style.path} />
                         </svg>
                       </span>
-                      <span className="leading-snug">{category.name}</span>
-                      <span aria-hidden="true" className="ml-auto text-cyan-300/80">
+                      <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">
+                        {category.name}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="ml-auto hidden shrink-0 text-cyan-300/80 sm:inline"
+                      >
                         →
                       </span>
                     </Link>

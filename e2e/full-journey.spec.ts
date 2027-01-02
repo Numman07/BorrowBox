@@ -28,7 +28,7 @@ dotenv.config({ path: '.env' });
  * cookie, and every mutation still passes the CSRF guard.
  */
 
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 const RUN = randomBytes(4).toString('hex');
 
 const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');

@@ -261,19 +261,19 @@ describe('handover, return and disputes e2e', () => {
     owner = await registerClient(
       ctx.server,
       testEmail(HANDOVER_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Handover Owner',
     );
     borrower = await registerClient(
       ctx.server,
       testEmail(HANDOVER_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Handover Borrower',
     );
     other = await registerClient(
       ctx.server,
       testEmail(HANDOVER_TEST_PREFIX),
-      'TestPassword123456',
+      'TestPassword123!',
       'Handover Other',
     );
     const ownerMe = await owner.get('/api/v1/users/me');

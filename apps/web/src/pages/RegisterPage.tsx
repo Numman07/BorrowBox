@@ -198,9 +198,14 @@ export default function RegisterPage(): React.ReactElement {
               required
             />
           </Field>
-          <Field label="Password (at least 8 characters)" error={errors.password}>
+          <Field
+            label="Password"
+            error={errors.password}
+            hint="Use upper and lower case letters, a number and a special character."
+          >
             <PasswordInput
               autoComplete="new-password"
+              placeholder="At least 8 characters"
               value={password}
               onChange={setPassword}
               disabled={busy}

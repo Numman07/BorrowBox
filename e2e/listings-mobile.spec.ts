@@ -14,7 +14,7 @@ const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
  * stays clear of the login rate limit the auth journey uses up.
  */
 
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 test('mobile: register and create a listing without horizontal overflow', async ({ page }) => {
   test.skip(
@@ -28,7 +28,7 @@ test('mobile: register and create a listing without horizontal overflow', async 
   await page.goto('/register');
   await page.getByLabel('Display name').fill('Mobile Lender');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password (at least 8 characters)').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();

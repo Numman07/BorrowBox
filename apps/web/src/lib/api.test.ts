@@ -38,7 +38,7 @@ describe('authApi', () => {
       status: 200,
       text: () => Promise.resolve(JSON.stringify({ user: { id: '1' } })),
     });
-    await authApi.login({ email: 'a@borrowbox.local', password: 'TestPassword123456' });
+    await authApi.login({ email: 'a@borrowbox.local', password: 'TestPassword123!' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [
       string,
@@ -109,7 +109,7 @@ describe('authApi', () => {
         text: () => Promise.resolve(JSON.stringify({ user: { id: '1' } })),
       });
     });
-    await authApi.login({ email: 'a@borrowbox.local', password: 'TestPassword123456' });
+    await authApi.login({ email: 'a@borrowbox.local', password: 'TestPassword123!' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const [, init] = fetchMock.mock.calls[1] as [
       string,

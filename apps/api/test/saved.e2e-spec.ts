@@ -21,7 +21,7 @@ import { runScopedPrefix } from './test-db-setup';
  */
 
 const RUN = randomUUID().slice(0, 8);
-const PASSWORD = 'TestPassword123456';
+const PASSWORD = 'TestPassword123!';
 
 /** A valid 1x1 PNG (same bytes as the listings spec). */
 const PNG_1X1 = Buffer.from(
