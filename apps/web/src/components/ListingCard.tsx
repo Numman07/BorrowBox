@@ -14,9 +14,14 @@ const CONDITION_LABELS: Record<string, string> = {
 /**
  * A listing card for browse results and the home page.
  *
- * When `showSave` is set (logged-in user, not the owner), the card
- * carries a save toggle below the details — outside the card's
- * links, so there is no nested interactive element. Guests and
+ * The whole card opens the listing: the title link is stretched
+ * over the card with an ::after overlay (the accessible
+ * stretched-link pattern — one real link, keyboard focus ring
+ * around the card). The owner profile link and the save toggle
+ * sit above that overlay (relative + z-10), so they keep working
+ * on their own and nothing interactive is nested inside a link.
+ * When `showSave` is set (logged-in user, not the owner), the
+ * card carries a save toggle below the details. Guests and
  * owners get no toggle on cards; guests are asked to log in on
  * the detail page instead.
  */
@@ -31,12 +36,8 @@ export default function ListingCard({
 }): React.ReactElement {
   const firstImage = listing.images[0];
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-[1.4rem] border border-slate-200/90 bg-white shadow-card ring-1 ring-slate-900/[0.03] transition duration-300 hover:-translate-y-1 hover:border-cyan-700/30 hover:shadow-lift">
-      <Link
-        to={`/listings/${listing.slug}`}
-        aria-label={`View ${listing.title}`}
-        className="block overflow-hidden focus:outline-2 focus:outline-cyan-700"
-      >
+    <article className="group relative flex h-full cursor-pointer flex-col overflow-hidden rounded-[1.4rem] border border-slate-200/90 bg-white shadow-card ring-1 ring-slate-900/[0.03] transition duration-300 hover:-translate-y-1 hover:border-cyan-700/30 hover:shadow-lift">
+      <div className="overflow-hidden">
         {firstImage ? (
           <SafeImage
             src={listingImageSrc(firstImage.url)}
@@ -50,11 +51,14 @@ export default function ListingCard({
             {listing.title.charAt(0)}
           </div>
         )}
-      </Link>
+      </div>
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-[1.05rem] font-semibold leading-snug text-slate-900">
-            <Link to={`/listings/${listing.slug}`} className="hover:text-cyan-800">
+            <Link
+              to={`/listings/${listing.slug}`}
+              className="hover:text-cyan-800 after:absolute after:inset-0 after:rounded-[1.4rem] focus:outline-none focus-visible:after:ring-4 focus-visible:after:ring-cyan-700/40"
+            >
               {listing.title}
             </Link>
           </h3>
@@ -82,13 +86,13 @@ export default function ListingCard({
           </span>
           <Link
             to={`/users/${listing.owner.id}`}
-            className="font-medium text-slate-700 hover:text-cyan-800 hover:underline"
+            className="relative z-10 font-medium text-slate-700 hover:text-cyan-800 hover:underline"
           >
             {listing.owner.displayName}
           </Link>
         </p>
         {showSave ? (
-          <div className="mt-3">
+          <div className="relative z-10 mt-3">
             <SaveButton listingId={listing.id} listingTitle={listing.title} initialSaved={saved} />
           </div>
         ) : null}
