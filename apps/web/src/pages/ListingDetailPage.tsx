@@ -160,10 +160,10 @@ export default function ListingDetailPage(): React.ReactElement {
               src={listingImageSrc(mainImage.url)}
               fallbackLabel={listing.title}
               alt={mainImage.altText ?? listing.title}
-              className="aspect-[4/3] w-full rounded-2xl border border-slate-200/90 object-cover shadow-card"
+              className="aspect-[4/3] w-full rounded-[1.95rem] border border-orange-100 object-cover saturate-[1.18] contrast-[1.07] shadow-lift ring-1 ring-orange-900/[0.05]"
             />
           ) : (
-            <div className="flex aspect-[4/3] w-full items-center justify-center rounded-2xl border border-slate-200/90 bg-slate-100 text-7xl font-bold text-slate-300 shadow-card">
+            <div className="bb-card-media flex aspect-[4/3] w-full items-center justify-center rounded-[1.85rem] border border-slate-200/80 text-7xl font-extrabold text-white/90 shadow-lift">
               {listing.title.charAt(0)}
             </div>
           )}
@@ -176,7 +176,7 @@ export default function ListingDetailPage(): React.ReactElement {
                   onClick={() => setSelectedImage(index)}
                   aria-label={`Show photo ${index + 1}`}
                   aria-pressed={index === selectedImage}
-                  className={`shrink-0 overflow-hidden rounded-xl border-2 transition ${index === selectedImage ? 'border-cyan-700' : 'border-transparent'}`}
+                  className={`shrink-0 overflow-hidden rounded-2xl border-2 transition duration-200 hover:-translate-y-0.5 ${index === selectedImage ? 'border-cyan-700 shadow-card' : 'border-transparent opacity-75 hover:opacity-100'}`}
                 >
                   <SafeImage
                     src={listingImageSrc(image.url)}
@@ -189,7 +189,7 @@ export default function ListingDetailPage(): React.ReactElement {
             </div>
           ) : null}
 
-          <h1 className="mt-7 text-[2rem] font-bold leading-tight text-slate-900">
+          <h1 className="mt-8 text-[2.35rem] font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-[2.7rem]">
             {listing.title}
           </h1>
           <p className="mt-2 text-sm text-slate-600">
@@ -199,7 +199,7 @@ export default function ListingDetailPage(): React.ReactElement {
           <p className="mt-4 max-w-prose whitespace-pre-line text-[1.02rem] leading-relaxed text-slate-700">
             {listing.description}
           </p>
-          <dl className="mt-7 space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 text-sm shadow-card">
+          <dl className="bb-surface mt-8 space-y-3 rounded-[1.7rem] border border-orange-100 p-6 text-sm">
             {listing.brand !== null || listing.model !== null ? (
               <div className="flex gap-2">
                 <dt className="font-medium text-slate-700">Brand / model</dt>
@@ -222,8 +222,8 @@ export default function ListingDetailPage(): React.ReactElement {
         </div>
 
         <aside className="space-y-4">
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
-            <p className="text-2xl font-bold tracking-tight text-slate-900">
+          <div className="bb-surface rounded-[1.7rem] border border-orange-100 p-6 lg:sticky lg:top-24">
+            <p className="text-[1.85rem] font-extrabold tracking-tight text-[#7c2d12]">
               {listing.lendingMode === 'FEE' && listing.optionalFee !== null
                 ? `${listing.optionalFee} ${listing.feeCurrency} per day`
                 : 'Free to borrow'}
@@ -242,13 +242,13 @@ export default function ListingDetailPage(): React.ReactElement {
                 <p className="text-sm text-slate-600">This is your listing.</p>
                 <Link
                   to={`/listings/${listing.slug}/edit`}
-                  className="block rounded-xl bg-cyan-700 px-4 py-3 text-center text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800"
+                  className="bb-btn-gloss block rounded-full bg-cyan-700 px-4 py-3.5 text-center text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-cyan-800 active:translate-y-0"
                 >
                   Edit listing
                 </Link>
                 <Link
                   to="/my-listings"
-                  className="block rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
+                  className="bb-surface block rounded-full border border-slate-300 px-4 py-3.5 text-center text-sm font-semibold text-slate-700 transition duration-200 hover:border-cyan-700/40 hover:text-cyan-800"
                 >
                   My listings
                 </Link>
@@ -257,7 +257,7 @@ export default function ListingDetailPage(): React.ReactElement {
               <div className="mt-4">
                 <Link
                   to="/login"
-                  className="block rounded-xl bg-cyan-700 px-4 py-3 text-center text-sm font-semibold text-white shadow-card transition hover:bg-cyan-800"
+                  className="bb-btn-gloss block rounded-full bg-cyan-700 px-4 py-3.5 text-center text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-cyan-800 active:translate-y-0"
                 >
                   Log in to request this item
                 </Link>
@@ -282,7 +282,7 @@ export default function ListingDetailPage(): React.ReactElement {
                 {identity.status !== 'PENDING' ? (
                   <Link
                     to="/profile#identity-verification"
-                    className="mt-3 block rounded-lg bg-cyan-700 px-4 py-2 text-center font-semibold text-white hover:bg-cyan-800"
+                    className="bb-btn-gloss mt-3 block rounded-full bg-cyan-700 px-4 py-2.5 text-center font-semibold text-white transition duration-200 hover:bg-cyan-800"
                   >
                     Verify my ID
                   </Link>
@@ -312,7 +312,7 @@ export default function ListingDetailPage(): React.ReactElement {
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
+          <div className="bb-surface rounded-[1.7rem] border border-orange-100 p-6 lg:sticky lg:top-24">
             <h2 className="text-base font-semibold">Owner</h2>
             <div className="mt-3 flex items-center gap-3">
               {listing.owner.avatarUrl !== null ? (
@@ -324,7 +324,7 @@ export default function ListingDetailPage(): React.ReactElement {
                 />
               ) : (
                 <span
-                  className="flex h-12 w-12 items-center justify-center rounded-full bg-cyan-700 text-lg font-bold text-white"
+                  className="bb-card-media flex h-12 w-12 items-center justify-center rounded-full text-lg font-extrabold text-white ring-1 ring-cyan-700/30"
                   aria-hidden="true"
                 >
                   {listing.owner.displayName.charAt(0)}
@@ -349,7 +349,7 @@ export default function ListingDetailPage(): React.ReactElement {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
+          <div className="bb-surface rounded-[1.7rem] border border-orange-100 p-6 lg:sticky lg:top-24">
             <h2 className="text-base font-semibold">Availability</h2>
             {availability === null ? (
               <p className="mt-2 text-sm text-slate-600">Loading…</p>
@@ -367,7 +367,7 @@ export default function ListingDetailPage(): React.ReactElement {
           </div>
 
           {!isOwner ? (
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-card lg:sticky lg:top-24">
+            <div className="bb-surface rounded-[1.7rem] border border-orange-100 p-6 lg:sticky lg:top-24">
               <h2 className="text-base font-semibold">Something wrong?</h2>
               <p className="mt-1 text-sm text-slate-600">
                 If this listing breaks the rules or looks unsafe, report it. A moderator reviews

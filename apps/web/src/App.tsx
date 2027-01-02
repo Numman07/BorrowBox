@@ -58,7 +58,7 @@ function Header(): React.ReactElement {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/60 bg-white/85 shadow-[0_1px_0_rgb(15_36_64/0.04),0_14px_36px_-24px_rgb(15_36_64/0.45)] backdrop-blur-xl backdrop-saturate-150">
+    <header className="sticky top-0 z-40 border-b border-white/80 bg-white/70 shadow-[inset_0_1px_0_#fff,0_1px_0_rgb(234_88_12/0.12),0_22px_48px_-26px_rgb(124_45_18/0.6)] backdrop-blur-2xl backdrop-saturate-[2.2]">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
         <Link
           to="/"
@@ -66,7 +66,7 @@ function Header(): React.ReactElement {
           className="flex shrink-0 items-center gap-2 text-xl font-bold tracking-tight"
         >
           <span
-            className="bb-card-media flex h-10 w-10 items-center justify-center bb-tile-gloss rounded-xl text-base font-extrabold text-white ring-1 ring-cyan-700/40"
+            className="bb-card-media flex h-10 w-10 items-center justify-center bb-tile-gloss rounded-[0.85rem] text-base font-extrabold text-white ring-1 ring-cyan-700/40 transition duration-200 hover:scale-105"
             aria-hidden="true"
           >
             B
@@ -80,33 +80,45 @@ function Header(): React.ReactElement {
           aria-label="Main navigation"
           className="hidden items-center gap-1.5 text-sm font-medium text-slate-600 md:flex"
         >
-          <Link
-            className="rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-cyan-800"
+          <NavLink
+            className={({ isActive }) =>
+              `rounded-full px-3.5 py-2 transition duration-200 hover:bg-cyan-50 hover:text-cyan-800 ${
+                isActive
+                  ? 'bb-btn-gloss bg-cyan-700 font-semibold text-white shadow-card ring-1 ring-orange-300/60'
+                  : ''
+              }`
+            }
             to="/browse"
           >
             Browse
-          </Link>
+          </NavLink>
           {user !== null ? (
             <>
               <Link
-                className="bb-btn-gloss rounded-full bg-cyan-700 px-4 py-2 font-semibold text-white transition hover:bg-cyan-800"
+                className="bb-btn-gloss rounded-full bg-cyan-700 px-4 py-2 font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-cyan-800 active:translate-y-0"
                 to="/listings/new"
               >
                 + Add item
               </Link>
-              <Link
-                className="rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-cyan-800"
+              <NavLink
+                className={({ isActive }) =>
+                  `rounded-full px-3.5 py-2 transition duration-200 hover:bg-cyan-50 hover:text-cyan-800 ${
+                    isActive
+                      ? 'bb-btn-gloss bg-cyan-700 font-semibold text-white shadow-card ring-1 ring-orange-300/60'
+                      : ''
+                  }`
+                }
                 to="/bookings"
               >
                 My bookings
-              </Link>
+              </NavLink>
             </>
           ) : null}
           <details ref={menuRef} className="group relative">
             <summary className="cursor-pointer list-none rounded-full px-3 py-2 transition hover:bg-slate-100 hover:text-cyan-800 [&::-webkit-details-marker]:hidden">
               Menu <span aria-hidden="true">▾</span>
             </summary>
-            <div className="absolute right-0 z-50 mt-2 flex w-52 flex-col rounded-2xl border border-slate-200/90 bg-white p-2 shadow-lift">
+            <div className="bb-surface absolute right-0 z-50 mt-2 flex w-56 flex-col rounded-[1.35rem] border border-slate-200/80 p-2 shadow-lift">
               <Link
                 className="rounded-xl px-3 py-2.5 transition hover:bg-cyan-50 hover:text-cyan-800"
                 to="/#categories"
@@ -182,7 +194,7 @@ function Header(): React.ReactElement {
               <button
                 type="button"
                 onClick={() => void onLogout()}
-                className="shrink-0 whitespace-nowrap rounded-full border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
+                className="bb-surface shrink-0 whitespace-nowrap rounded-full border border-slate-300 px-3.5 py-2 text-sm font-medium text-slate-700 transition duration-200 hover:border-cyan-700/40 hover:text-cyan-800"
               >
                 Log out
               </button>
@@ -197,7 +209,7 @@ function Header(): React.ReactElement {
               </Link>
               <Link
                 to="/register"
-                className="whitespace-nowrap bb-btn-gloss rounded-full bg-cyan-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-cyan-800"
+                className="whitespace-nowrap bb-btn-gloss rounded-full bg-cyan-700 px-4 py-2 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-cyan-800 active:translate-y-0"
               >
                 Register
               </Link>
@@ -212,13 +224,15 @@ function Header(): React.ReactElement {
 function MobileBottomNav(): React.ReactElement {
   const { user } = useAuth();
   const itemClass = ({ isActive }: { isActive: boolean }): string =>
-    `flex flex-1 flex-col items-center gap-0.5 py-2 text-xs font-medium ${
-      isActive ? 'font-semibold text-cyan-800' : 'text-slate-500'
+    `mx-1 my-1.5 flex flex-1 flex-col items-center gap-0.5 rounded-2xl py-1.5 text-xs font-medium transition duration-200 active:scale-95 ${
+      isActive
+        ? 'bb-btn-gloss bg-cyan-700 font-semibold text-white shadow-card ring-1 ring-orange-300/60'
+        : 'text-slate-500'
     }`;
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200/90 bg-white/95 shadow-[0_-10px_30px_-22px_rgb(15_36_64/0.4)] backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-white/80 bg-white/75 px-1 shadow-[inset_0_1px_0_#fff,0_-18px_44px_-24px_rgb(124_45_18/0.65)] backdrop-blur-2xl backdrop-saturate-[2.2] pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <NavLink to="/browse" className={itemClass}>
         <span aria-hidden="true" className="text-base leading-none">
@@ -237,7 +251,7 @@ function MobileBottomNav(): React.ReactElement {
           <NavLink to="/listings/new" className={itemClass}>
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-cyan-700 text-base leading-none text-white"
+              className="flex h-6 w-6 items-center justify-center bb-btn-gloss rounded-full bg-cyan-700 text-base leading-none text-white shadow-card ring-1 ring-orange-300/70"
             >
               +
             </span>
@@ -273,7 +287,7 @@ function MobileBottomNav(): React.ReactElement {
           <NavLink to="/register" className={itemClass}>
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-cyan-700 text-base leading-none text-white"
+              className="flex h-6 w-6 items-center justify-center bb-btn-gloss rounded-full bg-cyan-700 text-base leading-none text-white shadow-card ring-1 ring-orange-300/70"
             >
               +
             </span>
@@ -322,7 +336,7 @@ export default function App(): React.ReactElement {
     <BrowserRouter>
       <HashScroll />
       <AuthProvider>
-        <div className="flex min-h-screen flex-col bg-slate-50 pb-16 text-slate-900 antialiased md:pb-0">
+        <div className="flex min-h-screen flex-col pb-16 text-slate-900 antialiased md:pb-0">
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-cyan-800 focus:outline-2"
@@ -378,13 +392,13 @@ export default function App(): React.ReactElement {
               />
             </Routes>
           </main>
-          <footer className="mt-auto border-t border-slate-200/90 bg-white">
-            <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-10 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <footer className="bb-footer-gloss mt-auto text-stone-300">
+            <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-12 text-sm text-stone-300 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div>
-                <p className="flex items-center gap-2 text-base font-bold tracking-tight text-slate-900">
+                <p className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-white">
                   <span
                     aria-hidden="true"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0b2745] text-sm font-bold text-white"
+                    className="bb-tile-gloss flex h-8 w-8 items-center justify-center rounded-[0.7rem] bg-orange-600 text-sm font-extrabold text-white ring-1 ring-orange-400/50"
                   >
                     B
                   </span>
@@ -395,22 +409,40 @@ export default function App(): React.ReactElement {
                 </p>
               </div>
               <nav aria-label="Legal and safety" className="flex flex-wrap gap-x-4 gap-y-1">
-                <Link to="/safety" className="transition hover:text-cyan-800 hover:underline">
+                <Link
+                  to="/safety"
+                  className="transition duration-200 hover:text-orange-300 hover:underline"
+                >
                   Help &amp; safety
                 </Link>
-                <Link to="/support" className="transition hover:text-cyan-800 hover:underline">
+                <Link
+                  to="/support"
+                  className="transition duration-200 hover:text-orange-300 hover:underline"
+                >
                   Support
                 </Link>
-                <Link to="/terms" className="transition hover:text-cyan-800 hover:underline">
+                <Link
+                  to="/terms"
+                  className="transition duration-200 hover:text-orange-300 hover:underline"
+                >
                   Terms
                 </Link>
-                <Link to="/privacy" className="transition hover:text-cyan-800 hover:underline">
+                <Link
+                  to="/privacy"
+                  className="transition duration-200 hover:text-orange-300 hover:underline"
+                >
                   Privacy
                 </Link>
-                <Link to="/guidelines" className="transition hover:text-cyan-800 hover:underline">
+                <Link
+                  to="/guidelines"
+                  className="transition duration-200 hover:text-orange-300 hover:underline"
+                >
                   Community guidelines
                 </Link>
-                <Link to="/cookies" className="transition hover:text-cyan-800 hover:underline">
+                <Link
+                  to="/cookies"
+                  className="transition duration-200 hover:text-orange-300 hover:underline"
+                >
                   Cookies
                 </Link>
               </nav>

@@ -170,14 +170,16 @@ export default function BrowsePage(): React.ReactElement {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
-      <h1 className="text-4xl font-extrabold tracking-tight text-slate-900">Browse listings</h1>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
+      <h1 className="text-[2.35rem] font-extrabold leading-none tracking-tight text-slate-900 sm:text-5xl">
+        Browse listings
+      </h1>
       <p className="mt-2 max-w-2xl text-[0.95rem] leading-relaxed text-slate-600">
         Items your neighbours are lending. Only published listings are shown here.
       </p>
 
       <form
-        className="mt-7 rounded-[1.4rem] border border-slate-200/90 bg-white p-5 shadow-card ring-1 ring-slate-900/[0.03] sm:p-6"
+        className="bb-surface mt-8 rounded-[1.9rem] border border-orange-100 p-5 ring-1 ring-orange-900/[0.04] sm:p-7"
         onSubmit={(event) => event.preventDefault()}
         aria-label="Search and filter listings"
       >
@@ -210,7 +212,7 @@ export default function BrowsePage(): React.ReactElement {
           <summary className="cursor-pointer text-sm font-semibold text-cyan-800 hover:underline">
             More filters (condition, area, dates)
           </summary>
-          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             <Field label="Condition">
               <select
                 className={inputClassName}
@@ -290,7 +292,7 @@ export default function BrowsePage(): React.ReactElement {
 
       <div className="mt-6" aria-live="polite">
         {loading ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <ListingCardSkeleton key={index} />
             ))}
@@ -298,7 +300,7 @@ export default function BrowsePage(): React.ReactElement {
         ) : error !== null ? (
           <Alert kind="error">{error}</Alert>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-card">
+          <div className="bb-surface rounded-[1.75rem] border border-dashed border-slate-300 p-12 text-center">
             <p className="text-lg font-semibold text-slate-900">No listings match your search</p>
             <p className="mt-2 text-sm text-slate-600">
               Try a different word, a wider area, or clear the filters to see everything.
@@ -318,7 +320,7 @@ export default function BrowsePage(): React.ReactElement {
             <p className="text-sm font-medium text-slate-500">
               {total} {total === 1 ? 'listing' : 'listings'}
             </p>
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {items.map((item) => (
                 <ListingCard
                   key={item.id}
@@ -330,14 +332,14 @@ export default function BrowsePage(): React.ReactElement {
             </div>
             {totalPages > 1 ? (
               <nav
-                className="mt-6 flex items-center justify-center gap-3"
+                className="mt-9 flex items-center justify-center gap-3"
                 aria-label="Listing pages"
               >
                 <button
                   type="button"
                   disabled={page <= 1}
                   onClick={() => goToPage(page - 1)}
-                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-card transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="bb-surface rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-700/40 hover:text-cyan-800 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                 >
                   Previous
                 </button>
@@ -348,7 +350,7 @@ export default function BrowsePage(): React.ReactElement {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => goToPage(page + 1)}
-                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-card transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="bb-surface rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition duration-200 hover:-translate-y-0.5 hover:border-cyan-700/40 hover:text-cyan-800 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                 >
                   Next
                 </button>

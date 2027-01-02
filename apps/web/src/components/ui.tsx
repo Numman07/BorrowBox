@@ -13,8 +13,10 @@ export function AuthCard({
   children: ReactNode;
 }): React.ReactElement {
   return (
-    <div className="mx-auto w-full max-w-md rounded-[1.4rem] border border-slate-200/90 bg-white px-6 py-8 shadow-lift ring-1 ring-slate-900/[0.03] sm:px-8">
-      <h1 className="text-[1.65rem] font-bold leading-tight text-slate-900">{title}</h1>
+    <div className="bb-surface mx-auto w-full max-w-md rounded-[1.85rem] border border-orange-100 px-6 py-9 shadow-lift ring-1 ring-orange-900/[0.05] sm:px-9">
+      <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-tight text-slate-900">
+        {title}
+      </h1>
       {description ? <p className="mt-2 text-sm text-slate-600">{description}</p> : null}
       <div className="mt-6">{children}</div>
     </div>
@@ -53,7 +55,7 @@ export function Field({
 }
 
 export const inputClassName =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-[inset_0_1px_2px_rgb(15_36_64/0.04)] transition placeholder:text-slate-400 hover:border-slate-400 focus:border-cyan-700 focus:outline-none focus:ring-4 focus:ring-cyan-700/15 disabled:bg-slate-100 sm:text-sm';
+  'w-full rounded-2xl border border-orange-200/90 bg-white/85 px-4 py-3 text-base text-slate-900 shadow-[inset_0_1px_0_#fff,inset_0_2px_5px_rgb(124_45_18/0.07),0_10px_24px_-18px_rgb(124_45_18/0.5)] backdrop-blur transition duration-200 placeholder:text-slate-400 hover:border-orange-300 hover:bg-white focus:border-cyan-700 focus:bg-white focus:outline-none focus:ring-4 focus:ring-orange-500/20 disabled:bg-slate-100 sm:text-sm';
 
 /**
  * Password input with a show/hide toggle (blueprint §7.2).
@@ -117,7 +119,10 @@ export function Alert({
         ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
         : 'border-cyan-200 bg-cyan-50 text-cyan-800';
   return (
-    <div className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${classes}`} role="alert">
+    <div
+      className={`rounded-2xl border px-4 py-3.5 text-sm leading-relaxed shadow-card ${classes}`}
+      role="alert"
+    >
       {children}
     </div>
   );
@@ -142,7 +147,7 @@ export function SubmitButton({
     <button
       type="submit"
       disabled={busy || disabled === true}
-      className="w-full bb-btn-gloss rounded-full bg-cyan-700 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-cyan-800 active:translate-y-px focus:outline-none focus:ring-4 focus:ring-cyan-700/25 disabled:cursor-not-allowed disabled:opacity-60"
+      className="w-full bb-btn-gloss rounded-full bg-cyan-700 px-5 py-3.5 text-sm font-semibold text-white transition duration-200 hover:-translate-y-0.5 hover:bg-cyan-800 active:translate-y-0 focus:outline-none focus:ring-4 focus:ring-cyan-700/25 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
     >
       {busy ? 'Please wait…' : children}
     </button>
@@ -167,8 +172,8 @@ export function Skeleton({ className }: { className: string }): React.ReactEleme
 
 export function ListingCardSkeleton(): React.ReactElement {
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-card">
-      <Skeleton className="aspect-[4/3] w-full" />
+    <div className="overflow-hidden rounded-[1.65rem] border border-slate-200/80 bg-white shadow-card">
+      <Skeleton className="aspect-[16/10] w-full" />
       <div className="space-y-2 p-4">
         <Skeleton className="h-5 w-3/4" />
         <Skeleton className="h-4 w-1/2" />
